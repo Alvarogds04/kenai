@@ -5,6 +5,7 @@ import com.kenai.android.core.IconKind
 import com.kenai.android.core.IconShape
 import com.kenai.android.core.IconSpec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,6 +59,26 @@ class IconSpecTest {
         assertTrue("a warning is a triangle", IconSpec.shapes(IconKind.WARNING).any { it is IconShape.Poly && it.points.size >= 8 })
         assertTrue("a clock is a circle with hands", IconSpec.shapes(IconKind.CLOCK).any { it is IconShape.Circle })
         assertTrue("a fingerprint is made of arcs", IconSpec.shapes(IconKind.FINGERPRINT).count { it is IconShape.Arc } >= 2)
+    }
+
+    /**
+     * KN-20 S1: «Conversaciones» in the chat header is the artboards' `list` glyph — three rails with a dot on each row — and
+     * not the Agents tab's icon, which is drawn in the same screen's bottom bar.
+     */
+    @Test fun theConversationsIconIsTheListGlyphAndNotTheAgentsOne() {
+        assertTrue("the header's icon has its own kind", IconKind.entries.any { it.name == "LIST" })
+        val shapes = IconSpec.shapes(IconKind.LIST)
+        val lines = shapes.filterIsInstance<IconShape.Poly>()
+        assertEquals("three rails and three dots", 6, lines.size)
+        val rails = lines.filter { it.points[2] - it.points[0] > 1.0 }
+        val dots = lines.filter { it.points[2] - it.points[0] <= 1.0 }
+        assertEquals("three rails", 3, rails.size)
+        assertEquals("three dots", 3, dots.size)
+        assertEquals("a dot on each rail's row", dots.map { it.points[1] }.sorted(), rails.map { it.points[1] }.sorted())
+        assertEquals("all the dots sit on one axis, left of the rails", 1, dots.map { it.points[0] }.toSet().size)
+        assertTrue("the dots stay clear of the rails", dots.maxOf { it.points[0] } < rails.minOf { it.points[0] })
+        assertTrue("no rings: those are the tab icon's", shapes.none { it is IconShape.Circle })
+        assertNotEquals("not the Agents tab's drawing", IconSpec.shapes(IconKind.AGENTS), shapes)
     }
 
     /** KN-22 S1/T3: the Agents tab, on the artboard's 24 grid: three dots on the left and three rails to their right. */

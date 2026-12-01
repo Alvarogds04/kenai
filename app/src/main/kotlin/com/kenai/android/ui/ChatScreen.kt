@@ -28,6 +28,7 @@ import com.kenai.android.core.IconKind
 import com.kenai.android.core.ChatConversationOption
 import com.kenai.android.core.ChatHeader
 import com.kenai.android.core.ChatHeaderAction
+import com.kenai.android.core.ChatHeaderPlan
 import com.kenai.android.core.IslandSurface
 import com.kenai.android.core.Spacing
 import com.kenai.android.core.TypeScale
@@ -129,13 +130,57 @@ internal fun chatStateBody(state: ChatTabState): Int = when (state) {
     ChatTabState.READY -> R.string.chat_title
 }
 
+/**
+ * KN-20 S1: the chat's one header. Every state draws it — the empty screen of a phone with nothing to chat with, and the
+ * chat itself, ready, offline or with the engine down — so the five screens cannot drift apart again. Which action it
+ * offers, whether that action answers and whether the pill is drawn is [ChatHeader.plan]'s call (behaviour-tested in
+ * `ChatHeaderPlanTest`); «Conversaciones» is an icon whose words live in its contentDescription, as the artboards draw it,
+ * and the model pill sits here rather than in the composer.
+ */
+@Composable
+private fun ChatTopBar(model: AppModel, plan: ChatHeaderPlan, onConversations: () -> Unit, onClear: () -> Unit) {
+    val t = tokens()
+    ScreenTitle(
+        stringResource(R.string.chat_title), null,
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // The pill is in the header of every state, as artboards 10-14 draw it; with the link down it reads
+                // «Model: —» and is not tappable, because the phone holds no model to pick (ChatHeader.plan).
+                if (plan.modelPill) ModelChip(model)
+                when (plan.action) {
+                    // The artboards' `list` glyph with the words in the contentDescription: the header offers the
+                    // conversations by icon, never by a word.
+                    ChatHeaderAction.CONVERSATIONS -> {
+                        val words = stringResource(R.string.chat_conversations)
+                        Box(
+                            Modifier.size(Spacing.MIN_TOUCH.dp).clip(CircleShape)
+                                .clickable(enabled = plan.actionEnabled, role = Role.Button, onClick = onConversations)
+                                .semantics { contentDescription = words },
+                            contentAlignment = Alignment.Center,
+                        ) { KenaiIcon(IconKind.LIST, tint = t.textDim.c(), size = 22.dp) }
+                    }
+                    // A desktop of 0.1 keeps Clear, whose sentence is true there (DESIGN Q3).
+                    ChatHeaderAction.CLEAR -> Text(
+                        stringResource(R.string.chat_clear),
+                        Modifier.heightIn(min = Spacing.MIN_TOUCH.dp).clickable(enabled = plan.actionEnabled, role = Role.Button) { onClear() }
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                        style = TypeScale.LABEL.style(t.textDim.c()), maxLines = 1,
+                    )
+                    ChatHeaderAction.NONE -> {}
+                }
+            }
+        },
+    )
+}
+
 /** The Chat tab with nothing to chat with: a sleeping Kenai, what is wrong in plain words, and the one button that helps (if any). */
 @Composable
-private fun ChatEmpty(state: ChatTabState, onHome: () -> Unit, onSettings: () -> Unit) {
+private fun ChatEmpty(model: AppModel, state: ChatTabState, plan: ChatHeaderPlan, onHome: () -> Unit, onSettings: () -> Unit) {
     val t = tokens()
     val engine = remember { CharacterEngine({ android.os.SystemClock.elapsedRealtimeNanos() / 1e6 }).apply { setState(BotState.SLEEPING, force = true) } }
     Column(Modifier.fillMaxSize().padding(horizontal = Gutter)) {
-        ScreenTitle(stringResource(R.string.chat_title), null)
+        // The same header as the chat itself; this state's plan has no action, so there is nothing to call.
+        ChatTopBar(model, plan, onConversations = {}, onClear = {})
         Column(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -161,8 +206,8 @@ private fun ChatEmpty(state: ChatTabState, onHome: () -> Unit, onSettings: () ->
 /**
  * Chat with the computer's AI providers: your messages on the right, the answers as Markdown (headings, lists, tables,
  * code, http(s) links that ask before opening), three dots while waiting, copy / share / ask again / edit per message,
- * a draft kept per conversation, a search over the conversations the phone holds, the model above the box. The
- * computer's API key is used on the computer; this screen only ever has text.
+ * a draft kept per conversation, a search over the conversations the phone holds, the model in the header above the list
+ * and the composer below it. The computer's API key is used on the computer; this screen only ever has text.
  */
 @Composable
 fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
@@ -188,34 +233,17 @@ fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
 
     val tabState = model.chatTabState
     val engineDown = ChatOffline.saysEngineDown(model.chatHasConversations)
+    // The header's shape, decided once for every state of this screen (behaviour-tested in ChatTabTest).
+    val headerPlan = ChatHeader.plan(tabState, model.chatHasConversations, messages.isNotEmpty())
     // Nothing to chat with and nothing to read: say why, calmly, with the one thing to do about it. With the engine's
     // list on the phone there is always something to read, so the copy of the chat is shown instead (KN-01 AC-2).
     if (tabState != ChatTabState.READY && !model.chatHasConversations && messages.isEmpty()) {
-        ChatEmpty(tabState, onHome, onSettings)
+        ChatEmpty(model, tabState, headerPlan, onHome, onSettings)
         return
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = Gutter)) {
-        ScreenTitle(
-            stringResource(R.string.chat_title), null,
-            trailing = {
-                // The header's rule (behaviour-tested in ChatTabTest): with conversations it opens the list; a desktop of
-                // 0.1 keeps Clear, whose sentence is true there.
-                when (ChatHeader.action(model.chatHasConversations, messages.isNotEmpty())) {
-                    ChatHeaderAction.CONVERSATIONS -> Text(
-                        stringResource(R.string.chat_conversations),
-                        Modifier.heightIn(min = Spacing.MIN_TOUCH.dp).clickable(role = Role.Button) { listOpen = true }.padding(horizontal = 12.dp, vertical = 14.dp),
-                        style = TypeScale.LABEL.style(tokens().textDim.c()), maxLines = 1,
-                    )
-                    ChatHeaderAction.CLEAR -> Text(
-                        stringResource(R.string.chat_clear),
-                        Modifier.heightIn(min = Spacing.MIN_TOUCH.dp).clickable(role = Role.Button) { confirmClear = true }.padding(horizontal = 12.dp, vertical = 14.dp),
-                        style = TypeScale.LABEL.style(tokens().textDim.c()), maxLines = 1,
-                    )
-                    ChatHeaderAction.NONE -> {}
-                }
-            },
-        )
+        ChatTopBar(model, headerPlan, onConversations = { listOpen = true }, onClear = { confirmClear = true })
         if (!model.chatAvailable) {
             // The conversation stays readable; the reason sits above it, in the engine's own words when it has one.
             Panel(Modifier.padding(vertical = 4.dp)) {
@@ -575,7 +603,6 @@ private fun Composer(model: AppModel, text: String, refusal: ChatSession.Refusal
     val length = text.trim().length
     val t = tokens()
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ModelChip(model)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = text, onValueChange = { onText(it.take(limit + ChatDrafts.OVERFLOW)) }, modifier = Modifier.weight(1f),
@@ -614,7 +641,7 @@ private fun Composer(model: AppModel, text: String, refusal: ChatSession.Refusal
     }
 }
 
-/** The model above the box, like the PC's: tap to pick another of the ones the computer allows. */
+/** The model in the header: tap to pick another of the ones the computer allows. Bounded so a long name cannot eat the title. */
 @Composable
 private fun ModelChip(model: AppModel) {
     var open by remember { mutableStateOf(false) }
@@ -623,7 +650,7 @@ private fun ModelChip(model: AppModel) {
     val t = tokens()
     Box {
         Row(
-            Modifier.heightIn(min = Spacing.MIN_TOUCH.dp).clip(CircleShape).background(t.panel2.c())
+            Modifier.widthIn(max = 140.dp).heightIn(min = Spacing.MIN_TOUCH.dp).clip(CircleShape).background(t.panel2.c())
                 .clickable(enabled = models.size > 1, role = Role.Button) { open = true }.padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
         ) {

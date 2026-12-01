@@ -14,7 +14,7 @@ sealed interface IconShape {
     data class Arc(val cx: Double, val cy: Double, val r: Double, val start: Double, val sweep: Double) : IconShape
 }
 
-enum class IconKind { HOME, AGENTS, CHAT, SLIDERS, BACK, SEND, LOCK, SCAN, CHEVRON, CHECK, CLOSE, FINGERPRINT, WARNING, CLOCK }
+enum class IconKind { HOME, AGENTS, CHAT, SLIDERS, BACK, SEND, LOCK, SCAN, CHEVRON, CHECK, CLOSE, FINGERPRINT, WARNING, CLOCK, LIST }
 
 object IconSpec {
     const val GRID = 24.0
@@ -28,6 +28,13 @@ object IconSpec {
         IconKind.AGENTS -> listOf(
             IconShape.Circle(6.5, 7.0, 2.2), IconShape.Circle(6.5, 12.0, 2.2), IconShape.Circle(6.5, 17.0, 2.2),
             poly(11.5, 7.0, 19.5, 7.0), poly(11.5, 12.0, 19.5, 12.0), poly(11.5, 17.0, 19.5, 17.0),
+        )
+        // KN-20 S1: the chat header's conversations button, as the artboards draw it (`list` in _ui.mjs): three rails with one
+        // dot on each row, longer and thinner than the Agents tab's rows so the two never read as the same icon on screen.
+        IconKind.LIST -> listOf(
+            poly(9.0, 6.5, 20.0, 6.5), poly(9.0, 12.0, 20.0, 12.0), poly(9.0, 17.5, 20.0, 17.5),
+            // A dot is the round cap of a near-zero segment, exactly like the artboard's `M4.5 6.5h.2`.
+            poly(4.5, 6.5, 4.7, 6.5), poly(4.5, 12.0, 4.7, 12.0), poly(4.5, 17.5, 4.7, 17.5),
         )
         IconKind.CHAT -> listOf(IconShape.RoundRect(3.5, 5.5, 17.0, 12.0, 2.0), poly(11.0, 17.5, 7.0, 20.5, 7.0, 17.5))
         // Three horizontal rails with two knobs: "adjust", never a sun or a gear.

@@ -71,6 +71,37 @@ class ChatScreenTest {
         }
     }
 
+    @Test fun theChatHasOneHeaderUsedByEveryStateAndConversationsIsAnIconWithItsWords() {
+        // KN-20 S1: one header composable, built once (`ScreenTitle` appears nowhere else in the file), drawn by the empty
+        // screen and by the chat itself: the five states cannot drift apart again. «Conversaciones» is an icon whose words
+        // live in its contentDescription, and the model pill is part of the header, not of the composer.
+        val ui = src("ui/ChatScreen.kt")
+        assertEquals("exactly one header", 1, Regex("""ScreenTitle\(""").findAll(ui).count())
+        assertEquals("one declaration and two screens drawing it", 3, Regex("""\bChatTopBar\(""").findAll(ui).count())
+        val header = ui.substringAfter("private fun ChatTopBar(").substringBefore("@Composable")
+        assertTrue("the action comes from the rule", header.contains("plan.action"))
+        assertTrue("its words are the contentDescription", header.contains("contentDescription = words"))
+        assertTrue(header.contains("R.string.chat_conversations"))
+        assertTrue("an icon, not a text button", header.contains("KenaiIcon(IconKind.LIST"))
+        assertFalse("the list glyph is not the Agents tab's icon, which is on screen too", header.contains("IconKind.AGENTS"))
+        assertTrue("the pill is part of the header in every state, as artboard 14 draws it", header.contains("if (plan.modelPill) ModelChip(model)"))
+        assertTrue("the pill belongs to the header", header.contains("ModelChip(model)"))
+        assertFalse("and not to the composer", ui.substringAfter("private fun Composer(").substringBefore("@Composable").contains("ModelChip("))
+    }
+
+    @Test fun everyChatStateReachesThatHeaderAndTheSheetComposesNoneOfItsOwn() {
+        val ui = src("ui/ChatScreen.kt")
+        val empty = ui.substringAfter("private fun ChatEmpty(").substringBefore("@Composable")
+        assertTrue("the empty screen", empty.contains("ChatTopBar("))
+        val chat = ui.substringAfter("fun ChatScreen(").substringBefore("private fun ConversationsSheet(")
+        assertTrue("the ready chat, the offline copy and the engine-down copy are this one", chat.contains("ChatTopBar("))
+        // The sheet opens over the chat, so its state's header is the chat's: it must not compose a second one.
+        val sheet = ui.substringAfter("private fun ConversationsSheet(").substringBefore("@Composable")
+        assertFalse(sheet.contains("ScreenTitle("))
+        assertFalse(sheet.contains("ChatTopBar("))
+        assertFalse(sheet.contains("ModelChip("))
+    }
+
     @Test fun aMessageNamesItsConversationAndADeletionDropsThePhoneSCopy() {
         // Q11: what the phone held for a deleted conversation goes with it, and a message says which one it belongs to.
         val model = src("app/AppModel.kt")
@@ -79,6 +110,6 @@ class ChatScreenTest {
         assertTrue("a list is applied to the phone's copy", model.contains("conversations.onList("))
         assertTrue("a new computer starts from nothing", model.contains("conversations.reset()"))
         // The header's rule itself is behaviour-tested in ChatTabTest (`ChatHeader.action`), not by this text.
-        assertTrue("the screen asks the rule which action the header has", src("ui/ChatScreen.kt").contains("ChatHeader.action("))
+        assertTrue("the screen asks the rule which shape the header has", src("ui/ChatScreen.kt").contains("ChatHeader.plan("))
     }
 }

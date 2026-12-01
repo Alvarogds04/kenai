@@ -24,7 +24,33 @@ object ChatHeader {
         hasMessages -> ChatHeaderAction.CLEAR
         else -> ChatHeaderAction.NONE
     }
+
+    /**
+     * The whole header for one state of the tab (KN-20 S1). Every chat screen draws this and nothing else, so the empty one,
+     * the ready chat, the cached copy with the engine off and the same one with the engine down cannot drift apart again.
+     * The pill is part of the header in every state, as artboards 10-14 draw it — artboard 14 shows it with the engine down —
+     * and it never disappears: when the phone holds no model to name (the link went down and took the list with it) it reads
+     * «Model: —» and is not tappable, because there is nothing to pick.
+     */
+    fun plan(state: ChatTabState, hasConversations: Boolean, hasMessages: Boolean): ChatHeaderPlan {
+        val action = action(hasConversations, hasMessages)
+        return ChatHeaderPlan(
+            action = action,
+            // The conversation list is the phone's own copy, so it answers even with the engine off or down (KN-01 AC-2).
+            actionEnabled = action != ChatHeaderAction.NONE,
+            // A constant by rule, not by accident, written as an exhaustive `when` so a new state has to say what it does
+            // with the header instead of growing one of its own.
+            modelPill = when (state) {
+                ChatTabState.NOT_PAIRED, ChatTabState.NOT_CONNECTED, ChatTabState.CHAT_OFF,
+                ChatTabState.NO_MODELS, ChatTabState.READY,
+                -> true
+            },
+        )
+    }
 }
+
+/** What the one header shows in a given state: the action [ChatHeader.action] rules, whether it answers, and the pill. */
+data class ChatHeaderPlan(val action: ChatHeaderAction, val actionEnabled: Boolean, val modelPill: Boolean)
 
 /**
  * Whose words the Chat uses when nothing answers (KN-01 AC-2). The engine is named once the phone holds its
