@@ -223,7 +223,7 @@ class ChatTabSourceTest {
 
     @Test fun anExistingConversationStaysReadableWithTheReasonAboveIt() {
         assertTrue(chat.contains("chatStateTitle(tabState)") && chat.contains("chatStateBody(tabState)"))
-        assertTrue("it cannot be sent to while unavailable", chat.contains("enabled = model.chatAvailable"))
+        assertTrue("it cannot be sent to while unavailable, which the composer's own rule decides", chat.contains("ChatComposer.plan("))
     }
 
     @Test fun theWordsAreTheRequestedOnesAndNoRawErrorOrSecretIsInThem() {

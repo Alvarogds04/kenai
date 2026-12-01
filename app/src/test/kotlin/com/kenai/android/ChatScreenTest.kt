@@ -40,10 +40,36 @@ class ChatScreenTest {
         assertTrue(src("app/AppModel.kt").contains("chatBackend.reset()"))
     }
 
-    @Test fun theBoxCannotSendWhenUnavailableEmptyOrTooLong() {
+    @Test fun theChatHasOneComposerUsedByEveryStateThatShowsOne() {
+        // KN-20 S1: one composer in the file, called once from the column every state draws (ready, offline, engine down and
+        // a cached conversation are that same column), so no state can carry a copy of its own. The empty screen has nothing
+        // to write to, so it draws none, and the sheet opens over the chat, so it composes none either.
         val ui = src("ui/ChatScreen.kt")
-        assertTrue(ui.contains("enabled = model.chatAvailable && length in 1..limit"))
-        assertTrue(ui.contains("enabled = model.chatAvailable"))
+        assertEquals("exactly one composer", 1, Regex("""private fun Composer\(""").findAll(ui).count())
+        assertEquals("one declaration and one call site", 2, Regex("""\bComposer\(""").findAll(ui).count())
+        val chat = ui.substringAfter("fun ChatScreen(").substringBefore("private fun ConversationsSheet(")
+        assertTrue("the states that show it all reach that one", chat.contains("Composer("))
+        val empty = ui.substringAfter("private fun ChatEmpty(").substringBefore("fun ChatScreen(")
+        assertFalse("the empty screen has nothing to write to", empty.contains("Composer("))
+        val sheet = ui.substringAfter("private fun ConversationsSheet(").substringBefore("@Composable")
+        assertFalse(sheet.contains("Composer("))
+    }
+
+    @Test fun theComposerTakesItsDecisionsFromTheOneRule() {
+        // The composer no longer decides by itself: whether the field and the circle answer, what the field hints and what
+        // is said underneath are ChatComposer.plan's, which says it once for every state (ChatComposerStateTest pins each).
+        val ui = src("ui/ChatScreen.kt")
+        val composer = ui.substringAfter("private fun Composer(").substringBefore("@Composable")
+        assertTrue("it asks the rule", composer.contains("ChatComposer.plan("))
+        assertFalse("the decision is not taken again here", composer.contains("model.chatAvailable"))
+        assertTrue("the field answers as the rule says", composer.contains("enabled = plan.fieldEnabled"))
+        assertTrue("the circle too", composer.contains("clickable(enabled = plan.send"))
+        assertTrue("Stop stands in the circle while an answer runs", composer.contains("if (plan.stop)"))
+        assertTrue("the hint is the rule's", composer.contains("when (plan.hint)"))
+        assertTrue("and so is the sentence under it", composer.contains("when (plan.note)"))
+        assertTrue("a count is not an error", composer.contains("plan.note == ComposerNote.COUNT"))
+        assertTrue("the field never cuts the words at the limit by itself", composer.contains("ChatComposer.accepted("))
+        assertTrue("a refused send keeps the draft by the same rule", ui.contains("ChatComposer.draftAfterSend("))
     }
 
     @Test fun theScreenListsTheEngineSConversationsAndOpensThem() {

@@ -90,3 +90,75 @@ data class ChatRowPlan(val askAgain: String?, val retry: String?, val edit: Bool
         }
     }
 }
+
+/**
+ * The one composer (KN-20 S1): the field, the circle that sends and the Stop that replaces it, drawn once for every state of
+ * the Chat. Which of them answers, what the field hints and what it says underneath is decided here and nowhere else, so the
+ * ready chat, the offline copy, the engine-down copy and a cached conversation cannot drift apart again.
+ *
+ * Pure: the screen only maps [ComposerHint] and [ComposerNote] to words. The rule reads the tab's own state instead of a
+ * second hand-written "can this phone write" condition, so there is one answer to that question in the app.
+ */
+object ChatComposer {
+    /** What the one composer shows in [state]. [limit] is the backend's; [refusal] is why the last send did not go out. */
+    fun plan(
+        state: ChatTabState, busy: Boolean, draft: String, limit: Int, refusal: ChatSession.Refusal? = null,
+    ): ComposerPlan {
+        // Exhaustive on purpose: a new state has to say what the composer does there instead of growing a copy of its own.
+        val ready = when (state) {
+            ChatTabState.READY -> true
+            ChatTabState.NOT_PAIRED, ChatTabState.NOT_CONNECTED, ChatTabState.CHAT_OFF, ChatTabState.NO_MODELS -> false
+        }
+        val length = draft.trim().length
+        return ComposerPlan(
+            fieldEnabled = ready,
+            // Stop is offered whenever an answer is running, even if the link just went down: cancelling is still the useful thing.
+            stop = busy,
+            send = ready && !busy && length in 1..limit,
+            // The hint never varies by state: what a state cannot do is said above the conversation, in its own words.
+            hint = when (state) {
+                ChatTabState.NOT_PAIRED, ChatTabState.NOT_CONNECTED, ChatTabState.CHAT_OFF,
+                ChatTabState.NO_MODELS, ChatTabState.READY,
+                -> ComposerHint.ASK
+            },
+            note = when {
+                // Too long wins over a pending refusal: the text in front of the user is the thing to fix.
+                refusal == ChatSession.Refusal.TOO_LONG || length > limit -> ComposerNote.TOO_LONG
+                refusal == ChatSession.Refusal.NO_MODEL -> ComposerNote.NO_MODEL
+                refusal == ChatSession.Refusal.BUSY -> ComposerNote.BUSY
+                refusal == ChatSession.Refusal.OFFLINE -> ComposerNote.OFFLINE
+                // Getting close to the limit is said with the numbers, not as an error. An empty send is never a note.
+                length > limit * 9 / 10 -> ComposerNote.COUNT
+                else -> null
+            },
+        )
+    }
+
+    /**
+     * The draft the field keeps: it grows [ChatDrafts.OVERFLOW] past the backend's [limit] instead of being cut at it, so the
+     * user reads the "too long" note and trims their own words rather than losing them silently.
+     */
+    fun accepted(draft: String, limit: Int): String = draft.take(limit + ChatDrafts.OVERFLOW)
+
+    /**
+     * The draft after asking to send: only a turn that really started empties it. A refusal — the link went down, no model,
+     * too long, busy — keeps every word that was typed, waiting for the link to come back.
+     */
+    fun draftAfterSend(draft: String, sent: Boolean): String = if (sent) "" else draft
+}
+
+/** What the one composer shows in a state: whether the field and the circle answer, whether Stop stands in for the circle, what
+ *  the field hints while empty, and what is said underneath it (null: nothing). */
+data class ComposerPlan(
+    val fieldEnabled: Boolean,
+    val stop: Boolean,
+    val send: Boolean,
+    val hint: ComposerHint,
+    val note: ComposerNote?,
+)
+
+/** What the empty field hints. One value by rule: no state rewrites it, which is how the copies drifted apart before. */
+enum class ComposerHint { ASK }
+
+/** The one sentence under the composer, in the order the user can act on it. */
+enum class ComposerNote { TOO_LONG, NO_MODEL, BUSY, OFFLINE, COUNT }

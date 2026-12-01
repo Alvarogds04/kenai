@@ -73,6 +73,7 @@ import com.kenai.android.R
 import com.kenai.android.app.AppModel
 import com.kenai.android.core.ChatActions
 import com.kenai.android.core.ChatAgain
+import com.kenai.android.core.ChatComposer
 import com.kenai.android.core.ChatDrafts
 import com.kenai.android.core.ChatMessage
 import com.kenai.android.core.ChatRetry
@@ -89,6 +90,8 @@ import com.kenai.android.character.CharacterView
 import com.kenai.android.core.ChatRole
 import com.kenai.android.core.ChatSession
 import com.kenai.android.core.ChatStatus
+import com.kenai.android.core.ComposerHint
+import com.kenai.android.core.ComposerNote
 import com.kenai.android.core.MarkdownLite
 import com.kenai.android.core.MdBlock
 import com.kenai.android.core.MdSpan
@@ -288,7 +291,7 @@ fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
                                         Modifier.heightIn(min = Spacing.MIN_TOUCH.dp)
                                             .clickable(role = Role.Button) {
                                                 // Never throws away what is being typed: the message is added below it.
-                                                text = ChatAgain.editDraft(text, m).take(Protocol.CHAT_MAX_TEXT + ChatDrafts.OVERFLOW)
+                                                text = ChatComposer.accepted(ChatAgain.editDraft(text, m), Protocol.CHAT_MAX_TEXT)
                                                 drafts.set(model.chatOpenId, text); refusal = null
                                             }
                                             .padding(horizontal = 8.dp, vertical = 14.dp),
@@ -313,8 +316,10 @@ fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
             model, text, refusal,
             onText = { text = it; refusal = null; drafts.set(model.chatOpenId, it) },
             onSend = {
-                val r = model.chatSend(text)
-                if (r == null) { text = ""; refusal = null; drafts.set(model.chatOpenId, "") } else refusal = r
+                val why = model.chatSend(text)
+                // Only a turn that really started empties the draft: a refusal keeps the words for when the link is back.
+                val kept = ChatComposer.draftAfterSend(text, sent = why == null)
+                text = kept; refusal = why; drafts.set(model.chatOpenId, kept)
             },
         )
     }
@@ -597,46 +602,61 @@ private fun styled(spans: List<MdSpan>, codeBackground: Color, linkColor: Color,
     }
 }
 
+/**
+ * KN-20 S1: the chat's one composer — the field, the circle that sends and the Stop that replaces it — drawn by every state
+ * that can show one (the ready chat, the offline copy, the engine-down copy and a cached conversation are the same column).
+ * What answers here, what the field hints and what is said underneath is [ChatComposer.plan]'s decision, so this draws and
+ * never decides; its words are mapped from the rule's keys, which is the only thing the ui adds.
+ */
 @Composable
 private fun Composer(model: AppModel, text: String, refusal: ChatSession.Refusal?, onText: (String) -> Unit, onSend: () -> Unit) {
     val limit = Protocol.CHAT_MAX_TEXT
-    val length = text.trim().length
+    val plan = ChatComposer.plan(model.chatTabState, model.chatBusy, text, limit, refusal)
     val t = tokens()
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                value = text, onValueChange = { onText(it.take(limit + ChatDrafts.OVERFLOW)) }, modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(R.string.chat_placeholder), color = t.textFaint.c()) },
-                maxLines = 4, shape = RoundedCornerShape(26.dp), enabled = model.chatAvailable,
+                // The field grows past the backend's limit on purpose: the note says so and the user trims their own words.
+                value = text, onValueChange = { onText(ChatComposer.accepted(it, limit)) }, modifier = Modifier.weight(1f),
+                placeholder = {
+                    Text(
+                        when (plan.hint) {
+                            ComposerHint.ASK -> stringResource(R.string.chat_placeholder)
+                        },
+                        color = t.textFaint.c(),
+                    )
+                },
+                maxLines = 4, shape = RoundedCornerShape(26.dp), enabled = plan.fieldEnabled,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = t.panel.c(), unfocusedContainerColor = t.panel.c(), disabledContainerColor = t.panel.c(),
                     focusedBorderColor = t.textDim.c(), unfocusedBorderColor = t.line.c(), disabledBorderColor = t.line.c(),
                     focusedTextColor = t.text.c(), unfocusedTextColor = t.text.c(), cursorColor = t.text.c(),
                 ),
             )
-            if (model.chatBusy) {
+            if (plan.stop) {
                 PillButton(stringResource(R.string.chat_stop), { model.chatCancel() }, Modifier.height(56.dp))
             } else {
-                val canSend = model.chatAvailable && length in 1..limit
                 val send = stringResource(R.string.chat_send)
                 Box(
-                    Modifier.alpha(if (canSend) 1f else 0.4f).size(56.dp).clip(CircleShape).background(t.send.c())
-                        .clickable(enabled = model.chatAvailable && length in 1..limit, role = Role.Button, onClick = onSend)
+                    Modifier.alpha(if (plan.send) 1f else 0.4f).size(56.dp).clip(CircleShape).background(t.send.c())
+                        .clickable(enabled = plan.send, role = Role.Button, onClick = onSend)
                         .semantics { contentDescription = send },
                     contentAlignment = Alignment.Center,
                 ) { KenaiIcon(IconKind.SEND, tint = t.onSend.c(), size = 22.dp) }
             }
         }
-        val note = when {
-            refusal == ChatSession.Refusal.TOO_LONG || length > limit -> stringResource(R.string.chat_ref_too_long)
-            refusal == ChatSession.Refusal.NO_MODEL -> stringResource(R.string.chat_ref_no_model)
-            refusal == ChatSession.Refusal.BUSY -> stringResource(R.string.chat_ref_busy)
-            refusal == ChatSession.Refusal.OFFLINE -> stringResource(R.string.chat_ref_offline)
-            else -> null
+        val note = when (plan.note) {
+            ComposerNote.TOO_LONG -> stringResource(R.string.chat_ref_too_long)
+            ComposerNote.NO_MODEL -> stringResource(R.string.chat_ref_no_model)
+            ComposerNote.BUSY -> stringResource(R.string.chat_ref_busy)
+            ComposerNote.OFFLINE -> stringResource(R.string.chat_ref_offline)
+            ComposerNote.COUNT -> stringResource(R.string.chat_count, text.trim().length, limit)
+            null -> null
         }
-        if (note != null) Text(note, style = TypeScale.SECONDARY.style(t.danger.c()))
-        else if (length > limit * 9 / 10) {
-            Text(stringResource(R.string.chat_count, length, limit), style = TypeScale.SECONDARY.style(t.textDim.c()))
+        if (note != null) {
+            // The count that approaches the limit is not an error: it is the same dim grey it always was.
+            val colour = if (plan.note == ComposerNote.COUNT) t.textDim.c() else t.danger.c()
+            Text(note, style = TypeScale.SECONDARY.style(colour))
         }
     }
 }
