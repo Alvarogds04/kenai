@@ -30,7 +30,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * The texts built in Kotlin (not in resources) follow the phone's language (kenai-0.1 S2.6, L5 option 2a): Spanish with voseo when
+ * The texts built in Kotlin (not in resources) follow the phone's language (kenai-0.1 S2.6, L5 option 2a): neutral Spanish when
  * the phone is in Spanish, English for every other language. The surfaces seen without opening the app (notifications, widgets,
  * the tile, the island) and Home all read them.
  */
@@ -53,7 +53,7 @@ class WordsTest {
     @Test fun theGlanceSpeaksSpanishWithItsPlurals() {
         spanish()
         assertEquals("Sin emparejar", glance(paired = false).headline)
-        assertEquals("Abrí Kenai para conectarte con tu computadora", glance(paired = false).detail)
+        assertEquals("Abre Kenai para conectarte con tu computadora", glance(paired = false).detail)
         assertEquals("Sin conexión", glance(link = LinkState.DISCONNECTED).headline)
         assertEquals("Conectando…", glance(link = LinkState.CONNECTING).headline)
         assertEquals("Te está esperando", glance(listOf(s("a", BotState.APPROVAL)), approvals = 1).headline)
@@ -152,7 +152,7 @@ class WordsTest {
         assertTrue(why, why.startsWith("La computadora dejó de responder"))
         assertEquals("menos de un minuto", LinkHealthText.ago(0))
         assertTrue(LinkHealthText.lines(false, h.failedAttempt(4), 1_000_000)!!.first.endsWith("(4 intentos)"))
-        assertTrue(BatteryHint.steps(samsung = false).single().startsWith("Abrí"))
+        assertTrue(BatteryHint.steps(samsung = false).single().startsWith("Abre"))
         assertEquals(2, BatteryHint.steps(samsung = true).size)
     }
 
@@ -240,7 +240,7 @@ class WordsTest {
         assertEquals("Tu computadora", Words.ES.yourPc)
         assertEquals("Código de emparejamiento aceptado, versión del protocolo 1", Words.ES.codeAccepted(1))
         assertTrue(Words.ES.codeRefusedHint.contains("Volver a emparejar"))
-        assertTrue(Words.ES.batterySteps(samsung = true).first().startsWith("Abrí Ajustes"))
+        assertTrue(Words.ES.batterySteps(samsung = true).first().startsWith("Abre Ajustes"))
         assertEquals("1 pedido para aprobar", Words.ES.requestsToApprove(1))
     }
 
@@ -288,8 +288,8 @@ class WordsTest {
         return out
     }
 
-    /** Inicio's new words (kenai-0.1 S9, T13): the strip, the request, the calm card and the bar's badge, with voseo. */
-    @Test fun inicioSpeaksSpanishWithVoseo() {
+    /** Inicio's new words (kenai-0.1 S9, T13): the strip, the request, the calm card and the bar's badge, in neutral Spanish. */
+    @Test fun inicioSpeaksNeutralSpanish() {
         val w = Words.ES
         assertEquals("Claude Code espera tu sí", w.waitsForYourYes("Claude Code"))
         assertEquals("Alvaro PC · 3 agentes", w.computerAgents("Alvaro PC", 3))
@@ -307,12 +307,12 @@ class WordsTest {
         assertEquals("dentro de kenai.", w.riskWhere("kenai"))
         assertEquals("Gemini CLI tiene una pregunta", w.asksYou("Gemini CLI"))
         // The strip over a question (T15): another request waits, a tap reviews it.
-        assertEquals("Tocá para revisar el pedido", w.tapToReview)
+        assertEquals("Toca para revisar el pedido", w.tapToReview)
         assertEquals("Tap to review the request", Words.EN.tapToReview)
     }
 
-    /** The result of a decision (kenai-0.1 S9, screen 3; T14), with voseo. */
-    @Test fun theResultSpeaksSpanishWithVoseo() {
+    /** The result of a decision (kenai-0.1 S9, screen 3; T14), in neutral Spanish. */
+    @Test fun theResultSpeaksNeutralSpanish() {
         val w = Words.ES
         assertEquals("Enviando a Alvaro PC…", w.sendingTo("Alvaro PC"))
         assertEquals("Permitido · Alvaro PC lo recibió", w.received(true, "Alvaro PC"))
@@ -325,7 +325,7 @@ class WordsTest {
         assertEquals("Denegaste editar archivos", w.youDecided(false, "editar archivos"))
         assertEquals("Claude Code sigue trabajando en kenai.", w.keepsWorking("Claude Code", "kenai"))
         assertEquals("Claude Code sigue trabajando.", w.keepsWorking("Claude Code", ""))
-        assertEquals("Claude Code no lo va a ejecutar. Si querés, explicale por qué en tu computadora.", w.willNotDo("Claude Code", command = true))
+        assertEquals("Claude Code no lo va a ejecutar. Si quieres, explícale por qué en tu computadora.", w.willNotDo("Claude Code", command = true))
         assertEquals("Caducó a las 14:45 o se respondió en tu computadora. Desde el teléfono no se envió nada.", w.expiredBody("14:45"))
         assertEquals("Caducó a las 14:45 sin que tu computadora confirmara tu decisión.", w.expiredUnconfirmed("14:45"))
         assertEquals("Tu decisión no llegó", w.didNotArrive)

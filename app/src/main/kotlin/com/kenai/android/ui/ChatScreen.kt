@@ -216,10 +216,6 @@ fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
                 }
             },
         )
-        Text(
-            stringResource(R.string.chat_note), Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-            style = TypeScale.SECONDARY.style(tokens().textDim.c()),
-        )
         if (!model.chatAvailable) {
             // The conversation stays readable; the reason sits above it, in the engine's own words when it has one.
             Panel(Modifier.padding(vertical = 4.dp)) {
@@ -381,10 +377,6 @@ private fun ConversationsSheet(model: AppModel, onDismiss: () -> Unit, onDelete:
             Modifier.fillMaxWidth().padding(top = 12.dp), kind = PillKind.PRIMARY, enabled = model.chatAvailable, onDark = true,
         )
         PillButton(stringResource(R.string.chat_conversations_close), onDismiss, Modifier.fillMaxWidth().padding(top = 8.dp), onDark = true)
-        Text(
-            stringResource(R.string.chat_note), Modifier.padding(top = 10.dp),
-            style = TypeScale.SECONDARY.style(dim),
-        )
     }
 }
 

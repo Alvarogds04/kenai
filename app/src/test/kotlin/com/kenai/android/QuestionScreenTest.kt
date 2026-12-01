@@ -80,7 +80,7 @@ class QuestionScreenTest {
         val send = main.substringAfter("private fun sendAnswer").substringBefore("/** Allow:")
         assertTrue(send.indexOf("BiometricGate.confirm") in 0 until send.indexOf("model.answerQuestion"))
         assertTrue(send.contains("if (confirming) return"))
-        assertTrue("«Confirmá que sos vos»", send.contains("getString(R.string.confirm_title)"))
+        assertTrue("«Confirma que eres tú»", send.contains("getString(R.string.confirm_title)"))
         assertTrue("«Responder a <agent> en <computer>»", send.contains("R.string.confirm_answer"))
         assertFalse(send.contains("question_confirm_title"))
         // After the lock: back to Home, which says «Respuesta enviada» (or that it could not be sent).
@@ -98,7 +98,7 @@ class QuestionScreenTest {
 
     @Test fun theNewWordsAreInEnglishAndSpanish() {
         val es = strings("values-es")
-        assertTrue(es.contains("Responder acá está activado en Koda, en tu computadora. Si ya respondiste allá, esta pregunta se cierra sola."))
+        assertTrue(es.contains("Responder aquí está activado en Koda, en tu computadora. Si ya respondiste allí, esta pregunta se cierra sola."))
         assertTrue(es.contains("<string name=\"confirm_answer\">Responder a %1\$s en %2\$s</string>"))
         val en = strings("values")
         for (key in listOf("question_hint_answers", "confirm_answer", "question_gone")) {

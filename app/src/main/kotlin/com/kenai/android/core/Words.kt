@@ -7,10 +7,11 @@ import java.util.Locale
 /**
  * The words the app builds in Kotlin rather than reading from resources: the glance (ongoing notification, widgets, tile), the
  * widget lines, Home's sentences, the tool labels of the island and the notifications, the link's health, the "Can't connect?" checks
- * and their copied report, the notification channels and the demo's texts (kenai-0.1 S6). Two tables, [EN] and [ES] (Rioplatense voseo, as the design artboards); [current] picks Spanish when
+ * and their copied report, the notification channels and the demo's texts (kenai-0.1 S6). Two tables, [EN] and [ES] (neutral Spanish, as the design artboards); [current] picks Spanish when
  * the phone is in Spanish and English for every other language (kenai-0.1 S2.6, L5 option 2a). No per-app picker. Pure, so every
  * phrase is a unit test; agent and product names (Claude Code, Codex, Koda, Kenai) are never translated. The Spanish follows res/values-es: the «emparejar» family
- * (not the other verb), «computadora», «pedido» for a permission request, «Ajustes», «Inicio», «Denegar».
+ * (not the other verb), «computadora», «pedido» for a permission request, «Ajustes», «Inicio», «Denegar», and the neutral register of the artboards
+ * («abre», «prueba», «aquí»), never the voseo it started with (KN-19).
  */
 interface Words {
     /** The language for day and month names. */
@@ -478,7 +479,7 @@ private object Spanish : Words {
     override val locale: Locale = Locale.forLanguageTag("es")
 
     override val notPaired = "Sin emparejar"
-    override val openToConnect = "Abrí Kenai para conectarte con tu computadora"
+    override val openToConnect = "Abre Kenai para conectarte con tu computadora"
     override val connecting = "Conectando…"
     override val notConnected = "Sin conexión"
     override val reachingComputer = "Buscando tu computadora"
@@ -529,7 +530,7 @@ private object Spanish : Words {
     override val reviewTheRequest = "Revisar el pedido"
     override val replyToTheQuestion = "Responder la pregunta"
     override fun asksYou(agent: String) = "$agent tiene una pregunta"
-    override val tapToReview = "Tocá para revisar el pedido"
+    override val tapToReview = "Toca para revisar el pedido"
     override fun computerAgents(computer: String, n: Int) = "$computer · " + plural(n, "1 agente", "$n agentes")
     override fun computerCalm(computer: String) = "$computer · todo tranquilo"
     override fun offlineFrom(computer: String) = "Sin conexión con $computer"
@@ -564,7 +565,7 @@ private object Spanish : Words {
     override fun keepsWorking(agent: String, project: String) =
         "${agent.ifBlank { "El agente" }} sigue trabajando" + (if (project.isBlank()) "." else " en $project.")
     override fun willNotDo(agent: String, command: Boolean) =
-        "${agent.ifBlank { "El agente" }} no lo va a ${if (command) "ejecutar" else "hacer"}. Si querés, explicale por qué en tu computadora."
+        "${agent.ifBlank { "El agente" }} no lo va a ${if (command) "ejecutar" else "hacer"}. Si quieres, explícale por qué en tu computadora."
     override fun expiredBody(clock: String) = "Caducó a las $clock o se respondió en tu computadora. Desde el teléfono no se envió nada."
     override fun expiredUnconfirmed(clock: String) = "Caducó a las $clock sin que tu computadora confirmara tu decisión."
     override val didNotArrive = "Tu decisión no llegó"
@@ -614,10 +615,10 @@ private object Spanish : Words {
 
     override fun batterySteps(samsung: Boolean) =
         if (samsung) listOf(
-            "Abrí Ajustes > Aplicaciones > Kenai > Batería y elegí Sin restricciones.",
-            "Después, en Ajustes > Batería > Límites de uso en segundo plano, fijate que Kenai no esté en Aplicaciones en suspensión ni en Aplicaciones en suspensión profunda (agregala a Aplicaciones que nunca se suspenden).",
+            "Abre Ajustes > Aplicaciones > Kenai > Batería y elige Sin restricciones.",
+            "Después, en Ajustes > Batería > Límites de uso en segundo plano, fíjate que Kenai no esté en Aplicaciones en suspensión ni en Aplicaciones en suspensión profunda (agrégala a Aplicaciones que nunca se suspenden).",
         ) else listOf(
-            "Abrí el ajuste de batería de la app y elegí Sin restricciones (o No optimizar).",
+            "Abre el ajuste de batería de la app y elige Sin restricciones (o No optimizar).",
         )
 
     override fun diagTitle(step: DiagStep) = when (step) {
@@ -632,42 +633,42 @@ private object Spanish : Words {
     override val needsTheAddress = "Necesita que la dirección responda"
     override val needsTheSecureConnection = "Necesita la conexión segura"
     override fun checkFailed(what: String) = "Falló la comprobación misma ($what)"
-    override val tryAgain = "Probá de nuevo."
+    override val tryAgain = "Prueba de nuevo."
     override val aNameHidden = "un nombre (oculto)"
     override val wifiConnected = "El Wi-Fi está conectado"
     override val notOnWifi = "El teléfono no está en una red Wi-Fi"
-    override val joinTheSameWifi = "Conectate al mismo Wi-Fi que tu computadora."
+    override val joinTheSameWifi = "Conéctate al mismo Wi-Fi que tu computadora."
     override fun answersIn(ms: Long, host: String) = "Responde en $ms ms en $host"
     override fun noAnswerFrom(host: String) = "Sin respuesta de $host"
     override val noAnswerHint =
         "¿La computadora está prendida, con Koda abierto y el enlace con el teléfono activado? ¿Mismo Wi-Fi? Una red de invitados o el aislamiento de clientes lo bloquean."
     override fun cannotReachHost(host: String) = "No se llega a $host"
-    override val newAddressHint = "Puede que la computadora tenga una dirección nueva: mirá la línea siguiente o escribí la dirección en Inicio."
+    override val newAddressHint = "Puede que la computadora tenga una dirección nueva: mira la línea siguiente o escribe la dirección en Inicio."
     override val notAnnouncing = "La computadora no se anuncia en esta red"
-    override val notAnnouncingHint = "Algunas redes lo bloquean. Si la dirección guardada responde, podés ignorarlo; si no, escribí la dirección en Inicio."
+    override val notAnnouncingHint = "Algunas redes lo bloquean. Si la dirección guardada responde, puedes ignorarlo; si no, escribe la dirección en Inicio."
     override val foundAtTheSavedAddress = "Encontrada, en la misma dirección que la guardada"
     override fun foundElsewhere(host: String) = "Encontrada en $host, no en la dirección guardada"
-    override val foundElsewhereHint = "Abrí Inicio: el teléfono actualiza la dirección solo cuando no está conectado."
+    override val foundElsewhereHint = "Abre Inicio: el teléfono actualiza la dirección solo cuando no está conectado."
     override val certificateMatches = "El certificado de la computadora es el mismo con el que la emparejaste"
     override val notThePairedComputer = "Esta no es la computadora que emparejaste (su certificado es distinto)"
-    override val reinstalledHint = "Puede que Koda se haya reinstalado, o es otra computadora. Volvé a emparejar."
+    override val reinstalledHint = "Puede que Koda se haya reinstalado, o es otra computadora. Vuelve a emparejar."
     override val handshakeFailed = "Falló el inicio de la conexión segura"
-    override val handshakeHint = "Probá de nuevo. Si sigue fallando, volvé a emparejar."
+    override val handshakeHint = "Prueba de nuevo. Si sigue fallando, vuelve a emparejar."
     override val secureNotOpened = "No se pudo abrir la conexión segura"
     override val secureNotOpenedHint = "La dirección responde, pero ahí no hay nada que hable con Kenai. ¿Está activado el enlace con el teléfono?"
     override val couldNotSayHello = "No se pudo conectar para saludar"
-    override val seeTheLinesAbove = "Mirá las líneas de arriba."
+    override val seeTheLinesAbove = "Mira las líneas de arriba."
     override val closedAtOnce = "La computadora cerró la conexión enseguida"
     override fun codeAccepted(version: Int) = "Código de emparejamiento aceptado, versión del protocolo $version"
     override fun versionMismatch(theirs: Int, ours: Int) = "La computadora usa la versión $theirs y esta app usa la $ours"
-    override val updateEither = "Actualizá Koda en la computadora o Kenai en el teléfono."
+    override val updateEither = "Actualiza Koda en la computadora o Kenai en el teléfono."
     override val codeRefused = "Se rechazó el código de emparejamiento"
-    override val codeRefusedHint = "La computadora generó un código nuevo (Volver a emparejar). Escaneá el código nuevo."
+    override val codeRefusedHint = "La computadora generó un código nuevo (Volver a emparejar). Escanea el código nuevo."
     override fun answeredWithError(code: String) = "La computadora respondió con un error ($code)"
     override val unexpectedAnswer = "Una respuesta inesperada al saludo"
-    override val updateBoth = "Actualizá Koda en la computadora y Kenai en el teléfono."
+    override val updateBoth = "Actualiza Koda en la computadora y Kenai en el teléfono."
     override val noAnswerToHello = "Sin respuesta al saludo"
-    override val busyOrAsleep = "La computadora está ocupada o dormida. Probá de nuevo."
+    override val busyOrAsleep = "La computadora está ocupada o dormida. Prueba de nuevo."
     override val brokeDuringHello = "La conexión se cortó durante el saludo"
 
     override fun reportHeader(appVersion: String, androidVersion: String, device: String) = "Kenai para Android $appVersion · Android $androidVersion · $device"

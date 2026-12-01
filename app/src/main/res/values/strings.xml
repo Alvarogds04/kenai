@@ -221,7 +221,6 @@
     <string name="settings_computer_none">No computer connected yet. You can pair one from the Home screen.</string>
     <string name="action_cancel">Cancel</string>
     <string name="chat_title">Chat</string>
-    <string name="chat_note">Uses your computer\'s API key. Your computer sends your messages to the provider you pick; the key never reaches this phone.</string>
     <string name="chat_empty">Ask anything. Your message goes to the model you pick above the box.</string>
     <string name="chat_placeholder">Ask me anything…</string>
     <string name="chat_send">Send</string>

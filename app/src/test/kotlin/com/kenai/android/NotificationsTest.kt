@@ -273,6 +273,6 @@ class NotificationsTest {
         assertTrue(pub.contains("R.string.approval_title") && pub.contains("R.string.notif_unlock"))
         assertTrue(approval.contains("if (alert == OverlayPolicy.ApprovalAlert.QUIET) CH_APPROVAL_QUIET else CH_APPROVAL"))
         assertEquals("Necesita tu aprobación", strings("src/main/res/values-es/strings.xml")["approval_title"])
-        assertEquals("Desbloqueá para ver el pedido", strings("src/main/res/values-es/strings.xml")["notif_unlock"])
+        assertEquals("Desbloquea para ver el pedido", strings("src/main/res/values-es/strings.xml")["notif_unlock"])
     }
 }

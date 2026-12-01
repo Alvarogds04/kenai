@@ -127,11 +127,11 @@ class HomeTextTest {
         assertEquals("Claude Code sigue trabajando en kenai.", HomeText.resultBody(o(OutcomeKind.ALLOWED, true), "Claude Code", "kenai", utc, es))
         assertEquals("Claude Code sigue trabajando.", HomeText.resultBody(o(OutcomeKind.ALLOWED, true), "Claude Code", null, utc, es))
         assertEquals(
-            "Claude Code no lo va a ejecutar. Si querés, explicale por qué en tu computadora.",
+            "Claude Code no lo va a ejecutar. Si quieres, explícale por qué en tu computadora.",
             HomeText.resultBody(o(OutcomeKind.DENIED, false), "Claude Code", "kenai", utc, es),
         )
         assertEquals(
-            "Claude Code no lo va a hacer. Si querés, explicale por qué en tu computadora.",
+            "Claude Code no lo va a hacer. Si quieres, explícale por qué en tu computadora.",
             HomeText.resultBody(o(OutcomeKind.DENIED, false, tool = "Edit"), "Claude Code", "kenai", utc, es),
         )
         assertEquals(

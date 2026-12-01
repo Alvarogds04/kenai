@@ -69,10 +69,10 @@ class NoDirectProvidersTest {
         assertTrue("the link implements it", source("kotlin/com/kenai/android/link/ChatLinkBackend.kt").readText().contains(": ChatBackend"))
     }
 
-    @Test fun theChatBehavesAsInZeroOneAndTheNoteIsTrueAgain() {
+    @Test fun theChatBehavesAsInZeroOne() {
         val chat = source("kotlin/com/kenai/android/ui/ChatScreen.kt").readText()
-        // The computer's sentence is the only one, and it is true: the key never reaches this phone.
-        assertTrue("the 0.1 note", chat.contains("stringResource(R.string.chat_note)"))
+        // KN-19 (S3): the API-key notice left the app, so neither its call site nor a second sentence is shipped.
+        assertFalse("the note left the chat", chat.contains("R.string.chat_note"))
         assertFalse("no second sentence for a source that is gone", chat.contains("chat_note_provider"))
         assertFalse("the composer keeps the computer's limit", chat.contains("model.chatMaxText"))
         assertTrue("the same limit as 0.1", chat.contains("Protocol.CHAT_MAX_TEXT"))

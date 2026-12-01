@@ -126,7 +126,7 @@ class QuestionFlowTest {
     @Test fun theStripOverAQuestionOffersTheRequestThatWaits() {
         val r = ApprovalRequest("claude", "fp1", "Bash", "npm test", 0L)
         val strip = QuestionFlow.strip(listOf(r, r.copy(pillId = "codex", fingerprint = "fp2")), { if (it == "claude") "Claude Code" else "Codex" }, Words.ES)
-        assertEquals(HomePanel.Strip(HomePanel.Tone.WAITING, "Claude Code espera tu sí", "Tocá para revisar el pedido", 0), strip)
+        assertEquals(HomePanel.Strip(HomePanel.Tone.WAITING, "Claude Code espera tu sí", "Toca para revisar el pedido", 0), strip)
         assertNull("nothing else waits: the normal strip", QuestionFlow.strip(emptyList(), { it }, Words.ES))
     }
 }

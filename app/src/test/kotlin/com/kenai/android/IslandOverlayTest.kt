@@ -57,10 +57,10 @@ class IslandOverlayTest {
         val es = strings("src/main/res/values-es/strings.xml")
         // A question the phone holds: tapped here, answered behind the app's lock (never from the island).
         assertEquals("Tap to answer", en["island_answer_here"])
-        assertEquals("Tocá para responder", es["island_answer_here"])
+        assertEquals("Toca para responder", es["island_answer_here"])
         // No frame for it on this phone: the old line stays, so nobody is sent to a question that is not here.
         assertEquals("Tap to open Kenai, or answer on your computer", en["island_answer_on_pc"])
-        assertEquals("Tocá para abrir Kenai, o respondé en tu computadora", es["island_answer_on_pc"])
+        assertEquals("Toca para abrir Kenai, o responde en tu computadora", es["island_answer_on_pc"])
     }
 
     // ── KN-28: Koda's circle. One round bubble with the whole total, one single list, one card per pending. ──────────
