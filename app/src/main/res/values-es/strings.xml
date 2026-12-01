@@ -336,10 +336,14 @@
     <string name="pending_approval">Permiso</string>
     <string name="pending_question">Pregunta</string>
     <string name="circle_cd">Koda, %1$d pendientes</string>
-    <string name="circle_title">Pendientes · %1$d</string>
-    <string name="circle_allow">Permitir en Kenai</string>
+    <string name="circle_pending">Pendientes</string>
+    <string name="circle_position">%1$d de %2$d</string>
+    <string name="circle_back">Volver al listado</string>
+    <string name="circle_previous">Pendiente anterior</string>
+    <string name="circle_next">Siguiente pendiente</string>
+    <string name="circle_view">Ver en Kenai</string>
     <string name="circle_answer">Responder en Kenai</string>
-    <string name="circle_open">Abrir Kenai</string>
+    <string name="circle_foot">Toca uno para abrirlo aquí. Luego te mueves con las flechas.</string>
     <string name="circle_close">Cerrar</string>
     <string name="pending_left">%1$d s</string>
     <string name="home_review">Revisar</string>
