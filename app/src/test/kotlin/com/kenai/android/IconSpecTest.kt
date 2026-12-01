@@ -1,5 +1,6 @@
 package com.kenai.android
 
+import com.kenai.android.core.BrandMarks
 import com.kenai.android.core.IconKind
 import com.kenai.android.core.IconShape
 import com.kenai.android.core.IconSpec
@@ -40,6 +41,15 @@ class IconSpecTest {
 
     @Test fun strokeIsTheSameAsThePc() {
         assertEquals(1.9, IconSpec.STROKE, 0.0)
+    }
+
+    /**
+     * KN-21 S1: the three brand marks are filled paths from Simple Icons, not strokes of this file, but they ride this
+     * same grid, so one scale factor serves the icons and the marks alike.
+     */
+    @Test fun theBrandMarksRideThisGrid() {
+        assertEquals(24.0, IconSpec.GRID, 0.0)
+        assertEquals(IconSpec.GRID, BrandMarks.GRID, 0.0)
     }
 
     /** kenai-0.1 S9: the request hero's fingerprint on Allow, the risk line's warning and the expiry clock, drawn in code. */
