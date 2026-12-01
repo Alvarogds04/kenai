@@ -25,7 +25,6 @@ class WidgetSampleTest {
         assertEquals(WidgetTone.MUTED, c.look)
         assertEquals("Waiting for your computer", c.emptyLine)
         assertEquals(BotState.SLEEPING, c.mood)
-        assertEquals("Not connected", c.alertLine)
         assertNull(c.ring)
         assertEquals("Not connected", c.headline)
     }
@@ -36,7 +35,6 @@ class WidgetSampleTest {
         assertTrue(c.tiles.isEmpty())
         assertEquals("No agents running", c.emptyLine)
         assertEquals(BotState.IDLE, c.mood)
-        assertEquals("All calm", c.alertLine)
         assertNull("plan usage is off, so the ring asks for the switch", c.ring)
     }
 
@@ -46,9 +44,6 @@ class WidgetSampleTest {
         assertEquals("Claude Code", c.top!!.name)
         assertEquals(3, c.tiles.size)
         assertEquals(0, c.waiting)
-        // Nothing waits: the alert stays calm even though agents work (T18).
-        assertEquals(WidgetTone.IDLE, c.alertLook)
-        assertEquals(BotState.IDLE, c.alertMood)
         assertEquals("Claude", c.ring!!.plan)
         assertEquals(42, c.ring!!.pct)
         assertEquals(com.kenai.android.core.UsageTone.CALM, c.ring!!.tone)
@@ -68,17 +63,11 @@ class WidgetSampleTest {
         assertEquals(null, WidgetData.sample(WidgetSample.DISCONNECTED, now, 92).ring)
     }
 
-    @Test fun theDisconnectedAlertFitsOneLine() {
-        assertEquals("Waiting for your PC", sample(WidgetSample.DISCONNECTED).alertSub)
-    }
-
     @Test fun waiting() {
-        // The artboard's widget (kenai-0.1 S9, screen 5): a request and a question, so «2 te esperan» with one row each.
+        // The artboard's widget (kenai-0.1 S9, screen 5): a request and a question, so one row each.
         val c = sample(WidgetSample.WAITING)
         assertEquals(WidgetTone.ATTENTION, c.look)
         assertEquals(2, c.waiting)
-        assertEquals("2 wait for you", c.alertLine)
-        assertEquals("Your PC", c.alertSub)
         assertEquals(BotState.APPROVAL, c.mood)
         assertEquals("a request on top, then the others by urgency", listOf("Claude Code", "Gemini CLI", "Codex"), c.tiles.map { it.name })
         assertEquals(listOf("Claude Code" to "Waiting for your OK", "Gemini CLI" to "Has a question"), c.alertRows.map { it.name to it.word })
@@ -86,8 +75,6 @@ class WidgetSampleTest {
         assertEquals(listOf("integration_claude"), c.waitingRequests)
         assertEquals(listOf("agent_gemini"), c.waitingQuestions)
         assertEquals(c.alertRows.size, c.alertCount)
-        assertEquals(WidgetTone.ATTENTION, c.alertLook)
-        assertEquals(BotState.APPROVAL, c.alertMood)
         assertEquals("Review request", c.alertButton)
         assertEquals(com.kenai.android.core.UsageTone.CLOSE, c.ring!!.tone)
     }
@@ -106,8 +93,6 @@ class WidgetSampleTest {
         assertEquals(5, all.toSet().size)
         for (c in all) {
             assertTrue(c.headline.isNotBlank())
-            assertTrue(c.alertLine.isNotBlank())
-            assertTrue(c.alertSub.isNotBlank())
             assertTrue(c.tiles.size <= WidgetData.MAX_ROWS)
         }
         // The four tones that matter are all on show somewhere.

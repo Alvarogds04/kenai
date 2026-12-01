@@ -283,17 +283,16 @@ class WidgetPreviewTest {
     // ── The initial layout is never a blank box ────────────────────────────────────────────────────
 
     @Test fun everyInitialLayoutShowsCharacterOrAFaceAndAShortLineUntilTheFirstUpdate() {
-        val real = mapOf("solo" to "solo", "list" to "list", "big" to "big", "pill" to "pill", "alert" to "alert", "ring" to "ring", "today" to "today", "mood" to "mood", "glance" to "glance")
+        // The five Widgets that still have a layout of their own; the four KN-13 retired draw «Sesiones y actividad»'s card or the retired
+        // card, and the test above already checks that their initial layout is the one their provider names (KN-34 S1).
+        val real = mapOf("solo" to "solo", "big" to "big", "pill" to "pill", "ring" to "ring", "glance" to "glance")
         for ((n, layout) in real) {
             val xml = read("${res}layout/widget_$layout.xml")
             assertTrue("$n has no starting face", xml.contains("@drawable/preview_char_idle") || xml.contains("@drawable/preview_face_idle") || n == "pill")
-            if (n != "mood") assertTrue("$n has no starting line", xml.contains("@string/widget_initial_"))
+            assertTrue("$n has no starting line", xml.contains("@string/widget_initial_"))
         }
         assertEquals("Kenai", strings["widget_initial_title"])
         assertEquals("Waiting for your agents", strings["widget_initial_line"])
-        // The List starts on its empty state, not on empty rows.
-        val list = read(res + "layout/widget_list.xml")
-        assertTrue(Regex("""@\+id/list_header"[^>]*android:visibility="gone"""", RegexOption.DOT_MATCHES_ALL).containsMatchIn(list.substringBefore("@+id/list_status")))
     }
 
     @Test fun noWidgetLayoutSaysCommandStepOrFileEvenWithButtons() {

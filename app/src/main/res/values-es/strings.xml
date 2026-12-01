@@ -31,7 +31,6 @@
     <string name="widget_today_description">Retirado: el conteo está en Sesiones y actividad.</string>
     <string name="widget_mood_label">Ánimo de los agentes (retirado)</string>
     <string name="widget_mood_description">Retirado: la cara de Kenai está en Sesiones y actividad.</string>
-    <string name="widget_today_unit">hechas hoy</string>
     <string name="widget_usage_off">Activá el uso del plan en la app</string>
     <string name="widget_big_usage_off">El uso del plan está apagado</string>
     <string name="widget_big_usage_off_line">Activalo en la app</string>
@@ -42,7 +41,6 @@
     <string name="widget_pill_cd">%1$s, %2$s</string>
     <string name="widget_initial_title">Kenai</string>
     <string name="widget_initial_line">Esperando a tus agentes</string>
-    <string name="widget_initial_count">0</string>
     <string name="widget_btn_home">Inicio</string>
     <string name="widget_btn_chat">Chat</string>
     <string name="widget_btn_settings">Ajustes</string>
