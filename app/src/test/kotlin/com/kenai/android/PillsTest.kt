@@ -1,8 +1,10 @@
 package com.kenai.android
 
+import com.kenai.android.core.BrandMarks
 import com.kenai.android.core.PillCategory
 import com.kenai.android.core.Pills
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,5 +38,21 @@ class PillsTest {
     @Test fun idsAreUniqueAndDefaultExists() {
         assertEquals(Pills.catalog.size, Pills.catalog.map { it.id }.toSet().size)
         assertEquals(PillCategory.WORKSPACE, Pills.byId(Pills.DEFAULT_MAIN_PILL)?.category)
+    }
+
+    /**
+     * KN-21 PRESERVE: the brand mark is a second colour beside the row's own, never a replacement. The pill colours
+     * of the three reviewed agents stay exactly what the desktop publishes (S1 fixes the mark's colour, not the pill's,
+     * and S4 leaves the state colours alone).
+     */
+    @Test fun theBrandMarksLeaveThePillColoursAsTheyWere() {
+        assertEquals("#F5F6F8", Pills.byId("integration_claude")!!.colorHex.uppercase())
+        assertEquals("#2DD4BF", Pills.byId("agent_codex")!!.colorHex.uppercase())
+        assertEquals("#8AB4F8", Pills.byId("agent_gemini")!!.colorHex.uppercase())
+        for (mark in BrandMarks.catalog) {
+            val pill = Pills.byId(mark.pillId)!!
+            assertEquals(mark.pillId, pill.id)
+            assertFalse("${pill.id}: the mark's ink is the brand's, not the pill's", pill.colorHex.equals(mark.inkHex, ignoreCase = true))
+        }
     }
 }
