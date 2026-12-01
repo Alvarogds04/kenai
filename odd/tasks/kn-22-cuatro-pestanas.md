@@ -20,9 +20,24 @@ Release: 0.2. Story KN-22 (`📋 Backlog/Historias/KN-22.md`, still ❓ propuest
 app/src/main/kotlin/com/kenai/android/core/Navigation.kt, app/src/main/kotlin/com/kenai/android/core/ChatTab.kt, app/src/main/kotlin/com/kenai/android/core/IconSpec.kt, app/src/main/kotlin/com/kenai/android/ui/BottomBar.kt, app/src/main/kotlin/com/kenai/android/ui/DesignIcons.kt, app/src/main/kotlin/com/kenai/android/ui/AgentsScreen.kt (new), app/src/main/kotlin/com/kenai/android/ui/SystemBars.kt, app/src/main/kotlin/com/kenai/android/MainActivity.kt, app/src/main/res/values/strings.xml, app/src/main/res/values-es/strings.xml, i18n/app-strings.json, i18n/app-strings.es.json, app/src/test/kotlin/com/kenai/android/NavigationTest.kt, app/src/test/kotlin/com/kenai/android/IconSpecTest.kt, app/src/test/kotlin/com/kenai/android/ChatTabTest.kt, app/src/test/kotlin/com/kenai/android/ScreenLayoutTest.kt, app/src/test/kotlin/com/kenai/android/BottomBarOverSheetsTest.kt, odd/tasks/kn-22-cuatro-pestanas.md
 
 ## Open questions for the human (neutral Spanish)
+Answered in L2; kept for the record.
+
 - La pestaña Agents existe sin datos del motor (S4). ¿Qué frase quieres mientras tanto? La historia dice «dice qué falta» y el artboard 44 es el del detalle que la computadora no manda, no el de una pestaña vacía.
 - «Vuelve a la pestaña de la que salí» (S5): ¿la pestaña recuerda también la pantalla hija en la que estaba (por ejemplo, el detalle de una sesión), o basta con volver a la raíz de esa pestaña?
 - ¿La pestaña Agents va antes o después de tener datos reales del motor (KN-23)? La historia la pide ya.
 
 ## Log
 - L1 (human): «vamos en paralelo todo lo que necesites». Stories started in parallel on `release/0.2`: KN-19, KN-20, KN-21, KN-22, KN-24, KN-25, KN-26, KN-28, KN-34.
+- L2 (human, answers to the open questions): «the Agents tab shows an honest empty state saying the computer does not send agent details yet (neutral Spanish, short); back returns to the previous tab's root; the tab exists now.» Copy chosen: EN «No agents yet» / «Your computer does not send agent details yet.», ES «Todavía no hay agentes» / «Tu computadora todavía no manda los detalles de los agentes.»
+- L3 (implementation): S1–S5 covered in one change set (no commits, per the parent) —
+  - S1: `Tab` gains `AGENTS`; `Nav.tabs()` is the fixed order Inicio · Agents · Chat · Ajustes; `BottomBar` no longer takes a list from its caller (it reads `Nav.tabs()`), so every root draws the same four items.
+  - S2: the count badge stays Home's alone (`if (tab == Tab.HOME) waiting else 0`), and no tab is dropped when it shows.
+  - S3: the bar is still one composable drawn once by the activity; `SessionScreen`, `QuestionScreen`, `DiagnosticsScreen`, `ScanScreen`, `ChatScreen` and `SettingsScreens` draw no bar (pinned by `BottomBarOverSheetsTest`).
+  - S4: new `Screen.AGENTS` and `ui/AgentsScreen.kt`, which reads no model or session field and says what the engine does not send; copy in both catalogues.
+  - S5: `Nav.back(screen, trail)` walks the tab trail in `MainActivity` (saved as `KEY_TRAIL` with the activity): a child page returns to its own root, a tab root to the tab the user came from, the first tab leaves the app.
+  - T3: `IconKind.AGENTS` (three dots and three rails on the 24 grid, as artboard 35).
+  - Finding, `BarFit`: the three-item estimate (0.6 em per character) does not hold four labels at 1.3x on a 360 dp phone, so it now uses Roboto's real advance (0.5 em: «Settings» is 3.73 em over 8 characters). It still catches «Settings» at 2.0x.
+  - Finding, `ui/SystemBars.kt`: no change needed — Agents is a light page with no hero, so the existing rule already gives dark icons in the light theme and light icons in the dark one; `ScreenLayoutTest` now pins it.
+  - Evidence: `node scripts/gen-strings.mjs --check` exit 0; `./gradlew --offline testDebugUnitTest assembleDebug` BUILD SUCCESSFUL, 1183 tests, 0 failed, 3 skipped (the three catalog `@Ignore`s that already skip on the base).
+  - UNVERIFIED on a device (T6): the back gesture and the physical back button between tabs and out of a child page.
+

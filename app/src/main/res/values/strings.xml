@@ -149,8 +149,11 @@
     <string name="chat_go_pair">Connect to your computer</string>
     <string name="chat_go_settings">Open Settings</string>
     <string name="tab_home">Home</string>
+    <string name="tab_agents">Agents</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_settings">Settings</string>
+    <string name="agents_empty_title">No agents yet</string>
+    <string name="agents_empty_body">Your computer does not send agent details yet.</string>
     <string name="design_note">The building blocks of the new look. No other screen uses them yet.</string>
     <string name="pair_clipboard">Paste from clipboard</string>
     <string name="notif_unlock">Unlock to see the request</string>

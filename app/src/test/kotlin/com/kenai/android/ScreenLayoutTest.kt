@@ -1,5 +1,7 @@
 package com.kenai.android
 
+import com.kenai.android.core.Screen
+import com.kenai.android.ui.SystemBars
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,5 +67,39 @@ class ScreenLayoutTest {
         assertTrue("the offline card replaces the link panel and the discovery hint", !home.contains("LinkHealthPanel(") && !home.contains("DiscoveryHint("))
         assertTrue("Volver a probar reconnects now", home.contains("model.retryNow()"))
         assertTrue(src("app/AppModel.kt").contains("fun retryNow()"))
+    }
+
+    /**
+     * KN-22 S4: the Agents tab exists now and says what is missing, instead of hiding until the engine sends a list. It
+     * invents nothing: the screen reads no session and no model field, because the phone has none to read.
+     */
+    @Test fun theAgentsTabSaysWhatIsMissingInsteadOfHiding() {
+        val agents = src("ui/AgentsScreen.kt")
+        assertTrue("its own title", agents.contains("R.string.tab_agents"))
+        assertTrue("what is missing", agents.contains("R.string.agents_empty_title"))
+        assertTrue("and why", agents.contains("R.string.agents_empty_body"))
+        for (field in listOf("model.", "sessions", "HomePanel", "approvals", ".state")) {
+            assertFalse("the blank tab invents no data: $field", agents.contains(field))
+        }
+        assertTrue("the activity draws it for its screen", main.contains("Screen.AGENTS -> AgentsScreen("))
+    }
+
+    @Test fun theAgentsCopyExistsInBothLanguagesAndNamesWhatIsMissing() {
+        val en = File("src/main/res/values/strings.xml").readText()
+        val es = File("src/main/res/values-es/strings.xml").readText()
+        for (k in listOf("tab_agents", "agents_empty_title", "agents_empty_body")) {
+            assertTrue("$k in English", en.contains("<string name=\"$k\">"))
+            assertTrue("$k in Spanish", es.contains("<string name=\"$k\">"))
+        }
+        assertTrue("English says what the computer does not send", en.contains("does not send agent details"))
+        assertTrue("Spanish says it in neutral Spanish", es.contains("no manda los detalles de los agentes"))
+    }
+
+    /** KN-22 S3/T5: Agents is a light page, so the system bars keep dark icons with the floating bar over it. */
+    @Test fun theAgentsRootWearsTheLightThemeIcons() {
+        assertTrue("dark icons on the light page", SystemBars.darkStatusIcons(darkTheme = false, Screen.AGENTS, paired = true, heroOnTop = true))
+        assertTrue(SystemBars.darkNavigationIcons(darkTheme = false, Screen.AGENTS))
+        assertFalse("light icons over the dark theme", SystemBars.darkStatusIcons(darkTheme = true, Screen.AGENTS, paired = true, heroOnTop = true))
+        assertFalse(SystemBars.darkNavigationIcons(darkTheme = true, Screen.AGENTS))
     }
 }

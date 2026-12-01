@@ -1,12 +1,17 @@
 package com.kenai.android
 
+import com.kenai.android.core.IconKind
 import com.kenai.android.core.Nav
 import com.kenai.android.core.Screen
+import com.kenai.android.core.Tab
 import com.kenai.android.ui.ScreenSheet
 import com.kenai.android.ui.SheetLayer
+import com.kenai.android.ui.tabIcon
+import com.kenai.android.ui.tabLabel
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,5 +85,43 @@ class BottomBarOverSheetsTest {
         assertTrue(bar.contains("R.string.tab_home_waiting"))
         assertTrue(bar.contains("contentDescription ="))
         assertTrue(main.contains("waiting = HomePanel.waitingCount(model.approvals.size, model.sessions)"))
+    }
+
+    /** KN-22 S2: the count is Inicio's alone; nothing about the badge drops a tab. */
+    @Test fun theCountIsOnHomeAndOnNoOtherTab() {
+        val bar = src("ui/BottomBar.kt")
+        assertTrue("the badge is decided per tab", bar.contains("if (tab == Tab.HOME) waiting else 0"))
+        assertEquals("no other tab may carry it", 1, Regex("""badge = """).findAll(bar).count())
+        assertFalse("a tab is never skipped", bar.contains("filter { tab ->") || bar.contains("drop("))
+    }
+
+    /**
+     * KN-22 S1/S3: the bar is the same composable on every root, so it takes its four tabs from Nav and no screen can hand
+     * it a different list; each tab has its own icon and its own label.
+     */
+    @Test fun theBarIsTheSameFourTabsEverywhere() {
+        val bar = src("ui/BottomBar.kt")
+        assertTrue("the bar reads the tabs from Nav", bar.contains("Nav.tabs()"))
+        assertFalse("no caller hands it its own list", bar.contains("tabs: List<Tab>"))
+        assertTrue("the bar is drawn once, by the activity", main.contains("BottomBar("))
+        for (f in listOf("ui/SessionScreen.kt", "ui/QuestionScreen.kt", "ui/DiagnosticsScreen.kt", "ui/ScanScreen.kt", "ui/ChatScreen.kt", "ui/SettingsScreens.kt")) {
+            assertFalse("$f must not draw its own bar", src(f).contains("BottomBar("))
+        }
+        for (t in Tab.entries) {
+            assertNotNull("$t has an icon", tabIcon(t))
+            assertNotNull("$t has a label", tabLabel(t))
+        }
+        assertEquals("each tab its own icon", Tab.entries.size, Tab.entries.map { tabIcon(it) }.toSet().size)
+        assertEquals("each tab its own label", Tab.entries.size, Tab.entries.map { tabLabel(it) }.toSet().size)
+        assertEquals(IconKind.AGENTS, tabIcon(Tab.AGENTS))
+    }
+
+    /** T2: four items share one item width, and the rule that keeps the labels on one line knows about four. */
+    @Test fun theFourItemsComeFromTheFitRule() {
+        val bar = src("ui/BottomBar.kt")
+        assertTrue("the bar takes its tab count from Nav", bar.contains("Nav.tabs()"))
+        assertTrue("each item keeps its own share", bar.contains("Modifier.weight(1f)"))
+        assertTrue(src("core/ChatTab.kt").contains("fun itemWidthDp(screenWidthDp: Int, items: Int)"))
+        assertEquals(4, com.kenai.android.core.Nav.tabs().size)
     }
 }

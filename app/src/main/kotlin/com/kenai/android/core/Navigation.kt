@@ -1,23 +1,32 @@
 package com.kenai.android.core
 
-/** The three places the bottom bar leads to. */
-enum class Tab { HOME, CHAT, SETTINGS }
+/** The four places the bottom bar leads to, in artboard 35's order: Inicio · Agents · Chat · Ajustes (KN-22). */
+enum class Tab { HOME, AGENTS, CHAT, SETTINGS }
 
 /** Every screen of the app. Tabs are the roots; the rest are one level down. QUESTION: an agent's question (kenai-0.1 S9, screen 4). */
-enum class Screen { HOME, CHAT, SETTINGS, HISTORY, GALLERY, DIAGNOSTICS, LICENCES, SESSION, SCAN, QUESTION }
+enum class Screen { HOME, AGENTS, CHAT, SETTINGS, HISTORY, GALLERY, DIAGNOSTICS, LICENCES, SESSION, SCAN, QUESTION }
 
 /**
- * Where the user is and where Back goes. Pure, so every rule is a unit test:
- * - the bar always has Home, Chat and Settings (Chat shows why it cannot chat yet when that is the case);
- * - the bar shows on the three tab roots, and hides on every page below them and while the keyboard is open;
- * - Back goes up one level; on Home it is the system's (leave the app).
+ * Where the user is, and how they got there. Pure, so every rule is a unit test:
+ * - the bar always has the same four tabs, in the same order: Inicio, Agents, Chat and Settings (Agents says why it is
+ *   empty for now instead of hiding, artboard 35);
+ * - the bar shows on the four tab roots, and hides on every page below them and while the keyboard is open;
+ * - Back goes up one level: a child page returns to its own root, and a tab returns to the tab the user came from
+ *   ([trail]), never always Home; on the first tab it is the system's (leave the app).
  */
 object Nav {
-    /** Home, Chat and Settings, always: Chat explains itself when the computer does not offer it. */
-    fun tabs(): List<Tab> = listOf(Tab.HOME, Tab.CHAT, Tab.SETTINGS)
+    /** The screens the bar's four tabs open. */
+    private val ROOTS = setOf(Screen.HOME, Screen.AGENTS, Screen.CHAT, Screen.SETTINGS)
+
+    /** How the visited tabs are written down for a recreated activity: by name, in one string. */
+    const val TRAIL_SEPARATOR = ","
+
+    /** Home, Agents, Chat and Settings, always: Agents explains itself while the engine sends no list (KN-23). */
+    fun tabs(): List<Tab> = listOf(Tab.HOME, Tab.AGENTS, Tab.CHAT, Tab.SETTINGS)
 
     fun screenOf(tab: Tab): Screen = when (tab) {
         Tab.HOME -> Screen.HOME
+        Tab.AGENTS -> Screen.AGENTS
         Tab.CHAT -> Screen.CHAT
         Tab.SETTINGS -> Screen.SETTINGS
     }
@@ -25,19 +34,58 @@ object Nav {
     /** The tab a screen belongs to, so the bar can highlight it; null for full-screen tasks. */
     fun tabOf(screen: Screen): Tab? = when (screen) {
         Screen.HOME -> Tab.HOME
+        Screen.AGENTS -> Tab.AGENTS
         Screen.CHAT -> Tab.CHAT
         Screen.SETTINGS, Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES -> Tab.SETTINGS
         Screen.SESSION, Screen.SCAN, Screen.QUESTION -> null
     }
 
-    fun barVisible(screen: Screen, keyboardOpen: Boolean): Boolean =
-        !keyboardOpen && screen in setOf(Screen.HOME, Screen.CHAT, Screen.SETTINGS)
+    /** Is this screen one of the bar's four roots? */
+    fun isRoot(screen: Screen): Boolean = screen in ROOTS
 
-    /** One level up, or null when Back should leave the app. */
-    fun back(screen: Screen): Screen? = when (screen) {
-        Screen.HOME -> null
-        Screen.CHAT, Screen.SETTINGS, Screen.SESSION, Screen.SCAN, Screen.QUESTION -> Screen.HOME
-        Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES -> Screen.SETTINGS
+    fun barVisible(screen: Screen, keyboardOpen: Boolean): Boolean = !keyboardOpen && screen in ROOTS
+
+    /**
+     * The tabs the user has walked through, oldest first, ending with [tab]: a tab already in the trail drops the ones
+     * after it (Back landing there again), and a new one is appended (a tap on the bar).
+     */
+    fun trail(trail: List<Tab>, tab: Tab): List<Tab> {
+        val at = trail.lastIndexOf(tab)
+        return if (at >= 0) trail.subList(0, at + 1).toList() else trail + tab
+    }
+
+    /** The trail as it is saved with the activity: the tab names, in order. */
+    fun trailOf(trail: List<Tab>): String = trail.joinToString(TRAIL_SEPARATOR) { it.name }
+
+    /**
+     * The trail a recreated activity comes back with (a rotation, a light/dark switch, a language change): the tabs it
+     * knew, in order and without repeats, ending with the tab of [screen]. Nothing usable saved: that tab alone, so
+     * Back still has its level to go up.
+     */
+    fun restoreTrail(saved: String?, screen: Screen): List<Tab> {
+        val known = saved.orEmpty().split(TRAIL_SEPARATOR)
+            .mapNotNull { name -> Tab.entries.firstOrNull { it.name == name.trim() } }
+            .distinct()
+        return trail(known, tabOf(screen) ?: Tab.HOME)
+    }
+
+    /**
+     * Where Back goes from [screen] with this [trail], or null when it should leave the app: a page below a tab returns
+     * to its own root, and a tab root to the tab the user came from — never always Home (KN-22 S5). Without a recorded
+     * path the user came from Home, which is where the app opens.
+     */
+    fun back(screen: Screen, trail: List<Tab> = listOf(Tab.HOME)): Screen? = when {
+        isRoot(screen) -> cameFrom(trail, tabOf(screen) ?: Tab.HOME)?.let(::screenOf)
+        // A task that takes the whole screen (a session, the camera, an agent's question) is Home's business.
+        screen == Screen.SESSION || screen == Screen.SCAN || screen == Screen.QUESTION -> Screen.HOME
+        else -> tabOf(screen)?.let(::screenOf)
+    }
+
+    /** The tab the user was in before [tab], from the trail: nothing when the trail starts there. */
+    private fun cameFrom(trail: List<Tab>, tab: Tab): Tab? {
+        val at = trail.lastIndexOf(tab)
+        val before = if (at >= 0) trail.subList(0, at) else trail
+        return before.lastOrNull()
     }
 
     /**

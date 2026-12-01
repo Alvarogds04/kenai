@@ -10,52 +10,90 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NavigationTest {
-    @Test fun theBarAlwaysHasHomeChatAndSettingsInThatOrder() {
-        assertEquals(listOf(Tab.HOME, Tab.CHAT, Tab.SETTINGS), Nav.tabs())
+    private val roots = listOf(Screen.HOME, Screen.AGENTS, Screen.CHAT, Screen.SETTINGS)
+    private val below = listOf(Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES, Screen.SESSION, Screen.SCAN, Screen.QUESTION)
+
+    /** KN-22 S1: four tabs, the same order and the same shape as artboard 35. */
+    @Test fun theBarHasFourTabsInTheArtboardsOrder() {
+        assertEquals(listOf(Tab.HOME, Tab.AGENTS, Tab.CHAT, Tab.SETTINGS), Nav.tabs())
     }
 
-    @Test fun theBarShowsOnTheThreeRootsOnly() {
-        for (s in listOf(Screen.HOME, Screen.CHAT, Screen.SETTINGS)) assertTrue("$s", Nav.barVisible(s, keyboardOpen = false))
-        for (s in listOf(Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES, Screen.SESSION, Screen.SCAN, Screen.QUESTION)) assertFalse("$s", Nav.barVisible(s, false))
+    @Test fun theBarShowsOnTheFourRootsOnly() {
+        for (s in roots) assertTrue("$s", Nav.barVisible(s, keyboardOpen = false))
+        for (s in below) assertFalse("$s", Nav.barVisible(s, false))
     }
 
     @Test fun theBarHidesWhileTheKeyboardIsOpen() {
         for (s in Screen.entries) assertFalse("$s", Nav.barVisible(s, keyboardOpen = true))
     }
 
-    @Test fun backGoesUpOneLevelAndLeavesFromHome() {
-        assertNull(Nav.back(Screen.HOME))
-        assertEquals(Screen.HOME, Nav.back(Screen.CHAT))
-        assertEquals(Screen.HOME, Nav.back(Screen.SETTINGS))
-        assertEquals(Screen.HOME, Nav.back(Screen.SESSION))
-        assertEquals(Screen.HOME, Nav.back(Screen.SCAN))
-        assertEquals(Screen.HOME, Nav.back(Screen.QUESTION))
-        assertEquals(Screen.SETTINGS, Nav.back(Screen.HISTORY))
-        assertEquals(Screen.SETTINGS, Nav.back(Screen.GALLERY))
-        assertEquals(Screen.SETTINGS, Nav.back(Screen.DIAGNOSTICS))
+    /** KN-22 S4: Agents is a screen of its own, not a label without a place to go. */
+    @Test fun theAgentsTabIsAScreenOfItsOwn() {
+        assertEquals(Screen.AGENTS, Nav.screenOf(Tab.AGENTS))
+        assertEquals(Tab.AGENTS, Nav.tabOf(Screen.AGENTS))
+        assertTrue(Nav.isRoot(Screen.AGENTS))
+        for (s in below) assertFalse("$s", Nav.isRoot(s))
     }
 
-    @Test fun backAlwaysReachesHomeAndNeverLoops() {
-        for (start in Screen.entries) {
-            var s = start
-            var steps = 0
-            while (true) {
-                s = Nav.back(s) ?: break
-                assertTrue("loop from $start", ++steps < 10)
-            }
-            assertEquals("from $start", Screen.HOME, s)
-        }
+    @Test fun everyTabLeadsToItsOwnScreen() {
+        for (t in Tab.entries) assertEquals(t, Nav.tabOf(Nav.screenOf(t)))
     }
 
     @Test fun pagesBelowSettingsKeepSettingsHighlighted() {
-        for (s in listOf(Screen.SETTINGS, Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS)) assertEquals(Tab.SETTINGS, Nav.tabOf(s))
+        for (s in listOf(Screen.SETTINGS, Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES)) assertEquals(Tab.SETTINGS, Nav.tabOf(s))
         assertNull(Nav.tabOf(Screen.SCAN))
         assertNull(Nav.tabOf(Screen.SESSION))
         assertNull(Nav.tabOf(Screen.QUESTION))
     }
 
-    @Test fun everyTabLeadsToItsOwnScreen() {
-        for (t in Tab.entries) assertEquals(t, Nav.tabOf(Nav.screenOf(t)))
+    @Test fun backFromAChildPageReturnsToItsOwnRoot() {
+        for (s in listOf(Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES)) {
+            assertEquals("$s", Screen.SETTINGS, Nav.back(s, listOf(Tab.HOME, Tab.SETTINGS)))
+        }
+    }
+
+    /** S5: «vuelve a la pestaña de la que salí y no siempre a Inicio». */
+    @Test fun backFromATabRootReturnsToTheTabTheUserCameFrom() {
+        assertEquals(Screen.CHAT, Nav.back(Screen.AGENTS, listOf(Tab.HOME, Tab.CHAT, Tab.AGENTS)))
+        assertEquals(Screen.AGENTS, Nav.back(Screen.CHAT, listOf(Tab.HOME, Tab.AGENTS, Tab.CHAT)))
+        assertEquals(Screen.HOME, Nav.back(Screen.CHAT, listOf(Tab.HOME, Tab.CHAT)))
+        assertEquals(Screen.HOME, Nav.back(Screen.AGENTS, listOf(Tab.HOME, Tab.AGENTS)))
+        assertEquals(Screen.AGENTS, Nav.back(Screen.SETTINGS, listOf(Tab.HOME, Tab.AGENTS, Tab.SETTINGS)))
+    }
+
+    @Test fun backOnTheFirstTabLeavesTheApp() {
+        assertNull(Nav.back(Screen.HOME, listOf(Tab.HOME)))
+        assertNull(Nav.back(Screen.AGENTS, listOf(Tab.AGENTS)))
+        assertNull(Nav.back(Screen.CHAT, emptyList()))
+    }
+
+    @Test fun aFullScreenTaskStillGoesHome() {
+        for (s in listOf(Screen.SESSION, Screen.SCAN, Screen.QUESTION)) assertEquals("$s", Screen.HOME, Nav.back(s, listOf(Tab.HOME, Tab.SETTINGS)))
+    }
+
+    /** The trail: a tab already walked drops what came after it (Back landing there), a new one is appended (a tap). */
+    @Test fun theTrailGrowsWithATapAndShrinksWithBack() {
+        assertEquals(listOf(Tab.HOME, Tab.AGENTS), Nav.trail(listOf(Tab.HOME), Tab.AGENTS))
+        assertEquals(listOf(Tab.HOME, Tab.CHAT, Tab.SETTINGS), Nav.trail(listOf(Tab.HOME, Tab.CHAT), Tab.SETTINGS))
+        assertEquals("Back landing on a tab drops what came after it", listOf(Tab.HOME, Tab.CHAT), Nav.trail(listOf(Tab.HOME, Tab.CHAT, Tab.SETTINGS), Tab.CHAT))
+        assertEquals("the tab on screen is not added twice", listOf(Tab.HOME, Tab.CHAT), Nav.trail(listOf(Tab.HOME, Tab.CHAT), Tab.CHAT))
+        assertEquals(listOf(Tab.AGENTS), Nav.trail(emptyList(), Tab.AGENTS))
+    }
+
+    @Test fun backWalksTheTrailAndAlwaysEndsOutsideTheApp() {
+        for (start in Screen.entries) {
+            val tab = Nav.tabOf(start) ?: Tab.HOME
+            var trail = listOf(Tab.HOME, tab).distinct()
+            var s = start
+            var steps = 0
+            while (true) {
+                val next = Nav.back(s, trail) ?: break
+                trail = Nav.trail(trail, Nav.tabOf(next) ?: Tab.HOME)
+                s = next
+                assertTrue("loop from $start", ++steps < 10)
+            }
+            assertEquals("from $start", Screen.HOME, s)
+        }
     }
 
     @Test fun aRecreatedActivityReopensTheScreenThatWasOpen() {
@@ -81,5 +119,30 @@ class NavigationTest {
         assertEquals("answered or gone meanwhile", Screen.HOME, Nav.restore(Screen.QUESTION.name, sessionPill = null, questionPending = false))
         assertEquals(Screen.HOME, Nav.restore(Screen.QUESTION.name, sessionPill = null))
         assertEquals("other screens do not care", Screen.SETTINGS, Nav.restore(Screen.SETTINGS.name, sessionPill = null, questionPending = false))
+    }
+
+    /** S5: the back path survives a rotation or a light/dark switch, like the screen it belongs to. */
+    @Test fun aRecreatedActivityKeepsTheBackPath() {
+        assertEquals(listOf(Tab.HOME, Tab.CHAT), Nav.restoreTrail("HOME,CHAT", Screen.CHAT))
+        assertEquals(listOf(Tab.HOME, Tab.CHAT, Tab.AGENTS), Nav.restoreTrail("HOME,CHAT,AGENTS", Screen.AGENTS))
+        assertEquals("a child page keeps its tab's trail", listOf(Tab.HOME, Tab.SETTINGS), Nav.restoreTrail("HOME,SETTINGS", Screen.HISTORY))
+        assertEquals("a saved trail that never reached this tab is cut back to it", listOf(Tab.HOME), Nav.restoreTrail("HOME,CHAT", Screen.HOME))
+        assertEquals(listOf(Tab.HOME, Tab.CHAT), Nav.restoreTrail("PLANETS,HOME,CHAT", Screen.CHAT))
+        assertEquals(listOf(Tab.HOME, Tab.CHAT), Nav.restoreTrail("HOME,HOME,CHAT", Screen.CHAT))
+    }
+
+    @Test fun aMissingTrailStillEndsOnTheScreenThatWasOpen() {
+        for (s in Screen.entries) {
+            for (saved in listOf(null, "", "PLANETS")) {
+                val trail = Nav.restoreTrail(saved, s)
+                assertEquals("$s", Nav.tabOf(s) ?: Tab.HOME, trail.last())
+                assertEquals("$s: no repeats", trail.size, trail.distinct().size)
+            }
+        }
+    }
+
+    @Test fun theTrailIsSavedByNameAndComesBackTheSame() {
+        val trail = listOf(Tab.HOME, Tab.AGENTS, Tab.CHAT)
+        assertEquals(trail, Nav.restoreTrail(Nav.trailOf(trail), Screen.CHAT))
     }
 }
