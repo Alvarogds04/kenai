@@ -89,7 +89,7 @@ class ChatConversations(private val store: TextFile? = null) {
     }
 
     /** May [id] be deleted now? The open conversation may not while its answer streams: the phone would orphan it. */
-    fun canDelete(id: String, running: Boolean): Boolean = !(running && id == open)
+    fun canDelete(id: String, running: Boolean): Boolean = canDelete(id, open, running)
 
     /** The user opened [id] (or created it): the screen switches at once, without waiting for the engine's next list. */
     fun opened(id: String, showing: List<ChatMessage>): List<ChatMessage> {
@@ -176,6 +176,12 @@ class ChatConversations(private val store: TextFile? = null) {
     }
 
     companion object {
+        /**
+         * The same deletion rule without the list: what may go, given the conversation the engine has open right now. The
+         * drawer (KN-20 S3) asks it for a row it does not own, so the sheet and the drawer cannot disagree.
+         */
+        fun canDelete(id: String, open: String?, running: Boolean): Boolean = !(running && id == open)
+
         /**
          * The copy a previous run left in [store] (or a bank desktop of 0.1, which has none): the list, the open
          * conversation and what the user read of them, ready to be shown with no engine answering.

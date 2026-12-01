@@ -36,6 +36,8 @@ data class UserSettings(
     val quiet: QuietHours = QuietHours(false, 22 * 60, 8 * 60),
     /** A short buzz when an approval or a question arrives (see [VibratePolicy]); quiet hours do not stop it. */
     val vibrate: Boolean = true,
+    /** How big the chat's text is (KN-20 S5): one choice for every chat screen, the drawn size from the factory. */
+    val chatTextSize: ChatTextSize = ChatTextSize.DEFAULT,
 ) {
     companion object {
         private const val SOUND = "sound_on"
@@ -45,6 +47,7 @@ data class UserSettings(
         private const val Q_FROM = "quiet_from"
         private const val Q_TO = "quiet_to"
         private const val VIBRATE = "vibrate"
+        private const val CHAT_TEXT = "chat_text_size"
 
         fun load(store: KeyValueStore): UserSettings {
             val d = UserSettings()
@@ -58,6 +61,7 @@ data class UserSettings(
                     QuietHours.wrap(store.getInt(Q_TO, d.quiet.toMin)),
                 ),
                 vibrate = store.getBoolean(VIBRATE, d.vibrate),
+                chatTextSize = ChatTextSize.of(store.getString(CHAT_TEXT, d.chatTextSize.id)),
             )
         }
 
@@ -69,6 +73,7 @@ data class UserSettings(
             store.put(Q_FROM, QuietHours.wrap(s.quiet.fromMin))
             store.put(Q_TO, QuietHours.wrap(s.quiet.toMin))
             store.put(VIBRATE, s.vibrate)
+            store.put(CHAT_TEXT, s.chatTextSize.id)
         }
     }
 }

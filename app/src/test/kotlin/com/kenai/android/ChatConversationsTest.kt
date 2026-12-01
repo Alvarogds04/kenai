@@ -256,4 +256,19 @@ class ChatConversationsTest {
         assertTrue("another conversation may go", c.canDelete("c1", running = true))
         assertTrue("an idle one may go", c.canDelete("c0", running = false))
     }
+
+    @Test fun theDrawerAsksTheSameRuleAboutDeleting() {
+        // The drawer has no list of its own (KN-20 S3): it holds the id of the open conversation and asks the same rule,
+        // so the row's Delete and the sheet's Delete can never disagree.
+        val c = ChatConversations()
+        c.onList(listOf(conv("c0", open = true), conv("c1")), emptyList())
+        for (id in listOf("c0", "c1")) {
+            for (running in listOf(true, false)) {
+                assertEquals(c.canDelete(id, running), ChatConversations.canDelete(id, c.open, running))
+            }
+        }
+        assertFalse(ChatConversations.canDelete("c0", c.open, running = true))
+        assertTrue(ChatConversations.canDelete("c1", c.open, running = true))
+        assertTrue("with nothing open nothing is protected", ChatConversations.canDelete("c0", null, running = true))
+    }
 }
