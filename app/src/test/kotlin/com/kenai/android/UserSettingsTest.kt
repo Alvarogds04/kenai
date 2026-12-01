@@ -1,6 +1,7 @@
 package com.kenai.android
 
 import com.kenai.android.core.Announce
+import com.kenai.android.core.ChatTextSize
 import com.kenai.android.core.Decision
 import com.kenai.android.core.DecisionLog
 import com.kenai.android.core.HistoryDays
@@ -38,6 +39,18 @@ class UserSettingsTest {
         assertTrue(loaded.notifyDone)
         assertFalse(loaded.quiet.enabled)
         assertTrue(loaded.vibrate) // S2.7a: on by default
+        assertEquals(ChatTextSize.SMALL, loaded.chatTextSize) // KN-20 S5: the size the artboards draw
+    }
+
+    @Test fun theChatTextSizeSurvivesARestartAndFallsBackToTheFactoryValue() {
+        val disk = Memory()
+        UserSettings.save(disk, UserSettings(chatTextSize = ChatTextSize.LARGE))
+        assertEquals(ChatTextSize.LARGE, UserSettings.load(disk).chatTextSize)
+        UserSettings.save(disk, UserSettings(chatTextSize = ChatTextSize.NORMAL))
+        assertEquals(ChatTextSize.NORMAL, UserSettings.load(disk).chatTextSize)
+        // Text the phone cannot read (an older build, a hand-edited file) is the factory value, never a crash in the chat.
+        disk.put("chat_text_size", "enorme")
+        assertEquals(ChatTextSize.SMALL, UserSettings.load(disk).chatTextSize)
     }
 
     @Test fun theVibrateSwitchSurvivesARestart() {

@@ -93,7 +93,13 @@ object Radii {
 }
 
 /** One step of the type scale: sizes are sp, so the user's font size setting applies. */
-data class TypeStep(val name: String, val sizeSp: Int, val lineSp: Int, val weight: Int)
+data class TypeStep(val name: String, val sizeSp: Int, val lineSp: Int, val weight: Int) {
+    /**
+     * The same step [stepSp] bigger, its line following at the 1.5 the scale uses (14/21 → 16/24 → 18/27): the chat's
+     * text-size choice is a step over the scale, so the scale itself never changes with it.
+     */
+    fun advanced(stepSp: Int): TypeStep = copy(sizeSp = sizeSp + stepSp, lineSp = lineSp + stepSp * 3 / 2)
+}
 
 object TypeScale {
     val DISPLAY = TypeStep("display", 28, 34, 700)
@@ -105,6 +111,17 @@ object TypeScale {
     /** Only for the exact command and code in chat. */
     val MONO = TypeStep("mono", 12, 18, 400)
     val ALL = listOf(DISPLAY, TITLE, HEADLINE, BODY, SECONDARY, LABEL, MONO)
+}
+
+/**
+ * The chat's own type (KN-20, artboards 10-14): a body and a code size below the app's scale, because the chat reads
+ * tighter than the rest and its inline code is not the app's mono step. [ChatTextSize] adds the user's step over these
+ * two, so every chat screen reads one size and the code follows the body on its own.
+ */
+object ChatType {
+    val BODY = TypeStep("chat-body", 14, 21, 400)
+    val CODE = TypeStep("chat-code", 13, 18, 400)
+    val ALL = listOf(BODY, CODE)
 }
 
 /** Motion constants shared with the PC (see core/IslandMotion.kt for the springs). */
