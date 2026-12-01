@@ -12,6 +12,8 @@ import com.kenai.android.link.UsageSnapshot
 import com.kenai.android.core.PlanUsageLook
 import com.kenai.android.core.UsageRing
 import com.kenai.android.core.WidgetTone
+import com.kenai.android.core.WidgetContent
+import com.kenai.android.core.Words
 import com.kenai.android.character.BotState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,40 +124,41 @@ class WidgetDataTest {
 
     // ── The alert, the ring and the day's count ──────────────────────────────────
 
-    @Test fun theAlertIsCalmUntilSomethingWaits() {
-        assertEquals("All calm", build(emptyList()).alertLine)
-        assertEquals("1 waits for you", alert(listOf(s("agent_codex", BotState.APPROVAL)), requests = listOf("agent_codex")).alertLine)
-        assertEquals("3 wait for you", alert(listOf(s("agent_codex", BotState.QUESTION)), requests = listOf("agent_amp", "agent_gemini")).alertLine)
-        assertEquals("Not connected", build(emptyList(), link = LinkState.DISCONNECTED).alertLine)
+    @Test fun theCardSpotlightsOnlySomethingThatWaits() {
         assertEquals(WidgetTone.ATTENTION, build(listOf(s("agent_codex", BotState.APPROVAL)), approvals = 1).look)
         assertEquals("connected with nothing to list is calm", WidgetTone.IDLE, build(emptyList()).look)
     }
 
-    // ── The alert's own tone (kenai-0.1 T18): calm unless something waits ─────────────────────────
+    // ── The card's tone (kenai-0.1 T18): the count is the phone's, not the top agent's ──────────────────
 
-    @Test fun anAgentInErrorWithNothingWaitingLeavesTheAlertCalm() {
+    @Test fun anAgentInErrorPaintsTheCardTrouble() {
         val c = alert(listOf(s("agent_codex", BotState.ERROR), s("agent_amp", BotState.WORKING)))
-        assertEquals(WidgetTone.IDLE, c.alertLook)
-        assertEquals(BotState.IDLE, c.alertMood)
-        assertEquals("All calm", c.alertLine)
-        // The other widgets still show the top agent's trouble.
+        // The card shows the top agent's trouble; only what waits for you turns it orange.
         assertEquals(WidgetTone.TROUBLE, c.look)
         assertEquals(BotState.ERROR, c.mood)
     }
 
-    @Test fun theAlertTurnsOrangeWhenSomethingWaitsAndMutedWhenAway() {
-        val request = alert(listOf(s("agent_codex", BotState.ERROR), s("agent_amp", BotState.WORKING)), requests = listOf("agent_amp"))
-        assertEquals(WidgetTone.ATTENTION, request.alertLook)
-        assertEquals(BotState.APPROVAL, request.alertMood)
-        val question = alert(listOf(s("agent_codex", BotState.ERROR)), questions = listOf("agent_gemini"))
-        assertEquals(WidgetTone.ATTENTION, question.alertLook)
-        assertEquals("only a question waits", BotState.QUESTION, question.alertMood)
-        val both = alert(emptyList(), requests = listOf("agent_amp"), questions = listOf("agent_gemini"))
-        assertEquals(BotState.APPROVAL, both.alertMood)
+    @Test fun theCountIsThePhonesOwnAndZeroWhileAway() {
         val away = alert(listOf(s("agent_codex", BotState.ERROR)), requests = listOf("agent_codex"), link = LinkState.DISCONNECTED)
-        assertEquals(WidgetTone.MUTED, away.alertLook)
-        assertEquals(BotState.SLEEPING, away.alertMood)
         assertEquals(0, away.alertCount)
+    }
+
+    /**
+     * KN-34 S2 (KN-13 L7): the retired alert's own look and its two lines are gone, and the words only those texts read left with them.
+     * The words another screen still says stay, and nothing may bring the four fields back.
+     */
+    @Test fun theDeadAlertApiAndTheWordsOnlyItReadAreGone() {
+        val fields = WidgetContent::class.java.methods.map { it.name }.toSet()
+        for (dead in listOf("getAlertLook", "getAlertMood", "getAlertLine", "getAlertSub")) {
+            assertFalse("WidgetContent still declares $dead", fields.contains(dead))
+        }
+        val words = Words::class.java.methods.map { it.name }.toSet()
+        for (dead in listOf("alertCount", "getAllCalm", "getWaitingForPc", "getNothingNeedsYou")) {
+            assertFalse("Words still declares $dead", words.contains(dead))
+        }
+        for (kept in listOf("getYourPc", "getNotConnected", "getWaitingForComputer", "getAllDone")) {
+            assertTrue("Words lost $kept", words.contains(kept))
+        }
     }
 
     @Test fun theAlertButtonSaysWhatWaits() {
@@ -166,16 +169,10 @@ class WidgetDataTest {
 
     // ── «Aprobaciones pendientes» (kenai-0.1 S9, screen 5) ───────────────────────────────────────
 
-    @Test fun underTheCountTheAlertNamesTheComputer() {
+    @Test fun theCountNamesTheComputerThatWaits() {
         val sessions = listOf(s("agent_codex", BotState.APPROVAL))
         val named = WidgetData.build(glance(sessions, 1), sessions, nameOf = { names[it] ?: "An agent" }, desktop = "Alvaro PC", requests = listOf("agent_codex"))
         assertEquals("Alvaro PC", named.desktop)
-        assertEquals("Alvaro PC", named.alertSub)
-        assertEquals("no name yet: the plain words", "Your PC", alert(sessions, requests = listOf("agent_codex")).alertSub)
-        assertEquals("Your PC", WidgetData.build(glance(sessions, 1), sessions, nameOf = { "x" }, desktop = "  ", requests = listOf("agent_codex")).alertSub)
-        // Calm and away say what they always said.
-        assertEquals("Nothing needs you", WidgetData.build(glance(emptyList()), emptyList(), nameOf = { "x" }, desktop = "Alvaro PC").alertSub)
-        assertEquals("Waiting for your PC", build(emptyList(), link = LinkState.DISCONNECTED).alertSub)
     }
 
     @Test fun theAlertRowsAreTheAgentsThatWaitWithTheirOwnColourAndAShortWord() {
@@ -201,7 +198,6 @@ class WidgetDataTest {
         val c = alert(sessions, requests = listOf("agent_codex"), questions = listOf("agent_codex"))
         assertEquals("one row per waiting thing, the request first", listOf("Codex" to "Waiting for your OK", "Codex" to "Has a question"), c.alertRows.map { it.name to it.word })
         assertEquals(2, c.alertCount)
-        assertEquals("2 wait for you", c.alertLine)
         // The count and the rows agree up to three rows; above, the count goes on and the rows stop at three.
         for (n in 0..5) {
             val ids = (0 until n).map { "p$it" }

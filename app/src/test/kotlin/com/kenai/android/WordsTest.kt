@@ -89,24 +89,16 @@ class WordsTest {
         val waiting = WidgetData.build(
             glance(listOf(s("a", BotState.APPROVAL)), approvals = 2), listOf(s("a", BotState.APPROVAL)), { names[it] ?: "?" }, requests = listOf("a", "b"),
         )
-        assertEquals("2 te esperan", waiting.alertLine)
-        assertEquals("Tu computadora", waiting.alertSub)
         assertEquals(listOf("Espera tu sí", "Espera tu sí"), waiting.alertRows.map { it.word })
         assertEquals("Revisar el pedido", waiting.alertButton)
         val one = WidgetData.build(
-            glance(listOf(s("a", BotState.QUESTION))), listOf(s("a", BotState.QUESTION)), { names[it] ?: "?" }, desktop = "Alvaro PC", questions = listOf("a"),
+            glance(listOf(s("a", BotState.QUESTION))), listOf(s("a", BotState.QUESTION)), { names[it] ?: "?" }, questions = listOf("a"),
         )
-        assertEquals("1 te espera", one.alertLine)
-        assertEquals("Alvaro PC", one.alertSub)
         assertEquals(listOf("Tiene una pregunta"), one.alertRows.map { it.word })
         assertEquals("Responder la pregunta", one.alertButton)
         val calm = WidgetData.build(glance(), emptyList(), { "?" })
-        assertEquals("Todo tranquilo", calm.alertLine)
-        assertEquals("Nada te necesita", calm.alertSub)
         assertEquals("No hay agentes en marcha", calm.emptyLine)
         val away = WidgetData.build(glance(link = LinkState.DISCONNECTED), emptyList(), { "?" })
-        assertEquals("Sin conexión", away.alertLine)
-        assertEquals("Esperando tu computadora", away.alertSub)
         assertEquals("Esperando tu computadora", away.emptyLine)
         // The made-up previews read like the real thing.
         assertEquals("Te está esperando", WidgetData.sample(WidgetSample.WAITING).headline)
@@ -245,7 +237,6 @@ class WordsTest {
         for (p in phrases) {
             for (banned in listOf("vincul", "Vincul", "ordenador", "PC", "Phone link")) assertTrue("«$p» says $banned", !p.contains(banned))
         }
-        assertEquals("Esperando tu computadora", Words.ES.waitingForPc)
         assertEquals("Tu computadora", Words.ES.yourPc)
         assertEquals("Código de emparejamiento aceptado, versión del protocolo 1", Words.ES.codeAccepted(1))
         assertTrue(Words.ES.codeRefusedHint.contains("Volver a emparejar"))

@@ -57,9 +57,6 @@ interface Words {
     val waitingForComputer: String
     val noAgentsRunning: String
     fun waiting(n: Int): String
-    val allCalm: String
-    val waitingForPc: String
-    val nothingNeedsYou: String
     val yourPc: String
     /** An agent with no name, as a subject: "An agent". */
     val anAgent: String
@@ -79,8 +76,6 @@ interface Words {
     fun needsYourApproval(agent: String): String
     /** A waiting agent's row on «Aprobaciones pendientes»: "Waiting for your OK" (the same words as the app's state label). */
     val waitingForYourOk: String
-    /** The count on «Aprobaciones pendientes», short enough to sit beside Koda on a 3x2: "2 wait for you". */
-    fun alertCount(n: Int): String
     /** The alert's button while a request waits: the same words as the notification's action, "Review request". */
     val reviewTheRequest: String
     /** The alert's button while only questions wait: "Answer the question" (T18). */
@@ -293,9 +288,6 @@ private object English : Words {
     override val waitingForComputer = "Waiting for your computer"
     override val noAgentsRunning = "No agents running"
     override fun waiting(n: Int) = "$n waiting"
-    override val allCalm = "All calm"
-    override val waitingForPc = "Waiting for your PC"
-    override val nothingNeedsYou = "Nothing needs you"
     override val yourPc = "Your PC"
     override val anAgent = "An agent"
     override val week = "week"
@@ -307,7 +299,6 @@ private object English : Words {
     override fun waitsForYourYes(agent: String) = "$agent is waiting for your yes"
     override fun needsYourApproval(agent: String) = "$agent needs your approval"
     override val waitingForYourOk = "Waiting for your OK"
-    override fun alertCount(n: Int) = plural(n, "1 waits for you", "$n wait for you")
     override val reviewTheRequest = "Review request"
     override val replyToTheQuestion = "Answer the question"
     override fun asksYou(agent: String) = "$agent has a question"
@@ -524,9 +515,6 @@ private object Spanish : Words {
     override val waitingForComputer = "Esperando tu computadora"
     override val noAgentsRunning = "No hay agentes en marcha"
     override fun waiting(n: Int) = "$n esperando"
-    override val allCalm = "Todo tranquilo"
-    override val waitingForPc = "Esperando tu computadora"
-    override val nothingNeedsYou = "Nada te necesita"
     override val yourPc = "Tu computadora"
     override val anAgent = "Un agente"
     override val week = "semana"
@@ -538,7 +526,6 @@ private object Spanish : Words {
     override fun waitsForYourYes(agent: String) = "$agent espera tu sí"
     override fun needsYourApproval(agent: String) = "$agent necesita tu aprobación"
     override val waitingForYourOk = "Espera tu sí"
-    override fun alertCount(n: Int) = plural(n, "1 te espera", "$n te esperan")
     override val reviewTheRequest = "Revisar el pedido"
     override val replyToTheQuestion = "Responder la pregunta"
     override fun asksYou(agent: String) = "$agent tiene una pregunta"

@@ -201,24 +201,6 @@ data class WidgetContent(
      */
     val alertCount: Int get() = waitingRequests.size + waitingQuestions.size
 
-    /**
-     * The alert's own look (T18), not the top agent's: an agent stopped on an error does not paint a calm card red. Not connected: muted.
-     * Something waits: orange. Otherwise: calm grey.
-     */
-    val alertLook: WidgetTone get() = when {
-        !connected -> WidgetTone.MUTED
-        alertCount > 0 -> WidgetTone.ATTENTION
-        else -> WidgetTone.IDLE
-    }
-
-    /** Koda on the alert: asleep when away, anxious for a request, asking for a question, else resting, whatever the agents do. */
-    val alertMood: BotState get() = when {
-        !connected -> BotState.SLEEPING
-        waitingRequests.isNotEmpty() -> BotState.APPROVAL
-        waitingQuestions.isNotEmpty() -> BotState.QUESTION
-        else -> BotState.IDLE
-    }
-
     /** The alert's button: «Revisar el pedido» while a request waits, «Responder la pregunta» when only questions do. It opens Home either way. */
     val alertButton: String get() = pendingButton(Words.current())
 
@@ -241,20 +223,6 @@ data class WidgetContent(
         tiles.isNotEmpty() -> null
         !connected -> Words.current().waitingForComputer
         else -> Words.current().noAgentsRunning
-    }
-
-    /** The Waiting Alert's line: «2 te esperan» in orange, or a calm word. */
-    val alertLine: String get() = when {
-        !connected -> Words.current().notConnected
-        alertCount > 0 -> Words.current().alertCount(alertCount)
-        else -> Words.current().allCalm
-    }
-
-    /** The line under the alert: the computer that waits for you, or why there is nothing to say. */
-    val alertSub: String get() = when {
-        !connected -> Words.current().waitingForPc
-        alertCount > 0 -> desktop?.trim()?.takeIf { it.isNotEmpty() } ?: Words.current().yourPc
-        else -> Words.current().nothingNeedsYou
     }
 
     /**

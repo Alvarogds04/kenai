@@ -31,7 +31,6 @@
     <string name="widget_today_description">Retired: the count is in Sessions &amp; activity.</string>
     <string name="widget_mood_label">Agents\' mood (retired)</string>
     <string name="widget_mood_description">Retired: Kenai\'s face is in Sessions &amp; activity.</string>
-    <string name="widget_today_unit">done today</string>
     <string name="widget_usage_off">Turn on plan usage in the app</string>
     <string name="widget_big_usage_off">Plan usage is off</string>
     <string name="widget_big_usage_off_line">Turn it on in the app</string>
@@ -42,7 +41,6 @@
     <string name="widget_pill_cd">%1$s, %2$s</string>
     <string name="widget_initial_title">Kenai</string>
     <string name="widget_initial_line">Waiting for your agents</string>
-    <string name="widget_initial_count">0</string>
     <string name="widget_btn_home">Home</string>
     <string name="widget_btn_chat">Chat</string>
     <string name="widget_btn_settings">Settings</string>
