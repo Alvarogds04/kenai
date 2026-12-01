@@ -24,10 +24,11 @@ class ChatScreenTest {
         for (code in ChatReasons.KNOWN.filter { it != "internal" }) assertTrue("reason $code", ui.contains("\"$code\" -> R.string.chat_err_$code"))
     }
 
-    @Test fun theKeyNoteIsOnTheScreenAndNoKeyIsEverHandledHere() {
+    @Test fun noKeyIsEverHandledHere() {
         val ui = src("ui/ChatScreen.kt")
-        assertTrue(ui.contains("R.string.chat_note"))
-        assertTrue(strings.contains("Uses your computer's API key") || strings.contains("Uses your computer\\'s API key"))
+        // KN-19 (S3): the API-key notice left the chat, so neither the call site nor the key is shipped.
+        assertFalse(ui.contains("R.string.chat_note"))
+        assertFalse(strings.contains("name=\"chat_note\""))
         // the phone has no key, address or provider call of its own
         for (word in listOf("api-key", "apiKey", "Authorization", "https://")) assertFalse(word, ui.contains(word))
     }

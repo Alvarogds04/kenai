@@ -221,7 +221,6 @@
     "settings_computer_none": "No computer connected yet. You can pair one from the Home screen.",
     "action_cancel": "Cancel",
     "chat_title": "Chat",
-    "chat_note": "Uses your computer's API key. Your computer sends your messages to the provider you pick; the key never reaches this phone.",
     "chat_empty": "Ask anything. Your message goes to the model you pick above the box.",
     "chat_placeholder": "Ask me anything…",
     "chat_send": "Send",
