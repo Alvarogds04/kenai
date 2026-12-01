@@ -515,7 +515,11 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
             circle.hide()
             return
         }
-        circle.setPending(com.kenai.android.core.PendingPlan.build(approvals, questions, android.os.SystemClock.elapsedRealtime(), this::agentName), approvals)
+        circle.setPending(
+            com.kenai.android.core.PendingPlan.build(approvals, questions, android.os.SystemClock.elapsedRealtime(), this::agentName),
+            approvals,
+            questions,
+        )
         overlay.setActive(IslandPlan.active(sessions, approvals, allowed = true, this::agentName, questions = questions.map { it.pillId }.toSet()))
     }
 
