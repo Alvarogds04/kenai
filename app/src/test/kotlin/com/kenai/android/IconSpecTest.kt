@@ -49,4 +49,21 @@ class IconSpecTest {
         assertTrue("a clock is a circle with hands", IconSpec.shapes(IconKind.CLOCK).any { it is IconShape.Circle })
         assertTrue("a fingerprint is made of arcs", IconSpec.shapes(IconKind.FINGERPRINT).count { it is IconShape.Arc } >= 2)
     }
+
+    /** KN-22 S1/T3: the Agents tab, on the artboard's 24 grid: three dots on the left and three rails to their right. */
+    @Test fun theAgentsIconIsAThreeRowList() {
+        val shapes = IconSpec.shapes(IconKind.AGENTS)
+        val dots = shapes.filterIsInstance<IconShape.Circle>()
+        val rails = shapes.filterIsInstance<IconShape.Poly>()
+        assertEquals("three dots", 3, dots.size)
+        assertEquals("three rails", 3, rails.size)
+        assertEquals("one dot per row, down the left", listOf(7.0, 12.0, 17.0), dots.map { it.cy })
+        assertEquals("all the dots sit on one axis", 1, dots.map { it.cx }.toSet().size)
+        for (rail in rails) {
+            assertEquals("a rail is horizontal", rail.points[1], rail.points[3], 0.0)
+            assertEquals("a rail starts clear of its dot", 11.5, rail.points[0], 0.0)
+            assertEquals("a rail ends inside the grid", 19.5, rail.points[2], 0.0)
+        }
+        assertEquals("a rail on each dot's row", dots.map { it.cy }.sorted(), rails.map { it.points[1] }.sorted())
+    }
 }

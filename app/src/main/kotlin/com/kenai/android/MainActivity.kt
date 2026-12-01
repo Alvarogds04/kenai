@@ -85,6 +85,7 @@ import com.kenai.android.core.PendingPlan
 import com.kenai.android.core.Pills
 import com.kenai.android.core.Screen
 import com.kenai.android.core.SecureScreens
+import com.kenai.android.core.Tab
 import com.kenai.android.link.ApprovalRequest
 import com.kenai.android.link.QuestionRequest
 import com.kenai.android.link.LinkState
@@ -106,6 +107,7 @@ import com.kenai.android.ui.KenaiTheme
 import com.kenai.android.core.HomePanel
 import com.kenai.android.link.DiscoveryState
 import com.kenai.android.ui.AddressSheet
+import com.kenai.android.ui.AgentsScreen
 import com.kenai.android.ui.BatteryCard
 import com.kenai.android.ui.DiagnosticsScreen
 import com.kenai.android.ui.LicencesScreen
@@ -157,7 +159,20 @@ import com.kenai.android.ui.stateLabel
 
 class MainActivity : ComponentActivity() {
     private val model get() = (application as KenaiApp).model
-    private var screen by mutableStateOf(Screen.HOME)
+    private val screenState = mutableStateOf(Screen.HOME)
+    /**
+     * The screen on show. Every change also records the tab it belongs to, so the system Back returns to the tab the user
+     * came from (KN-22 S5) and a child page keeps its own root to go up to.
+     */
+    private var screen: Screen
+        get() = screenState.value
+        set(value) {
+            screenState.value = value
+            Nav.tabOf(value)?.let { trail = Nav.trail(trail, it) }
+        }
+
+    /** The tabs walked through, oldest first, ending with the tab on screen: what Back returns to (KN-22 S5). */
+    private var trail by mutableStateOf(listOf(Tab.HOME))
     /** The session whose details are open. */
     private var detailPill by mutableStateOf<String?>(null)
     /** The approval the user closed without deciding (the sheet stays down for it), and the session whose question is open (Screen.QUESTION). */
@@ -176,6 +191,7 @@ class MainActivity : ComponentActivity() {
             closedApproval = saved.getString(KEY_CLOSED_APPROVAL)
             questionPill = saved.getString(KEY_QUESTION)
             screen = Nav.restore(saved.getString(KEY_SCREEN), detailPill, questionPending = questionPill?.let(::questionWaits) == true)
+            trail = Nav.restoreTrail(saved.getString(KEY_TRAIL), screen)
             if (screen != Screen.QUESTION) questionPill = null
         }
         enableEdgeToEdge()
@@ -212,11 +228,12 @@ class MainActivity : ComponentActivity() {
                         val approvalSheet = pending != null && screen != Screen.SCAN && screen != Screen.QUESTION
                         val anySheet = approvalSheet || model.diffState !is DiffState.Idle || screenSheet != null
                         Box(Modifier.fillMaxSize().windowInsetsPadding(if (screen == Screen.HOME || screen == Screen.SCAN) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else WindowInsets.safeDrawing)) {
-                        val tabs = Nav.tabs()
                         val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                         // Hidden while a sheet is up, like while the keyboard is open: a sheet's buttons sit where the bar would be.
                         val barVisible = SheetLayer.barVisible(screen, keyboardOpen, sheetOpen = anySheet)
-                        BackHandler(enabled = Nav.back(screen) != null) { Nav.back(screen)?.let { screen = it } }
+                        // Back goes up one level: a child page to its own root, a tab to the tab the user came from (KN-22 S5).
+                        val back = Nav.back(screen, trail)
+                        BackHandler(enabled = back != null) { back?.let { screen = it } }
                         // Chat keeps its message box above the bar; Home and Settings scroll under it (their own bottom padding).
                         Box(Modifier.fillMaxSize().padding(bottom = if (barVisible && screen == Screen.CHAT) BarClearance else 0.dp)) {
                         when (screen) {
@@ -233,6 +250,8 @@ class MainActivity : ComponentActivity() {
                                 onGallery = { screen = Screen.GALLERY }, onOverlay = ::setOverlay,
                                 onDiagnostics = { screen = Screen.DIAGNOSTICS }, onLicences = { screen = Screen.LICENCES },
                             )
+                            // Agents (KN-22 S4): its own tab, and it says what the engine does not send yet instead of hiding.
+                            Screen.AGENTS -> AgentsScreen()
                             Screen.LICENCES -> LicencesScreen(onBack = { screen = Screen.SETTINGS })
                             // An agent's question, full screen (kenai-0.1 S9, screen 4): the strip on top offers the request that waits too.
                             Screen.QUESTION -> questionPill?.let { pill ->
@@ -260,7 +279,7 @@ class MainActivity : ComponentActivity() {
                         }
                         if (barVisible) {
                             BottomBar(
-                                tabs, Nav.tabOf(screen), onSelect = { screen = Nav.screenOf(it) },
+                                Nav.tabOf(screen), onSelect = { screen = Nav.screenOf(it) },
                                 waiting = HomePanel.waitingCount(model.approvals.size, model.sessions), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
                             )
                         }
@@ -300,6 +319,7 @@ class MainActivity : ComponentActivity() {
         outState.putString(KEY_SESSION, detailPill)
         outState.putString(KEY_CLOSED_APPROVAL, closedApproval)
         outState.putString(KEY_QUESTION, questionPill)
+        outState.putString(KEY_TRAIL, Nav.trailOf(trail))
     }
 
     override fun onStart() {
@@ -477,6 +497,7 @@ class MainActivity : ComponentActivity() {
         const val KEY_SESSION = "session"
         const val KEY_CLOSED_APPROVAL = "closedApproval"
         const val KEY_QUESTION = "question"
+        const val KEY_TRAIL = "trail"
     }
 }
 

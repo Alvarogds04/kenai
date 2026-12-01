@@ -147,8 +147,11 @@
     <string name="chat_go_pair">Conectar con tu computadora</string>
     <string name="chat_go_settings">Abrir Ajustes</string>
     <string name="tab_home">Inicio</string>
+    <string name="tab_agents">Agents</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_settings">Ajustes</string>
+    <string name="agents_empty_title">Todavía no hay agentes</string>
+    <string name="agents_empty_body">Tu computadora todavía no manda los detalles de los agentes.</string>
     <string name="design_note">Las piezas del nuevo diseño. Todavía ninguna otra pantalla las usa.</string>
     <string name="pair_clipboard">Pegar desde el portapapeles</string>
     <string name="notif_unlock">Desbloqueá para ver el pedido</string>

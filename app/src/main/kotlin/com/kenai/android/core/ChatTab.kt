@@ -56,9 +56,11 @@ object ChatTab {
 }
 
 /**
- * Does the bottom bar fit at a given font size? Each item gets a third of the bar; a label needs roughly 0.6 em per
- * character plus the item's side padding. A rough rule, but it catches "Settings" at 2.0x on a narrow phone, and the Compose code
- * also keeps every label on one line.
+ * Does the bottom bar fit at a given font size? Each item gets an equal share of the bar; a label needs the advance Roboto
+ * actually spends per character plus the item's side padding. Four items (KN-22) leave a third of the room three had, so the
+ * estimate is the font's real duty and not a pessimistic one: it still catches "Settings" at 2.0x on a narrow phone, and it
+ * lets the four labels of artboard 35 sit on one line at 1.3x on a 360 dp phone. The Compose code also keeps every label on
+ * one line.
  */
 object BarFit {
     const val BAR_SIDE_MARGIN_DP = 24
@@ -66,7 +68,9 @@ object BarFit {
     const val ITEM_GAP_DP = 4
     const val ITEM_SIDE_PADDING_DP = 4
     const val LABEL_SP = 12
-    private const val EM_PER_CHAR = 0.6
+
+    /** Roboto's advance per character for these labels: "Settings" is 3.73 em over 8 characters, and the wider ones are rare. */
+    private const val EM_PER_CHAR = 0.5
 
     fun itemWidthDp(screenWidthDp: Int, items: Int): Double =
         (screenWidthDp - 2.0 * BAR_SIDE_MARGIN_DP - 2.0 * BAR_PADDING_DP - ITEM_GAP_DP * (items - 1)) / items

@@ -80,6 +80,34 @@ class BarFitTest {
     @Test fun moreTabsWouldNotFitAtLargeFonts() {
         assertFalse(BarFit.fits(360, labels + listOf("History", "Gallery"), 1.3))
     }
+
+    /** KN-22 S1: the bar has four items now, and every label still has to make it on one line at the largest font. */
+    private val fourLabels = listOf("Home", "Agents", "Chat", "Settings")
+    private val fourLabelsEs = listOf("Inicio", "Agents", "Chat", "Ajustes")
+    private val phones = listOf(360, 392, 411, 432)
+
+    @Test fun theFourLabelsFitOnEveryReferencePhoneAtLargeFonts() {
+        for (width in phones) for (scale in listOf(1.0, 1.15, 1.3)) {
+            assertTrue("width $width dp, font scale $scale", BarFit.fits(width, fourLabels, scale))
+        }
+    }
+
+    @Test fun theFourLabelsFitInSpanishToo() {
+        for (width in phones) for (scale in listOf(1.0, 1.15, 1.3)) {
+            assertTrue("width $width dp, font scale $scale", BarFit.fits(width, fourLabelsEs, scale))
+        }
+    }
+
+    @Test fun theFourTabsShareTheBarAndTheLongestLabelHasRoom() {
+        assertEquals(72.0, BarFit.itemWidthDp(360, 4), 0.5)
+        assertTrue(BarFit.labelWidthDp("Settings", 1.3) <= BarFit.itemWidthDp(360, 4))
+        assertTrue("room to spare at 1.0x", BarFit.itemWidthDp(360, 4) - BarFit.labelWidthDp("Settings", 1.0) > 6)
+    }
+
+    @Test fun fourItemsAreStillCaughtWhenTheyCannotFit() {
+        assertFalse(BarFit.fits(320, fourLabels, 2.0))
+        assertFalse(BarFit.fits(360, fourLabels + listOf("More"), 1.3))
+    }
 }
 
 /** Guards for the Chat tab's screens and the bar (Compose cannot be rendered in a JVM test, so these read the sources). */
