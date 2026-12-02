@@ -19,6 +19,13 @@ class ChatConversations(private val store: TextFile? = null) {
     /** The conversation on screen, as the engine has it open; null when there is none, or no list has arrived yet. */
     var open: String? = null; private set
 
+    /**
+     * Which computer this copy came from: its pairing's pinned certificate, or null when the copy names nobody (a file the
+     * build before this field wrote). The engine's conversation ids restart at `c0` on every computer, so the copy may only be
+     * shown to the one it came from — see [belongsTo] (BLK-1).
+     */
+    var pairing: String? = null; private set
+
     /** What the phone holds of each conversation it has shown, least recently opened first. Kept in [store]. */
     private val held = LinkedHashMap<String, List<ChatMessage>>()
 
@@ -117,7 +124,23 @@ class ChatConversations(private val store: TextFile? = null) {
     }
 
     /** What the phone would write: the whole copy, as [ChatCache] reads and writes it. */
-    fun snapshot(): ChatCacheSnapshot = ChatCacheSnapshot(known, items, open, held)
+    fun snapshot(): ChatCacheSnapshot = ChatCacheSnapshot(known, items, open, held, pairing)
+
+    /**
+     * May this copy be shown to [pairing] — the computer in force? Only to the one it came from: the engine's ids restart at
+     * `c0` on every computer, so another computer's copy would be drawn as this one's conversations (and its ids renamed
+     * under it). A copy that holds nothing is harmless to anyone, and a copy that names nobody is shown to nobody: guessing
+     * who wrote it is exactly the mistake this rule exists to prevent.
+     */
+    fun belongsTo(pairing: String?): Boolean =
+        (items.isEmpty() && held.isEmpty()) || (pairing != null && pairing == this.pairing)
+
+    /** Records whose list this is, writing it: called when a list arrives from [pairing], so the file can name it. */
+    fun adopting(pairing: String?) {
+        if (this.pairing == pairing) return
+        this.pairing = pairing
+        changed()
+    }
 
     /** The messages the phone held for the open conversation: what the screen shows when the app starts again. */
     fun openMessages(): List<ChatMessage> = open?.let { held[it] }.orEmpty()
@@ -145,13 +168,18 @@ class ChatConversations(private val store: TextFile? = null) {
         return emptyList()
     }
 
-    /** Another computer is paired (or this one is forgotten): nothing of its conversations stays on the phone. */
+    /**
+     * Another computer is paired (or this one is forgotten): nothing of its conversations stays on the phone, and the copy
+     * forgets whose it was. [changed] writes it at once, so a process killed before any other save cannot resurrect the list
+     * of the computer that is gone (BLK-1).
+     */
     fun reset() {
         items = emptyList()
         known = false
         open = null
         switchPending = false
         held.clear()
+        pairing = null
         changed()
     }
 
@@ -193,6 +221,7 @@ class ChatConversations(private val store: TextFile? = null) {
                 known = snapshot.known
                 open = snapshot.open
                 held.putAll(snapshot.held)
+                pairing = snapshot.pairing
             }
         }
     }

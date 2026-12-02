@@ -271,4 +271,47 @@ class ChatConversationsTest {
         assertTrue(ChatConversations.canDelete("c1", c.open, running = true))
         assertTrue("with nothing open nothing is protected", ChatConversations.canDelete("c0", null, running = true))
     }
+
+
+    // ── the copy belongs to one computer (BLK-1) ────────────────────────────
+
+    @Test fun theCopyNamesTheComputerItCameFromAndIsShownOnlyToIt() {
+        // The engine's conversation ids restart at c0 on every computer it runs on, so a copy loaded from another computer's
+        // run would be drawn as this one's conversations — and a rename would land under this computer for the other's id.
+        val a = "a".repeat(64)
+        val b = "b".repeat(64)
+        val file = Mem()
+        val c = ChatConversations(file)
+        assertTrue("nothing to misattribute", c.belongsTo(a))
+        c.adopting(a)
+        c.onList(listOf(conv("c0", open = true)), showing = emptyList())
+        val back = ChatConversations.restored(file)
+        assertEquals("the file says whose list it is", a, back.pairing)
+        assertTrue(back.belongsTo(a))
+        assertFalse("another computer's c0 is another conversation", back.belongsTo(b))
+        assertFalse("and with no computer in force nothing proves whose it is", back.belongsTo(null))
+    }
+
+    @Test fun aCopyWrittenBeforeItNamedAComputerIsShownToNobody() {
+        // The first run after this change finds a file the previous build wrote, with no computer in it. Guessing one is
+        // exactly the mistake this rule prevents, so it is shown to none: the offline copy is lost once, and never
+        // misattributed.
+        val file = Mem()
+        val c = ChatConversations(file)
+        c.adopting("a".repeat(64))
+        c.onList(listOf(conv("c0", open = true)), showing = emptyList())
+        file.text = org.json.JSONObject(file.text!!).apply { remove("pairing") }.toString()
+        assertNull(ChatConversations.restored(file).pairing)
+        assertFalse(ChatConversations.restored(file).belongsTo("a".repeat(64)))
+    }
+
+    @Test fun aResetForgetsWhoseCopyItWasAndWritesItAway() {
+        val file = Mem()
+        val c = ChatConversations(file)
+        c.adopting("a".repeat(64))
+        c.onList(listOf(conv("c0", open = true)), showing = emptyList())
+        c.reset()
+        assertNull("the copy names nobody again", c.pairing)
+        assertNull("and it is gone from the disk at once, not at the next save", file.text)
+    }
 }

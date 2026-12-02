@@ -2,6 +2,7 @@ package com.kenai.android
 
 import com.kenai.android.core.Announce
 import com.kenai.android.core.ChatTextSize
+import com.kenai.android.core.ChatTitles
 import com.kenai.android.core.Decision
 import com.kenai.android.core.DecisionLog
 import com.kenai.android.core.HistoryDays
@@ -51,6 +52,33 @@ class UserSettingsTest {
         // Text the phone cannot read (an older build, a hand-edited file) is the factory value, never a crash in the chat.
         disk.put("chat_text_size", "enorme")
         assertEquals(ChatTextSize.SMALL, UserSettings.load(disk).chatTextSize)
+    }
+
+    @Test fun theTitlesThisPhoneGaveItsConversationsSurviveARestart() {
+        // KN-20 S3: renaming is local, so this is the only place a new title can come back from — and the engine's own shows
+        // wherever the user gave none. A title belongs to the computer it was given on (B1).
+        val disk = Memory()
+        val a = "a".repeat(64)
+        val b = "b".repeat(64)
+        UserSettings.save(disk, UserSettings(chatTitles = ChatTitles.NONE.renamed(a, "c0", "Mi entrega", shown = "motor")))
+        assertEquals("Mi entrega", UserSettings.load(disk).chatTitles.of(a, "c0", "motor"))
+        assertEquals("motor", UserSettings.load(disk).chatTitles.of(b, "c0", "motor"))
+        assertEquals("and nothing renamed reads as nothing", ChatTitles.NONE, UserSettings.load(Memory()).chatTitles)
+    }
+
+    @Test fun aTitleBlobItCannotReadCostsNoOtherSetting() {
+        // The store is one string next to the other choices: an unreadable one — or the shape an earlier build of this unit
+        // wrote, which has no computer in it — loads as no titles at all and never takes the switches down with it.
+        for (blob in listOf("basura", "c0\u001FMía", "\u001E\u001F")) {
+            val disk = Memory()
+            UserSettings.save(disk, UserSettings(soundOn = false, notifyDone = false, chatTextSize = ChatTextSize.LARGE))
+            disk.put("chat_titles", blob)
+            val back = UserSettings.load(disk)
+            assertEquals("«$blob» is no title", ChatTitles.NONE, back.chatTitles)
+            assertEquals("the other settings are still read", false, back.soundOn)
+            assertEquals(false, back.notifyDone)
+            assertEquals(ChatTextSize.LARGE, back.chatTextSize)
+        }
     }
 
     @Test fun theVibrateSwitchSurvivesARestart() {

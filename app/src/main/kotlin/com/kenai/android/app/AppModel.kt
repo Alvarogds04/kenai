@@ -44,6 +44,7 @@ import com.kenai.android.core.ChatConversations
 import com.kenai.android.core.ChatConversationOption
 import com.kenai.android.core.ChatModelOption
 import com.kenai.android.core.ChatModels
+import com.kenai.android.core.ChatTitles
 import com.kenai.android.core.ChatSession
 import com.kenai.android.core.Words
 import com.kenai.android.link.AddressFinder
@@ -292,6 +293,76 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     var chatOpenId by mutableStateOf(conversations.open); private set
     /** What the phone holds of each conversation, by id: read-only, for the local search (KN-15 T3). */
     fun chatCachedMessages(): Map<String, List<com.kenai.android.core.ChatMessage>> = conversations.snapshot().held
+
+    /**
+     * Which computer these titles belong to: its pairing's pinned certificate — the one part of a pairing that survives an
+     * address change (`Discovery.withAddress` keeps it) and a re-pairing of the same computer — or [ChatTitles.DEMO] while
+     * the app runs on the demo. Null while no computer is paired and not in the demo, and then nothing is kept: the engine's
+     * conversation ids are the computer's own and restart at `c0` on every one of them, so an id alone means nothing.
+     */
+    private val titlesPairing: String?
+        get() = if (mode == Mode.DEMO) ChatTitles.DEMO else currentPairing?.certSha256
+
+    /**
+     * Whether a title can be kept right now at all: only with a computer in force to belong to. With none — reading a cached
+     * copy offline — the store has no key to file a name under, so the drawer does not offer the rename (m5).
+     */
+    val chatKeepsTitles: Boolean get() = titlesPairing != null
+
+    /**
+     * The conversations as the drawer draws them (KN-20 S3): this phone's own titles laid over the engine's. Local only — the
+     * link has `chatDelete` and no rename frame — so the engine never learns them.
+     *
+     * Which computer the titles belong to is the pairing in force; with none, the computer whose copy is on screen, which is
+     * evidence the file itself carries ([ChatConversations.pairing]) and the only reading that cannot mix two computers.
+     */
+    val chatTitledConversations: List<ChatConversationOption>
+        get() = settings.chatTitles.applied(titlesPairing ?: conversations.pairing, chatConversationList)
+
+    /**
+     * S3: the new title for one conversation of the computer in force. It is kept with the other settings and never sent; a
+     * blank one gives the conversation back the engine's title, and so does committing the title that was already on screen
+     * ([ChatTitles.renamed], m6).
+     */
+    fun chatRenameConversation(id: String, title: String) {
+        val pairing = titlesPairing ?: return
+        val shown = chatTitledConversations.firstOrNull { it.id == id }?.title ?: return
+        val titles = settings.chatTitles.renamed(pairing, id, title, shown)
+        if (titles != settings.chatTitles) updateSettings(settings.copy(chatTitles = titles))
+    }
+
+    /**
+     * Q11, for a title too: the computer deleted that conversation, so this phone's own name for it goes with it — and only
+     * it. Nothing else forgets titles: a list that no longer names an id proves nothing (the engine's protocol says so), so a
+     * rename can outlive a shorter list and still be there if the conversation comes back.
+     */
+    private fun forgetTitleOf(id: String) {
+        val titles = settings.chatTitles.without(titlesPairing, id)
+        if (titles != settings.chatTitles) updateSettings(settings.copy(chatTitles = titles))
+    }
+
+    /**
+     * BLK-1: **the rows, the titles and the conversation list on disk belong to one computer.** The engine's conversation ids
+     * restart at `c0` on every one of them, so when a computer comes into force a copy that is not its own is dropped — and
+     * written away at once by [ChatConversations.reset], so a process killed before this computer lists anything cannot bring
+     * the other one's rows back. A copy that names nobody (the file the build before this field wrote) is dropped too:
+     * guessing who wrote it is the mistake this prevents.
+     *
+     * What this does **not** cover, on purpose (a follow-up, and a path older than renaming): the **messages** are not keyed by
+     * computer. `chat-history.json` belongs to no one, and [ChatConversations.onList] keeps what is on screen as the open
+     * conversation's copy — so after pairing A and chatting, pairing B can file A's messages under B's open conversation. The
+     * `chatSession.load(emptyList())` below closes it for the rows of a copy this method drops, but not for a history file the
+     * phone wrote before B ever answered, nor for a list from A already queued when B is paired. Fixing it means keying the
+     * history by computer too, and any such fix must keep a desktop of 0.1 working: it never sends a list, so its copy never
+     * names a computer and wiping history whenever no computer is named would erase its chat at every restart.
+     */
+    private fun adoptCachedCopy(pairing: String?) {
+        if (pairing == null || conversations.belongsTo(pairing)) return
+        conversations.reset()
+        chatSession.load(emptyList())
+        chatChanged(save = false)
+        syncConversations()
+    }
 
     /** The computer offers session details (steps, last message, project folder, colour) to this phone. */
     var detailsOffered by mutableStateOf(false); private set
@@ -590,6 +661,8 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         mode = Mode.PAIRED
         desktopName = p.desktopName.ifBlank { p.host }
         currentPairing = p
+        // Before anything of this computer is asked for: the copy on the phone is this one's or it goes (BLK-1).
+        adoptCachedCopy(titlesPairing)
         link = newLink(p).also { it.start() }
         netWatch.start()
         screenWatch.start()
@@ -926,6 +999,12 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
 
     override fun onConversations(items: List<ChatConversationOption>) {
         main.post {
+            // The copy on the phone must be this computer's before its list is applied over it (BLK-1).
+            adoptCachedCopy(titlesPairing)
+            // Record whose list this is **before** it is applied: onList writes the file at once (ChatConversations.changed), and
+            // a process killed between the write and this line would leave this computer's own rows on disk naming nobody —
+            // dropped on the next start. Record first, apply second.
+            conversations.adopting(titlesPairing)
             // A list that names another open conversation waits for the turn to end: switching now would drop the answer
             // this phone is still receiving (the engine refuses to open another conversation mid-turn for the same reason).
             val showing = conversations.onList(items, chatSession.messages, running = chatSession.running != null)
@@ -947,6 +1026,8 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
                 chatChanged(save = true)
             }
             syncConversations()
+            // Q11 applies to the title too: a deleted conversation takes this phone's name for it with it — that one, no other.
+            forgetTitleOf(id)
         }
     }
 
