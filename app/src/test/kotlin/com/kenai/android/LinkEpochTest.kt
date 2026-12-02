@@ -58,4 +58,15 @@ class LinkEpochTest {
         assertTrue("the number is compared where the frame is applied", applies.contains("linkEpoch.accepts("))
         assertTrue("and a deleted conversation forgets its title under the computer that sent the deletion", model.contains("forgetTitleOf(binding.pairing"))
     }
+
+    @Test fun aDeletionForgetsTheTitleItSentEvenWhenTheListOnScreenNoLongerNamesIt() {
+        // REG-001: a shorter list keeps titles on purpose (AppModel.forgetTitleOf, ChatTitles.MAX_PER_PAIRING), so a
+        // conversation the engine deletes after it stopped listing it still has a name of this phone's to forget. The
+        // deletion pairs the computer with the id and that pairing is what removes the name: reading the list on screen to
+        // decide would leave the name behind for good, and draw it again if the id ever came back.
+        val model = File("src/main/kotlin/com/kenai/android/app/AppModel.kt").readText()
+        val deleted = model.substringAfter("private fun onConversationDeleted(").substringBefore("override fun onSessions(")
+        assertTrue("the deletion forgets the title under the computer that sent it", deleted.contains("forgetTitleOf(binding.pairing, id)"))
+        assertFalse("and the list on screen does not gate it", deleted.contains("chatConversationList"))
+    }
 }

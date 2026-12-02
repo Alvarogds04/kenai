@@ -385,7 +385,9 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     /**
      * Q11, for a title too: the computer deleted that conversation, so this phone's own name for it goes with it — and only
      * it. Nothing else forgets titles: a list that no longer names an id proves nothing (the engine's protocol says so), so a
-     * rename can outlive a shorter list and still be there if the conversation comes back.
+     * rename can outlive a shorter list and still be there if the conversation comes back. A deletion is the other side of
+     * that: [onConversationDeleted] forgets the name whether or not the list on screen still names the id, because the
+     * deletion is explicit evidence and a shorter list is not.
      */
     private fun forgetTitleOf(pairing: String?, id: String) {
         val titles = settings.chatTitles.without(pairing, id)
@@ -1058,7 +1060,6 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         ifCurrentLink(binding) {
             // Q11: the engine removed it, so the phone's copy of it goes too. A conversation whose answer is still
             // arriving keeps the screen until that answer ends (the engine never deletes one mid-turn).
-            val listed = chatConversationList.any { it.id == id }
             val cleared = conversations.onDeleted(id)
             if (cleared != null && chatSession.running == null) {
                 chatSession.load(cleared)
@@ -1066,8 +1067,10 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
             }
             syncConversations()
             // Q11 applies to the title too: a deleted conversation takes this phone's name for it with it — that one, no other,
-            // under the computer that sent the deletion, and only if this phone still listed it.
-            if (listed) forgetTitleOf(binding.pairing, id)
+            // under the computer that sent the deletion. The list on screen does not come into it: a shorter list keeps titles
+            // on purpose ([forgetTitleOf]), so a conversation deleted after the engine stopped listing it must still lose the
+            // name this deletion was sent for.
+            forgetTitleOf(binding.pairing, id)
         }
     }
 
