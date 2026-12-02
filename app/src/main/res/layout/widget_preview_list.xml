@@ -60,6 +60,14 @@
                 android:orientation="horizontal">
 
                 <ImageView
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="8dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/brand_seal_claude" />
+
+                <ImageView
                     android:layout_width="@dimen/widget_dot"
                     android:layout_height="@dimen/widget_dot"
                     android:importantForAccessibility="no"
@@ -103,6 +111,14 @@
                 android:orientation="horizontal">
 
                 <ImageView
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="8dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/brand_seal_codex" />
+
+                <ImageView
                     android:layout_width="@dimen/widget_dot"
                     android:layout_height="@dimen/widget_dot"
                     android:importantForAccessibility="no"
@@ -136,6 +152,14 @@
                 android:layout_height="@dimen/widget_row_min"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="8dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/brand_seal_gemini" />
 
                 <ImageView
                     android:layout_width="@dimen/widget_dot"

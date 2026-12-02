@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- «Sesiones y actividad» (KN-13 S1-S4) on the shared card, placed at 4x3 and shrunk to whatever the launcher gives it: a header with
-     Kenai, the headline and the badge of what waits for you; one row per agent (a dot in the state's tone, its name, its state word and,
-     only when the engine sent a total, its «3/8» progress); the pending section the phone holds, with its button to Home; the count of
-     tasks finished today, said to be approximate and counted on this phone; and one calm line when there is no agent to list. Until the
-     first update it shows a calm Kenai and a short line. A tap opens the app; a tap on a row opens that agent. Plain RemoteViews. -->
+     Kenai, the headline and the badge of what waits for you; one row per agent (the seal of its product where a review exists (KN-21 S1), a
+     dot in the state's tone, its name, its state word and, only when the engine sent a total, its «3/8» progress); the pending section the
+     phone holds, with its button to Home; the count of tasks finished today, said to be approximate and counted on this phone; and one calm
+     line when there is no agent to list. Until the first update it shows a calm Kenai and a short line. A tap opens the app; a tap on a row
+     opens that agent. Plain RemoteViews.
+     The seal slot starts gone and is 32dp, as on artboard 01: it is shown only for the three agents whose mark has been reviewed, and it is
+     GONE rather than INVISIBLE so a row without one keeps the exact alignment it has today, with no 32dp of empty space beside the dot (S5). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -95,6 +98,15 @@
                 android:orientation="horizontal">
 
                 <ImageView
+                    android:id="@+id/glance_seal0"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="8dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
+
+                <ImageView
                     android:id="@+id/glance_dot0"
                     android:layout_width="@dimen/widget_dot"
                     android:layout_height="@dimen/widget_dot"
@@ -140,6 +152,15 @@
                 android:layout_height="@dimen/widget_row_min"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/glance_seal1"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="8dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
 
                 <ImageView
                     android:id="@+id/glance_dot1"
@@ -189,6 +210,15 @@
                 android:orientation="horizontal">
 
                 <ImageView
+                    android:id="@+id/glance_seal2"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="8dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
+
+                <ImageView
                     android:id="@+id/glance_dot2"
                     android:layout_width="@dimen/widget_dot"
                     android:layout_height="@dimen/widget_dot"
@@ -236,6 +266,15 @@
                 android:orientation="horizontal">
 
                 <ImageView
+                    android:id="@+id/glance_seal3"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="8dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
+
+                <ImageView
                     android:id="@+id/glance_dot3"
                     android:layout_width="@dimen/widget_dot"
                     android:layout_height="@dimen/widget_dot"
@@ -281,6 +320,15 @@
                 android:layout_height="@dimen/widget_row_min"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/glance_seal4"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="8dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
 
                 <ImageView
                     android:id="@+id/glance_dot4"

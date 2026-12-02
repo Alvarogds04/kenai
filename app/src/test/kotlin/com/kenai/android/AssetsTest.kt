@@ -54,6 +54,46 @@ class AssetsTest {
         }
     }
 
+    /**
+     * KN-21 S2, in everything the app ships and not only in its code: no file names a CDN or Simple Icons' site. The one
+     * exception is assets/licenses/NOTICES.txt, which names them as provenance for the reader (KN-21 T4), never as a
+     * request; it is the file the Licences screen shows, so it is text and not code.
+     */
+    @Test fun noFileOfTheAppFetchesAMarkExceptTheNoticeThatNamesItsSource() {
+        val path = "src/main/assets/licenses/NOTICES.txt"
+        val files = File("src/main").walkTopDown().filter { it.isFile && it.extension in setOf("kt", "xml", "txt", "json", "pro", "properties") }
+        val named = listOf("jsdelivr", "simpleicons.org", "unpkg")
+        val offenders = files.filter { it.path.replace(File.separatorChar, '/') != path }
+            .filter { f -> named.any { f.readText().contains(it, ignoreCase = true) } }
+        assertEquals("a file of the app names a CDN", emptyList<String>(), offenders.map { it.path.replace(File.separatorChar, '/') }.toList().sorted())
+        // The notice does name one, as the place the drawings did NOT come from at runtime, and it is a text the app shows.
+        assertTrue(File(path).readText().contains("cdn.jsdelivr.net"))
+        assertTrue(com.kenai.android.core.Licences.FILES.contains("NOTICES.txt"))
+    }
+
+    /**
+     * KN-21 T4 (S3): where the app keeps its notices, the three marks say where they come from — Simple Icons, its repository
+     * and the version — under CC0 1.0, that they are their owners' trademarks shown only to identify each agent, and that the
+     * review of the brand guidelines has NOT been done. S3 stays open until the human does it; nothing here may claim it is done.
+     */
+    @Test fun theNoticesCarryTheProvenanceAndRecordTheBrandReviewAsOpen() {
+        val notices = File("src/main/assets/licenses/NOTICES.txt").readText()
+        for (line in listOf("CC0 1.0", "https://github.com/simple-icons/simple-icons", "16.39.0", "trademark", "Anthropic", "OpenAI", "Google")) {
+            assertTrue("NOTICES says «$line»", notices.contains(line))
+        }
+        assertTrue("the marks travel inside the app", notices.contains("bundle"))
+        assertTrue("the review is recorded as open", notices.contains("NOT been done", ignoreCase = true))
+        assertTrue("and it is pending before publishing", notices.contains("before publishing"))
+        for (word in listOf("reviewed and approved", "review is complete", "guidelines reviewed", "endorsed by", "sponsors Kenai")) {
+            assertFalse("NOTICES claims «$word»", notices.contains(word, ignoreCase = true))
+        }
+        // The Licences screen cuts the file at blank lines: the new blocks stay readable there, each one its own block.
+        val blocks = com.kenai.android.core.Licences.paragraphs(notices)
+        assertTrue("the notice still parses", blocks.size >= 8)
+        assertTrue(blocks.all { it.isNotBlank() })
+        for (word in listOf("CC0 1.0", "16.39.0", "NOT been done")) assertTrue("«$word» in its own block", blocks.any { it.contains(word) })
+    }
+
     @Test fun notificationIconIsMonochromeVector() {
         assertTrue(File(res, "drawable/ic_stat_kenai.xml").readText().contains("#FFFFFFFF"))
     }

@@ -17,6 +17,7 @@ import com.kenai.android.core.Words
 import com.kenai.android.character.BotState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -314,6 +315,26 @@ class WidgetDataTest {
         assertEquals("3 terminadas hoy · aprox., este teléfono", es)
         assertTrue(es!!.contains("aprox.") && es.contains("este teléfono"))
         assertNull(WidgetData.build(g, emptyList(), nameOf = { it }, today = 0).todayApproxLine(com.kenai.android.core.Words.ES))
+    }
+
+    /**
+     * KN-21 T3: a row already carries the pill of its agent — the same id the app's rows use — which is what the seal is
+     * looked up by, so the widget needs no new field and no new guess. The three agents with a reviewed mark find one; an
+     * agent without it carries its pill all the same, finds nothing and gets no seal (S5).
+     */
+    @Test fun everyRowCarriesThePillThatNamesItsSeal() {
+        val named = mapOf("integration_claude" to "Claude Code", "agent_codex" to "Codex", "agent_gemini" to "Gemini CLI", "agent_amp" to "Amp")
+        val sessions = listOf(s("integration_claude", BotState.WORKING), s("agent_codex", BotState.WORKING), s("agent_gemini", BotState.IDLE), s("agent_amp", BotState.IDLE))
+        val content = WidgetData.build(glance(sessions), sessions, nameOf = { named[it] ?: "An agent" })
+        assertEquals(listOf("integration_claude", "agent_codex", "agent_gemini", "agent_amp"), content.tiles.map { it.pillId })
+        // What the renderer does with it: the three find their mark, the fourth finds nothing at all.
+        for (tile in content.tiles) {
+            val mark = com.kenai.android.core.BrandMarks.markOf(tile.pillId)
+            if (tile.pillId == "agent_amp") assertNull(tile.pillId, mark) else assertNotNull(tile.pillId, mark)
+        }
+        // And the plan of the card keeps it, row by row, in the order the rows are drawn.
+        val plan = com.kenai.android.core.ActivityPlan.of(content, com.kenai.android.core.ActivityPlan.ROWS_LARGE, Words.EN)
+        assertEquals(content.tiles.map { it.pillId }, plan.rows.map { it.pillId })
     }
 
     @Test fun theActivityWordsExistInSpanishToo() {
