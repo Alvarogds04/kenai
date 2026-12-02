@@ -57,6 +57,95 @@ class ChatTabTest {
     }
 }
 
+/**
+ * KN-20 S1: one header for every chat state, decided here and drawn by `ui/ChatScreen.kt`. The action is the one
+ * [ChatHeader.action] already rules, and it answers whenever it has something to do — with the engine off or down it still
+ * has, because the list is the phone's copy — and the pill belongs to the header in every state, as the artboards draw it
+ * (artboard 14, with the engine down, shows it too): it reads «Model» with a dash when the phone holds no model to name.
+ */
+class ChatHeaderPlanTest {
+    private fun plan(state: ChatTabState, conversations: Boolean = false, messages: Boolean = false) =
+        ChatHeader.plan(state, hasConversations = conversations, hasMessages = messages)
+
+    @Test fun theEmptyScreenOffersNothingInTheHeader() {
+        // The screen that says why there is nothing to chat with (not paired, not reachable, chat off on the computer, no
+        // model allowed) keeps its one button in the middle and asks nothing of the header but its shape.
+        for (state in listOf(ChatTabState.NOT_PAIRED, ChatTabState.NOT_CONNECTED, ChatTabState.CHAT_OFF, ChatTabState.NO_MODELS)) {
+            val p = plan(state)
+            assertEquals("$state", ChatHeaderAction.NONE, p.action)
+            assertFalse("$state has nothing to act on", p.actionEnabled)
+            assertTrue("$state draws the same header, pill included", p.modelPill)
+        }
+    }
+
+    @Test fun aReadyChatNamesItsModelEvenBeforeTheFirstMessage() {
+        // READY with nothing in it: no action, but the pill still says which model will answer.
+        val p = plan(ChatTabState.READY)
+        assertEquals(ChatHeaderAction.NONE, p.action)
+        assertFalse(p.actionEnabled)
+        assertTrue("a ready chat says which model answers", p.modelPill)
+    }
+
+    @Test fun aReadyChatOpensTheConversationsWhenTheEngineHoldsThem() {
+        val p = plan(ChatTabState.READY, conversations = true, messages = true)
+        assertEquals(ChatHeaderAction.CONVERSATIONS, p.action)
+        assertTrue(p.actionEnabled)
+        assertTrue(p.modelPill)
+    }
+
+    @Test fun theCachedCopyKeepsOpeningTheListItHoldsWithTheEngineOffOrDown() {
+        // KN-01 AC-2: offline and engine down are the same header. The conversations are the phone's own copy, so the
+        // action keeps answering, and the pill stays where artboard 14 draws it — reading «Model» with a dash, because the
+        // models went with the link.
+        for (state in listOf(ChatTabState.NOT_CONNECTED, ChatTabState.CHAT_OFF)) {
+            val p = plan(state, conversations = true, messages = true)
+            assertEquals("$state", ChatHeaderAction.CONVERSATIONS, p.action)
+            assertTrue("$state still opens the copy it holds", p.actionEnabled)
+            assertTrue("$state keeps the pill of artboard 14", p.modelPill)
+        }
+    }
+
+    @Test fun theOfflineStateAndTheChatOffStateShowTheSameHeaderOverTheCachedCopy() {
+        assertTrue(ChatOffline.saysEngineDown(hasConversations = true))
+        assertEquals(
+            plan(ChatTabState.NOT_CONNECTED, conversations = true, messages = true),
+            plan(ChatTabState.CHAT_OFF, conversations = true, messages = true),
+        )
+    }
+
+    @Test fun aDesktopOf01KeepsItsClearAndItsModel() {
+        // The engine never sent a list and the one conversation is here: the 0.1 Clear, which is enabled and still shows
+        // the model the chat is using.
+        val p = plan(ChatTabState.READY, messages = true)
+        assertEquals(ChatHeaderAction.CLEAR, p.action)
+        assertTrue(p.actionEnabled)
+        assertTrue(p.modelPill)
+    }
+
+    @Test fun aDesktopOf01ThatIsOfflineKeepsItsClearOverTheMessagesItHolds() {
+        // A 0.1 desktop never sends a list, so with the link down the phone says «not connected» and never «engine down»
+        // (ChatOffline): the header of that state is the 0.1 Clear over what the phone holds, and the pill stays.
+        assertFalse(ChatOffline.saysEngineDown(hasConversations = false))
+        val p = plan(ChatTabState.NOT_CONNECTED, messages = true)
+        assertEquals(ChatHeaderAction.CLEAR, p.action)
+        assertTrue(p.actionEnabled)
+        assertTrue(p.modelPill)
+    }
+
+    @Test fun thePlanNeverContradictsTheActionRule() {
+        for (state in ChatTabState.entries) for (c in listOf(false, true)) for (m in listOf(false, true)) {
+            assertEquals("$state, conversations=$c, messages=$m", ChatHeader.action(c, m), ChatHeader.plan(state, c, m).action)
+        }
+    }
+
+    @Test fun everyStateDrawsThePill() {
+        // Every state of the tab (all five) gets a plan, and the header keeps its pill in all of them; the conversation sheet
+        // is drawn over the chat and keeps the chat's header. Hiding the pill per state is what this pins against.
+        assertEquals(ChatTabState.entries.size, ChatTabState.entries.map { plan(it) }.size)
+        assertTrue("one header for all five states", ChatTabState.entries.all { plan(it).modelPill })
+    }
+}
+
 class BarFitTest {
     private val labels = listOf("Home", "Chat", "Settings")
 
@@ -128,13 +217,13 @@ class ChatTabSourceTest {
         // KN-01 AC-2: once the phone holds the engine's list there is always something to read, so the copy of the chat is
         // shown instead of the empty state, with the reason above it.
         assertTrue(chat.contains("if (tabState != ChatTabState.READY && !model.chatHasConversations && messages.isEmpty())"))
-        assertTrue(chat.contains("ChatEmpty(tabState, onHome, onSettings)"))
+        assertTrue(chat.contains("ChatEmpty(model, tabState, headerPlan, onHome, onSettings)"))
         assertTrue("a sleeping Kenai", chat.contains("BotState.SLEEPING"))
     }
 
     @Test fun anExistingConversationStaysReadableWithTheReasonAboveIt() {
         assertTrue(chat.contains("chatStateTitle(tabState)") && chat.contains("chatStateBody(tabState)"))
-        assertTrue("it cannot be sent to while unavailable", chat.contains("enabled = model.chatAvailable"))
+        assertTrue("it cannot be sent to while unavailable, which the composer's own rule decides", chat.contains("ChatComposer.plan("))
     }
 
     @Test fun theWordsAreTheRequestedOnesAndNoRawErrorOrSecretIsInThem() {
@@ -173,9 +262,13 @@ class ChatTabSourceTest {
         assertTrue(ui.contains("R.string.chat_engine_down_body"))
         assertTrue("the cached list still opens with the engine off", ui.contains("!model.chatHasConversations"))
         assertTrue("creating waits for the engine", ui.contains("enabled = model.chatAvailable, onDark = true"))
+        // Deleting is a frame the engine has to take, so the drawer asks the rule with the engine's availability and whether a
+        // turn is running in hand (ChatDrawer.actions, behaviour-tested in ChatDrawerTest) instead of taking the decision
+        // inline as the sheet did. Pinned by intent, not by the signature of the call it happens to be today.
+        val drawer = ui.substringAfter("private fun ConversationsDrawer(").substringBefore("@Composable")
         assertTrue(
-            "deleting too: it is a frame the engine has to take",
-            ui.contains("model.canDeleteConversation(c.id) && model.chatAvailable"),
+            "deleting too",
+            drawer.contains("ChatDrawer.actions(") && drawer.contains("model.chatAvailable") && drawer.contains("model.chatBusy"),
         )
     }
 

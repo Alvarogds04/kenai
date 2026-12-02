@@ -115,8 +115,8 @@ object TypeScale {
 
 /**
  * The chat's own type (KN-20, artboards 10-14): a body and a code size below the app's scale, because the chat reads
- * tighter than the rest and its inline code is not the app's mono step. [ChatTextSize] adds the user's step over these
- * two, so every chat screen reads one size and the code follows the body on its own.
+ * tighter than the rest and its code — inline and fenced alike — is not the app's mono step. [ChatTextSize] adds the user's
+ * step over these two, so every chat screen reads one size and the code follows the body on its own.
  */
 object ChatType {
     val BODY = TypeStep("chat-body", 14, 21, 400)

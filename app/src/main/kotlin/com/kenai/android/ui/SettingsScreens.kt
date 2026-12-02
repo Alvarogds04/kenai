@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,16 +28,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import com.kenai.android.core.IconKind
+import com.kenai.android.core.ChatTextSize
 import com.kenai.android.core.Spacing
 import com.kenai.android.core.TypeScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,6 +100,43 @@ fun SettingSwitch(title: String, hint: String?, checked: Boolean, onChange: (Boo
 @Composable
 private fun LinkRow(title: String, onClick: () -> Unit) {
     ListRow(title, onClick = onClick, trailing = { KenaiIcon(IconKind.CHEVRON, tint = tokens().textDim.c(), size = 20.dp) })
+}
+
+/** The three words of artboard 26, mapped from the rule's keys: the only thing the ui adds to [ChatTextSize]. */
+internal fun chatTextSizeLabel(size: ChatTextSize): Int = when (size) {
+    ChatTextSize.SMALL -> R.string.chat_text_size_small
+    ChatTextSize.NORMAL -> R.string.chat_text_size_normal
+    ChatTextSize.LARGE -> R.string.chat_text_size_large
+}
+
+/**
+ * KN-20 S5 (artboard 26): «Tamaño del texto del chat», one choice of the rule's three, written through the settings like every
+ * other switch so the chat reads it on its next draw. The whole segment answers and not a few dp of it: each is a
+ * [Spacing.MIN_TOUCH] tall target, the artboard's 34 dp being under what a finger must be able to hit, and the three are one
+ * group so TalkBack says which one is chosen.
+ */
+@Composable
+private fun ChatTextSizeRow(choice: ChatTextSize, onChoice: (ChatTextSize) -> Unit) {
+    val t = tokens()
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.INSIDE.dp, vertical = 12.dp)
+            .clip(RoundedCornerShape(12.dp)).background(t.panel2.c()).padding(3.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        for (size in ChatTextSize.ALL) {
+            val chosen = size == choice
+            Text(
+                stringResource(chatTextSizeLabel(size)),
+                Modifier.weight(1f).heightIn(min = Spacing.MIN_TOUCH.dp).clip(RoundedCornerShape(9.dp))
+                    .background(if (chosen) t.primaryButton.c() else Color.Transparent)
+                    .selectable(selected = chosen, role = Role.RadioButton) { onChoice(size) }
+                    .padding(vertical = 14.dp),
+                style = TypeScale.SECONDARY.style((if (chosen) t.onPrimaryButton else t.textDim).c())
+                    .copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 private fun clock(min: Int) = "%02d:%02d".format(QuietHours.wrap(min) / 60, QuietHours.wrap(min) % 60)
@@ -170,6 +213,10 @@ fun SettingsScreen(model: AppModel, onHistory: () -> Unit, onGallery: () -> Unit
 
         item { SectionHeading(stringResource(R.string.settings_section_display)) }
         item { Panel { SettingSwitch(stringResource(R.string.overlay_title), stringResource(R.string.overlay_hint), model.overlayOn, onOverlay) } }
+
+        // KN-20 S5: the chat's own text size, right under the display switches and above the sound, as artboard 26 draws it.
+        item { SectionHeading(stringResource(R.string.chat_text_size)) }
+        item { Panel { ChatTextSizeRow(s.chatTextSize) { model.updateSettings(s.copy(chatTextSize = it)) } } }
 
         item { SectionHeading(stringResource(R.string.settings_section_sound)) }
         item {

@@ -38,6 +38,11 @@ data class UserSettings(
     val vibrate: Boolean = true,
     /** How big the chat's text is (KN-20 S5): one choice for every chat screen, the drawn size from the factory. */
     val chatTextSize: ChatTextSize = ChatTextSize.DEFAULT,
+    /**
+     * The titles this phone gave its conversations (KN-20 S3). The link has no rename frame, so they live here and only
+     * here, next to the other choices; empty means every conversation shows the title the engine gave it.
+     */
+    val chatTitles: ChatTitles = ChatTitles.NONE,
 ) {
     companion object {
         private const val SOUND = "sound_on"
@@ -48,6 +53,7 @@ data class UserSettings(
         private const val Q_TO = "quiet_to"
         private const val VIBRATE = "vibrate"
         private const val CHAT_TEXT = "chat_text_size"
+        private const val CHAT_TITLES = "chat_titles"
 
         fun load(store: KeyValueStore): UserSettings {
             val d = UserSettings()
@@ -62,6 +68,7 @@ data class UserSettings(
                 ),
                 vibrate = store.getBoolean(VIBRATE, d.vibrate),
                 chatTextSize = ChatTextSize.of(store.getString(CHAT_TEXT, d.chatTextSize.id)),
+                chatTitles = ChatTitles.decode(store.getString(CHAT_TITLES, "")),
             )
         }
 
@@ -74,6 +81,7 @@ data class UserSettings(
             store.put(Q_TO, QuietHours.wrap(s.quiet.toMin))
             store.put(VIBRATE, s.vibrate)
             store.put(CHAT_TEXT, s.chatTextSize.id)
+            store.put(CHAT_TITLES, s.chatTitles.encode())
         }
     }
 }

@@ -40,10 +40,13 @@ import com.kenai.android.core.PairingScan
 import com.kenai.android.core.ScanDecision
 import com.kenai.android.core.ChatHistory
 import com.kenai.android.core.ChatBackend
+import com.kenai.android.core.CacheOwnership
 import com.kenai.android.core.ChatConversations
 import com.kenai.android.core.ChatConversationOption
 import com.kenai.android.core.ChatModelOption
 import com.kenai.android.core.ChatModels
+import com.kenai.android.core.ChatTitles
+import com.kenai.android.core.LinkEpoch
 import com.kenai.android.core.ChatSession
 import com.kenai.android.core.Words
 import com.kenai.android.link.AddressFinder
@@ -179,6 +182,53 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     var discovery by mutableStateOf(DiscoveryState.IDLE); private set
     /** The pairing the running link uses (with the address in force); the token stays in memory only as long as the link does. */
     @Volatile private var currentPairing: PairingPayload? = null
+
+    /**
+     * Which link a frame belongs to (R1-001): a list from the computer the phone has just left can still be queued when another
+     * one is paired, and applying it would record it as the new computer's — owning rows and titles that are not its. The number
+     * is taken where the link is made ([newLink]) and travels with its frames; [stopLink] closes the one in force.
+     */
+    private val linkEpoch = LinkEpoch()
+
+    /**
+     * One link as it was made (R1-001): the number its frames carry and the computer it talks to. Taken once, at creation —
+     * reading the counter when a frame arrives says when it was read, not which link produced it.
+     */
+    private class LinkBinding(val epoch: Long, val pairing: String?)
+
+    /** Runs [body] on the main thread only while the link it was made with is still the one in force (R1-001). */
+    private fun ifCurrentLink(binding: LinkBinding, body: () -> Unit) {
+        main.post { if (linkEpoch.accepts(binding.epoch)) body() }
+    }
+
+    /**
+     * The chat frames of ONE link (R1-001): mapped as ever, into the two handlers that must know which link the list or the
+     * deletion came from. The other chat frames touch nothing the cache or the titles own, so they land where they always did.
+     */
+    private class BoundChat(
+        private val model: AppModel,
+        private val binding: LinkBinding,
+    ) : ChatBackend.Listener by model {
+        override fun onConversations(items: List<ChatConversationOption>) = model.onConversations(binding, items)
+        override fun onConversationDeleted(id: String) = model.onConversationDeleted(binding, id)
+    }
+
+    /**
+     * The listener of one link: everything it says goes to [model] as before, except its chat frames, which go through that
+     * link's own bridge so a list or a deletion carries the number and the computer the link was made with (R1-001).
+     */
+    private class BoundFrames(
+        private val model: AppModel,
+        private val chat: LinkListener,
+    ) : LinkListener by model {
+        override fun onChatModels(models: List<ChatModel>) = chat.onChatModels(models)
+        override fun onChatDelta(id: String, text: String) = chat.onChatDelta(id, text)
+        override fun onChatDone(id: String, text: String?) = chat.onChatDone(id, text)
+        override fun onChatError(id: String, reason: String, message: String) = chat.onChatError(id, reason, message)
+        override fun onChatConversations(items: List<ChatConversation>) = chat.onChatConversations(items)
+        override fun onChatDeleted(id: String) = chat.onChatDeleted(id)
+    }
+
     private val probeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kenai-probe").apply { isDaemon = true } }
 
 
@@ -263,7 +313,8 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     /**
      * The chat's one seam: today the link to the computer. A second backend (a provider called straight from the phone,
      * T1a-2) is one new [ChatBackend] class and the line below, where the one in use is chosen: everything else goes
-     * through [chatBackend], never through the link.
+     * through [chatBackend], never through the link. Sending only: the frames of a link arrive through that link's own
+     * bridge ([newLink]), which is the one that knows which link, and which computer, produced them (R1-001).
      */
     private val chatLink = ChatLinkBackend({ link }, this)
     private val chatBackend: ChatBackend get() = chatLink
@@ -292,6 +343,81 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     var chatOpenId by mutableStateOf(conversations.open); private set
     /** What the phone holds of each conversation, by id: read-only, for the local search (KN-15 T3). */
     fun chatCachedMessages(): Map<String, List<com.kenai.android.core.ChatMessage>> = conversations.snapshot().held
+
+    /**
+     * Which computer these titles belong to: its pairing's pinned certificate — the one part of a pairing that survives an
+     * address change (`Discovery.withAddress` keeps it) and a re-pairing of the same computer — or [ChatTitles.DEMO] while
+     * the app runs on the demo. Null while no computer is paired and not in the demo, and then nothing is kept: the engine's
+     * conversation ids are the computer's own and restart at `c0` on every one of them, so an id alone means nothing.
+     */
+    private val titlesPairing: String?
+        get() = if (mode == Mode.DEMO) ChatTitles.DEMO else currentPairing?.certSha256
+
+    /**
+     * Whether a title can be kept right now at all: only with a computer in force to belong to. With none — reading a cached
+     * copy offline — the store has no key to file a name under, so the drawer does not offer the rename (m5).
+     */
+    val chatKeepsTitles: Boolean get() = titlesPairing != null
+
+    /**
+     * The conversations as the drawer draws them (KN-20 S3): this phone's own titles laid over the engine's. Local only — the
+     * link has `chatDelete` and no rename frame — so the engine never learns them.
+     *
+     * Which computer the titles belong to is the pairing in force; with none, the computer whose copy is on screen, which is
+     * evidence the file itself carries ([ChatConversations.pairing]) and the only reading that cannot mix two computers.
+     */
+    val chatTitledConversations: List<ChatConversationOption>
+        get() = settings.chatTitles.applied(titlesPairing ?: conversations.pairing, chatConversationList)
+
+    /**
+     * S3: the new title for one conversation of the computer in force. It is kept with the other settings and never sent; a
+     * blank one gives the conversation back the engine's title. Confirming the title that was already on screen changes
+     * nothing at all — it neither freezes the engine's title as a name of this phone's nor removes a name it already had
+     * ([ChatTitles.renamed], m6).
+     */
+    fun chatRenameConversation(id: String, title: String) {
+        val pairing = titlesPairing ?: return
+        val shown = chatTitledConversations.firstOrNull { it.id == id }?.title ?: return
+        val titles = settings.chatTitles.renamed(pairing, id, title, shown)
+        if (titles != settings.chatTitles) updateSettings(settings.copy(chatTitles = titles))
+    }
+
+    /**
+     * Q11, for a title too: the computer deleted that conversation, so this phone's own name for it goes with it — and only
+     * it. Nothing else forgets titles: a list that no longer names an id proves nothing (the engine's protocol says so), so a
+     * rename can outlive a shorter list and still be there if the conversation comes back. A deletion is the other side of
+     * that: [onConversationDeleted] forgets the name whether or not the list on screen still names the id, because the
+     * deletion is explicit evidence and a shorter list is not.
+     */
+    private fun forgetTitleOf(pairing: String?, id: String) {
+        val titles = settings.chatTitles.without(pairing, id)
+        if (titles != settings.chatTitles) updateSettings(settings.copy(chatTitles = titles))
+    }
+
+    /**
+     * BLK-1: **the rows, the titles and the conversation list on disk belong to one computer.** The engine's conversation ids
+     * restart at `c0` on every one of them, so a copy that names **another** computer is never applied or drawn: it is dropped,
+     * and written away at once by [ChatConversations.reset], so a process killed before this computer lists anything cannot
+     * bring those rows back. A copy that names **nobody** — the file the previous build wrote — is **adopted** by the computer
+     * that comes into force, rows and held messages kept: upgrading must not cost the user the offline history they had. With no
+     * computer in force at all, nothing is dropped and nothing is adopted.
+     *
+     * What this does **not** cover, on purpose (a follow-up, and a path older than renaming): the **messages** are not keyed by
+     * computer. `chat-history.json` belongs to no one, and [ChatConversations.onList] keeps what is on screen as the open
+     * conversation's copy — so after pairing A and chatting, pairing B can file A's messages under B's open conversation. The
+     * `chatSession.load(emptyList())` below closes it for the rows of a copy this method drops, but not for a history file the
+     * phone wrote before B ever answered, nor for a list from A already queued when B is paired. Fixing it means keying the
+     * history by computer too, and any such fix must keep a desktop of 0.1 working: it never sends a list, so its copy never
+     * names a computer and wiping history whenever no computer is named would erase its chat at every restart.
+     */
+    private fun adoptCachedCopy(pairing: String?) {
+        if (conversations.ownership(pairing) == CacheOwnership.ADOPT) conversations.adopting(pairing)
+        if (conversations.belongsTo(pairing)) return
+        conversations.reset()
+        chatSession.load(emptyList())
+        chatChanged(save = false)
+        syncConversations()
+    }
 
     /** The computer offers session details (steps, last message, project folder, colour) to this phone. */
     var detailsOffered by mutableStateOf(false); private set
@@ -590,6 +716,8 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         mode = Mode.PAIRED
         desktopName = p.desktopName.ifBlank { p.host }
         currentPairing = p
+        // Before anything of this computer is asked for: the copy on the phone is this one's, nobody's (adopted) or it goes.
+        adoptCachedCopy(titlesPairing)
         link = newLink(p).also { it.start() }
         netWatch.start()
         screenWatch.start()
@@ -609,7 +737,12 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     /** A link for this pairing: the direct connection on the local network (Kenai is LAN only). */
     private fun newLink(p: PairingPayload): LinkClient {
         val connector: Connector = PinnedTls.connector(p)
-        return LinkClient(p, Build.MODEL ?: "Android", this, connector = connector)
+        // A new link, so every frame still in flight from the one it replaces is stale from here on (R1-001). It is numbered and
+        // remembers its computer NOW, when it is made: a frame of it is applied with that number and no other, however late it is
+        // delivered, and it forgets titles under the computer that sent the deletion and not whichever is paired by then.
+        val binding = LinkBinding(linkEpoch.next(), p.certSha256)
+        val chat = ChatLinkBackend({ link }, BoundChat(this, binding))
+        return LinkClient(p, Build.MODEL ?: "Android", BoundFrames(this, chat), connector = connector)
     }
 
     private fun restartLink(p: PairingPayload) {
@@ -772,6 +905,9 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         notifier.cancelAllStatus()
         dismissOutcome() // a result is about this link only
         dismissAnswer() // and so is the answer Home was showing
+        // Nothing of the link that closed here may apply afterwards (R1-001): a frame of it already queued on the main thread
+        // runs after this and is stale by then.
+        linkEpoch.next()
     }
 
     /** True if the decision was sent (or applied to the demo). Allow is gated by the biometric prompt in the UI. */
@@ -879,30 +1015,6 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         main.post { services = cards }
     }
 
-    override fun onChatModels(models: List<ChatModel>) {
-        chatLink.onChatModels(models)
-    }
-
-    override fun onChatDelta(id: String, text: String) {
-        chatLink.onChatDelta(id, text)
-    }
-
-    override fun onChatDone(id: String, text: String?) {
-        chatLink.onChatDone(id, text)
-    }
-
-    override fun onChatError(id: String, reason: String, message: String) {
-        chatLink.onChatError(id, reason, message)
-    }
-
-    override fun onChatConversations(items: List<ChatConversation>) {
-        chatLink.onChatConversations(items)
-    }
-
-    override fun onChatDeleted(id: String) {
-        chatLink.onChatDeleted(id)
-    }
-
     // ── ChatBackend.Listener (the link's thread, marshalled to the main one) ─────────────────────
 
     override fun onModels(models: List<ChatModelOption>) {
@@ -924,8 +1036,15 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         main.post { chatSession.onError(id, reason); chatChanged(save = true) }
     }
 
-    override fun onConversations(items: List<ChatConversationOption>) {
-        main.post {
+    private fun onConversations(binding: LinkBinding, items: List<ChatConversationOption>) {
+        ifCurrentLink(binding) {
+            // The copy on the phone must be this computer's before its list is applied over it (BLK-1): the computer this link
+            // talks to, not whichever is paired when the frame is applied.
+            adoptCachedCopy(binding.pairing)
+            // Record whose list this is **before** it is applied: onList writes the file at once (ChatConversations.changed), and
+            // a process killed between the write and this line would leave this computer's own rows on disk naming nobody —
+            // dropped on the next start. Record first, apply second.
+            conversations.adopting(binding.pairing)
             // A list that names another open conversation waits for the turn to end: switching now would drop the answer
             // this phone is still receiving (the engine refuses to open another conversation mid-turn for the same reason).
             val showing = conversations.onList(items, chatSession.messages, running = chatSession.running != null)
@@ -937,8 +1056,8 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         }
     }
 
-    override fun onConversationDeleted(id: String) {
-        main.post {
+    private fun onConversationDeleted(binding: LinkBinding, id: String) {
+        ifCurrentLink(binding) {
             // Q11: the engine removed it, so the phone's copy of it goes too. A conversation whose answer is still
             // arriving keeps the screen until that answer ends (the engine never deletes one mid-turn).
             val cleared = conversations.onDeleted(id)
@@ -947,6 +1066,11 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
                 chatChanged(save = true)
             }
             syncConversations()
+            // Q11 applies to the title too: a deleted conversation takes this phone's name for it with it — that one, no other,
+            // under the computer that sent the deletion. The list on screen does not come into it: a shorter list keeps titles
+            // on purpose ([forgetTitleOf]), so a conversation deleted after the engine stopped listing it must still lose the
+            // name this deletion was sent for.
+            forgetTitleOf(binding.pairing, id)
         }
     }
 

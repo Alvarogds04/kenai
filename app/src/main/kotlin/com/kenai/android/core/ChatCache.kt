@@ -18,6 +18,12 @@ data class ChatCacheSnapshot(
     val open: String? = null,
     /** What the phone showed of each conversation it opened, least recently opened first. */
     val held: Map<String, List<ChatMessage>> = emptyMap(),
+    /**
+     * Which computer the list came from (its pairing's pinned certificate), or null when the copy names nobody — a file the
+     * build before this field wrote. The engine's ids restart at `c0` on every computer, so a copy may only be shown to the
+     * one it came from (BLK-1).
+     */
+    val pairing: String? = null,
 )
 
 /**
@@ -55,7 +61,10 @@ object ChatCache {
             copies.put(JSONObject().put("id", id).put("messages", a))
         }
         return JSONObject().put("v", VERSION).put("known", snapshot.known).put("items", list)
-            .put("open", snapshot.open ?: JSONObject.NULL).put("held", copies).toString()
+            .put("open", snapshot.open ?: JSONObject.NULL).put("held", copies)
+            // No computer is written as a JSON null. It must be read back as *nobody*, and Android's org.json answers the
+            // text «null» for one where the JVM's answers the default — [decode] handles both (BLK-1).
+            .put("pairing", snapshot.pairing ?: JSONObject.NULL).toString()
     }
 
     /** Reading a damaged or unknown file gives nothing rather than an error: the chat then starts as it did in 0.1. */
@@ -70,10 +79,21 @@ object ChatCache {
                 items = items,
                 open = o.optString("open", "").takeIf { id -> items.any { it.id == id } },
                 held = held(o.optJSONArray("held"), items),
+                pairing = pairing(o),
             )
         } catch (_: JSONException) {
             ChatCacheSnapshot()
         }
+    }
+
+    /**
+     * The computer the copy came from, or null when it names none. Absent, a JSON null, blank, and the text «null» that a
+     * phone's `org.json` answers **for** a JSON null are all «nobody»: the JVM's `optString` returns the default instead, so a
+     * unit test cannot see the difference and this must not depend on either behaviour (BLK-1).
+     */
+    private fun pairing(o: JSONObject): String? {
+        if (!o.has("pairing") || o.isNull("pairing")) return null
+        return o.optString("pairing", "").takeIf { it.isNotBlank() && it != "null" }
     }
 
     private fun conversations(a: JSONArray?): List<ChatConversationOption> {

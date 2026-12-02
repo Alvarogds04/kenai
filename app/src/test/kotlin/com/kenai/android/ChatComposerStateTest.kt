@@ -1,12 +1,17 @@
 package com.kenai.android
 
+import com.kenai.android.core.ChatComposer
 import com.kenai.android.core.ChatDrafts
 import com.kenai.android.core.ChatMessage
 import com.kenai.android.core.ChatRetry
 import com.kenai.android.core.ChatRole
+import com.kenai.android.core.ChatSession
 import com.kenai.android.core.ChatStatus
+import com.kenai.android.core.ChatTabState
+import com.kenai.android.core.ComposerNote
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -114,5 +119,86 @@ class ChatComposerStateTest {
         assertEquals(50, ChatDrafts.DEFAULT_MAX)
         assertEquals(200, ChatDrafts.OVERFLOW)
         assertEquals("", ChatDrafts().get("x"))
+    }
+
+    // ── KN-20 S1: the one composer. One rule for every state, so the five screens cannot drift apart again. ──
+
+    private fun composer(
+        state: ChatTabState, busy: Boolean = false, draft: String = "hola", refusal: ChatSession.Refusal? = null,
+    ) = ChatComposer.plan(state, busy, draft, limit = 10, refusal = refusal)
+
+    @Test fun theComposerAnswersOnlyWhenTheChatIsReady() {
+        val ready = composer(ChatTabState.READY)
+        assertTrue("a ready chat takes text", ready.fieldEnabled)
+        assertTrue("and can send it", ready.send)
+        assertTrue("with nothing to stop", !ready.stop)
+        // The four states that cannot chat show the same composer, shut: the reason is said above the conversation.
+        for (state in listOf(
+            ChatTabState.NOT_PAIRED, ChatTabState.NOT_CONNECTED, ChatTabState.CHAT_OFF, ChatTabState.NO_MODELS,
+        )) {
+            val shut = composer(state)
+            assertFalse("$state must not take text", shut.fieldEnabled)
+            assertFalse("$state must not send", shut.send)
+            assertFalse("$state shows no stop", shut.stop)
+        }
+    }
+
+    @Test fun theCircleSendsOnlyWithTextThatIsNotEmptyAndWithinTheLimit() {
+        assertTrue(composer(ChatTabState.READY, draft = "hola").send)
+        assertFalse("nothing typed", composer(ChatTabState.READY, draft = "").send)
+        assertFalse("only spaces", composer(ChatTabState.READY, draft = "   ").send)
+        assertTrue("exactly at the limit", composer(ChatTabState.READY, draft = "x".repeat(10)).send)
+        assertFalse("one past the limit", composer(ChatTabState.READY, draft = "x".repeat(11)).send)
+        assertTrue("the trimmed length is what counts", composer(ChatTabState.READY, draft = "  hola  ").send)
+        // The field still takes the text past the limit (so the note can be read and trimmed); only the circle shuts.
+        assertTrue("the field stays open", composer(ChatTabState.READY, draft = "x".repeat(11)).fieldEnabled)
+    }
+
+    @Test fun aBusyChatOffersStopInsteadOfSendAndKeepsTheDraftEditable() {
+        val busy = composer(ChatTabState.READY, busy = true)
+        assertTrue("stop replaces the circle", busy.stop)
+        assertFalse("and nothing else goes out", busy.send)
+        assertTrue("what is typed stays editable", busy.fieldEnabled)
+        // The link dropped while the answer was still arriving: Stop is still the one useful thing there.
+        val dropped = composer(ChatTabState.NOT_CONNECTED, busy = true)
+        assertTrue(dropped.stop)
+        assertFalse(dropped.send)
+        assertFalse(dropped.fieldEnabled)
+    }
+
+    @Test fun theNoteUnderTheComposerGivesTheOneReasonThatMatters() {
+        assertEquals("too long, from the text itself", ComposerNote.TOO_LONG, composer(ChatTabState.READY, draft = "x".repeat(11)).note)
+        assertEquals("a length refusal", ComposerNote.TOO_LONG, composer(ChatTabState.READY, refusal = ChatSession.Refusal.TOO_LONG).note)
+        assertEquals(
+            "length wins over anything else pending",
+            ComposerNote.TOO_LONG, composer(ChatTabState.READY, draft = "x".repeat(11), refusal = ChatSession.Refusal.BUSY).note,
+        )
+        assertEquals(ComposerNote.NO_MODEL, composer(ChatTabState.READY, refusal = ChatSession.Refusal.NO_MODEL).note)
+        assertEquals(ComposerNote.BUSY, composer(ChatTabState.READY, refusal = ChatSession.Refusal.BUSY).note)
+        assertEquals(ComposerNote.OFFLINE, composer(ChatTabState.READY, refusal = ChatSession.Refusal.OFFLINE).note)
+        assertNull("an empty send is not a note: the circle simply does not answer", composer(ChatTabState.READY, refusal = ChatSession.Refusal.EMPTY).note)
+        assertEquals("nine tenths of the limit and up is counted", ComposerNote.COUNT, composer(ChatTabState.READY, draft = "x".repeat(10)).note)
+        assertNull(composer(ChatTabState.READY, draft = "x".repeat(9)).note)
+    }
+
+    @Test fun aDraftSurvivesTheLinkGoingDownAndOnlyAStartedTurnEmptiesIt() {
+        // A refusal (the link went down, no model, too long, busy) never throws away what was typed.
+        assertEquals("hola", ChatComposer.draftAfterSend("hola", sent = false))
+        assertEquals("", ChatComposer.draftAfterSend("hola", sent = true))
+        assertEquals("", ChatComposer.draftAfterSend("", sent = true))
+        // And the offline state cannot send, so it must not clear the draft it holds: coming back finds the words there.
+        val drafts = ChatDrafts()
+        drafts.set("c1", "hola")
+        assertFalse("nothing goes out with the link down", composer(ChatTabState.NOT_CONNECTED, draft = drafts.get("c1")).send)
+        assertEquals("hola", drafts.get("c1"))
+    }
+
+    @Test fun theFieldNeverCutsTheWordsAtTheLimit() {
+        assertEquals("x".repeat(100), ChatComposer.accepted("x".repeat(100), limit = 100))
+        assertEquals("short text is untouched", "hola", ChatComposer.accepted("hola", limit = 100))
+        assertEquals(
+            "it stops one overflow past the limit, so the note can be read",
+            100 + ChatDrafts.OVERFLOW, ChatComposer.accepted("x".repeat(500), limit = 100).length,
+        )
     }
 }

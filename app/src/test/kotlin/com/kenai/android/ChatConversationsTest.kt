@@ -1,6 +1,7 @@
 package com.kenai.android
 
 import com.kenai.android.core.ChatConversationOption
+import com.kenai.android.core.CacheOwnership
 import com.kenai.android.core.ChatConversations
 import com.kenai.android.core.ChatMessage
 import com.kenai.android.core.ChatRole
@@ -270,5 +271,78 @@ class ChatConversationsTest {
         assertFalse(ChatConversations.canDelete("c0", c.open, running = true))
         assertTrue(ChatConversations.canDelete("c1", c.open, running = true))
         assertTrue("with nothing open nothing is protected", ChatConversations.canDelete("c0", null, running = true))
+    }
+
+
+    // ── the copy belongs to one computer (BLK-1) ────────────────────────────
+
+    @Test fun theCopyNamesTheComputerItCameFromAndIsShownOnlyToIt() {
+        // The engine's conversation ids restart at c0 on every computer it runs on, so a copy loaded from another computer's
+        // run would be drawn as this one's conversations — and a rename would land under this computer for the other's id.
+        val a = "a".repeat(64)
+        val b = "b".repeat(64)
+        val file = Mem()
+        val c = ChatConversations(file)
+        assertEquals("nothing to misattribute", CacheOwnership.KEEP, c.ownership(a))
+        c.adopting(a)
+        c.onList(listOf(conv("c0", open = true)), showing = emptyList())
+        val back = ChatConversations.restored(file)
+        assertEquals("the file says whose list it is", a, back.pairing)
+        assertEquals(back.ownership(a), CacheOwnership.KEEP)
+        assertEquals("another computer's c0 is another conversation", CacheOwnership.DROP, back.ownership(b))
+        assertEquals("with no computer in force nothing is dropped", CacheOwnership.KEEP, back.ownership(null))
+    }
+
+    /** The file the previous build wrote: no computer in it. */
+    private fun unmarked(): Mem {
+        val file = Mem()
+        val c = ChatConversations(file)
+        c.adopting("a".repeat(64))
+        c.onList(listOf(conv("c0", open = true)), showing = listOf(msg("m1", "lo que escribí")))
+        file.text = org.json.JSONObject(file.text!!).apply { remove("pairing") }.toString()
+        return file
+    }
+
+    @Test fun aCopyWrittenBeforeItNamedAComputerIsAdoptedByTheFirstOneThatComesIntoForce() {
+        // Upgrading must not cost the user the offline history: a copy that names nobody is taken by the computer in force —
+        // rows and held messages kept — exactly as if it had been written for it, and only then does the file say whose it is.
+        val file = unmarked()
+        val a = "a".repeat(64)
+        val back = ChatConversations.restored(file)
+        assertNull("the file names nobody", back.pairing)
+        assertEquals(CacheOwnership.ADOPT, back.ownership(a))
+        back.adopting(a)
+        assertEquals("now it is this computer's", CacheOwnership.KEEP, back.ownership(a))
+        assertEquals(listOf("c0"), back.items.map { it.id })
+        assertEquals(listOf("lo que escribí"), back.openMessages().map { it.text })
+        assertEquals(a, ChatConversations.restored(file).pairing)
+    }
+
+    @Test fun anUnmarkedCopyIsNeitherGivenTitlesNorDeletedWhileNoComputerIsInForce() {
+        // Offline reading (KN-01 AC-2): nothing is in force, so nothing may claim the copy and nothing may delete it — the
+        // titles stay off because there is no computer to say whose names would be drawn.
+        val file = unmarked()
+        val back = ChatConversations.restored(file)
+        assertEquals(CacheOwnership.KEEP, back.ownership(null))
+        assertEquals("the rows are still there to read", listOf("c0"), back.items.map { it.id })
+        assertTrue("and nothing was written or dropped", file.text!!.contains("\"c0\""))
+    }
+
+    @Test fun aCopyMarkedForAComputerIsStillDroppedForAnother() {
+        val file = Mem()
+        val c = ChatConversations(file)
+        c.adopting("a".repeat(64))
+        c.onList(listOf(conv("c0", open = true)), showing = emptyList())
+        assertEquals(CacheOwnership.DROP, ChatConversations.restored(file).ownership("b".repeat(64)))
+    }
+
+    @Test fun aResetForgetsWhoseCopyItWasAndWritesItAway() {
+        val file = Mem()
+        val c = ChatConversations(file)
+        c.adopting("a".repeat(64))
+        c.onList(listOf(conv("c0", open = true)), showing = emptyList())
+        c.reset()
+        assertNull("the copy names nobody again", c.pairing)
+        assertNull("and it is gone from the disk at once, not at the next save", file.text)
     }
 }

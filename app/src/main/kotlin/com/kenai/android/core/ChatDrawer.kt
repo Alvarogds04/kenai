@@ -10,6 +10,9 @@ enum class ChatGroup { TODAY, YESTERDAY, LAST_7_DAYS, OLDER }
 /** One group and the rows it holds, in the engine's order. A group with no row does not come back. */
 data class DrawerGroup(val group: ChatGroup, val rows: List<ChatConversationOption>)
 
+/** The two rows artboard 10 pins under the list, in the order it draws them. */
+enum class DrawerFooter { SETTINGS, PROFILE }
+
 /** What a long press on one row may offer (artboard 10). */
 data class DrawerActions(val rename: Boolean, val delete: Boolean)
 
@@ -58,6 +61,9 @@ object ChatDrawer {
      * The list the drawer paints: searched first, then grouped, so a group disappears when its last row is filtered out.
      * The search is the phone's own ([ChatSearch]): it reads the titles and what the phone already holds of each
      * conversation, works with the engine off, and never leaves the phone.
+     *
+     * [items] is the list **as the drawer draws it**: the phone's titles already laid over the engine's ([ChatTitles.applied]),
+     * so a conversation is searched by the name the user reads and not by a title the phone has replaced (KN-20 S3).
      */
     fun groups(
         items: List<ChatConversationOption>,
@@ -76,25 +82,60 @@ object ChatDrawer {
     fun selected(items: List<ChatConversationOption>): String? = items.firstOrNull { it.open }?.id
 
     /**
-     * What a long press on [id] offers. Rename never leaves the phone, so it needs neither the engine nor the end of a
-     * turn; Delete is the engine's own (`chatDelete`), so it is offered only when a frame can arrive, and never on the
-     * conversation that is still answering — the engine refuses that one, and the phone would orphan its answer.
+     * What one row offers. Rename never leaves the phone, so it needs neither the engine nor the end of a turn — but it does
+     * need a computer for the title to belong to ([keepsTitles]: the pairing in force), because the store is keyed by that and
+     * a field whose ✓ could only do nothing must not open at all (m5). Delete is the engine's own (`chatDelete`), so it is
+     * offered only when a frame can arrive, and never on the conversation that is still answering — the engine refuses that
+     * one, and the phone would orphan its answer.
+     *
+     * [open] is the conversation the **engine** has open, never the row the drawer highlights ([selected]): while a turn runs
+     * [ChatConversations.onList] holds the list's own open flag back, so the two can differ, and only the engine's id is the
+     * one `AppModel.chatDeleteConversation` refuses on.
      */
-    fun actions(id: String, open: String?, running: Boolean, engineAvailable: Boolean): DrawerActions = DrawerActions(
-        rename = true,
-        delete = engineAvailable && ChatConversations.canDelete(id, open, running),
-    )
+    fun actions(id: String, open: String?, running: Boolean, engineAvailable: Boolean, keepsTitles: Boolean): DrawerActions =
+        DrawerActions(
+            rename = keepsTitles,
+            delete = engineAvailable && ChatConversations.canDelete(id, open, running),
+        )
 
     /**
-     * The drawer's own state: open or closed, and while open the search field's text. Closing forgets the search, so
-     * opening it again starts on the whole list; nothing else is remembered between two openings.
+     * The drawer's own state: open or closed, while open the search field's text, and the row whose menu is open (the long
+     * press of S3) or which is being renamed in place. Closing forgets all of it, so opening it again starts on the whole
+     * list and nothing is half-edited; nothing else is remembered between two openings.
      */
-    data class State(val open: Boolean = false, val query: String = "") {
+    data class State(
+        val open: Boolean = false,
+        val query: String = "",
+        /** The row whose menu opens on a long press (artboard 10), one at a time. */
+        val menuFor: String? = null,
+        /** The row that became the field that renames it, and the title being typed in it. */
+        val renaming: String? = null,
+        val draft: String = "",
+    ) {
         fun opened(): State = copy(open = true)
 
-        fun closed(): State = copy(open = false, query = "")
+        fun closed(): State = copy(open = false, query = "", menuFor = null, renaming = null, draft = "")
 
         fun searched(text: String): State = copy(query = text.take(MAX_QUERY))
+
+        /** A long press on [id], or (null) a tap anywhere else: one row's menu is open, and no rename is being typed. */
+        fun menuOn(id: String?): State = copy(menuFor = id, renaming = null, draft = "")
+
+        /**
+         * «Renombrar» on that row: it becomes the field that renames it, from the title **on screen** — this phone's own
+         * when it gave one, the engine's otherwise — with the menu closed behind it. The cap is [ChatTitles.MAX_TITLE]'s.
+         */
+        fun renamingFrom(id: String, title: String): State =
+            copy(menuFor = null, renaming = id, draft = ChatTitles.capped(title))
+
+        /**
+         * A keystroke in the field. Capped where the store caps it — by characters, not UTF-16 units, so an emoji on the
+         * boundary is not half-kept — so the row cannot grow a paragraph (m2).
+         */
+        fun drafted(text: String): State = copy(draft = ChatTitles.capped(text))
+
+        /** The rename is over, kept or given up: the row is a row again. */
+        fun doneRenaming(): State = copy(renaming = null, draft = "")
 
         /** The rows to draw. A closed drawer draws and searches nothing: no work while the chat is the whole screen. */
         fun rows(
@@ -104,4 +145,24 @@ object ChatDrawer {
             zone: ZoneId,
         ): List<DrawerGroup> = if (open) groups(items, held, query, nowMs, zone) else emptyList()
     }
+
+    /** The footer artboard 10 draws under the list: Ajustes first, then the profile. */
+    fun footer(): List<DrawerFooter> = DrawerFooter.entries
+
+    /**
+     * Where a footer row leads. The app has no profile screen yet, and the only identity this phone holds is the paired
+     * computer — which is managed in Settings — so both rows open it instead of one of them being dead furniture.
+     */
+    fun target(row: DrawerFooter): Screen = when (row) {
+        DrawerFooter.SETTINGS, DrawerFooter.PROFILE -> Screen.SETTINGS
+    }
+
+    /**
+     * The only name the profile row can put there: the paired computer's. The phone holds no name of the user's own, so
+     * nothing is invented for it. Null when there is no computer, or when its name is blank.
+     */
+    fun identity(desktopName: String?): String? = desktopName?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** The avatar's one letter: the name's first, uppercased, and «?» when there is no name to take it from. */
+    fun initial(name: String?): String = name?.trim()?.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
 }

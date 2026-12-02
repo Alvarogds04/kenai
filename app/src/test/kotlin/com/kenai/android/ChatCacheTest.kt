@@ -116,4 +116,18 @@ class ChatCacheTest {
         )
         for (word in listOf("key", "token", "authorization", "provider")) assertFalse(word, text.contains(word, ignoreCase = true))
     }
+
+
+    @Test fun aCopyThatNamesNoComputerReadsAsNoneOnAPhoneToo() {
+        // Android's org.json answers the text «null» for a JSON null where the JVM's answers the default, so the computer is
+        // read with an explicit check and that text is refused: a copy written before this field existed, or written with no
+        // computer, must name nobody on a phone as well — a copy nobody wrote is never shown to anybody (BLK-1).
+        val unmarked = ChatCache.encode(sample)
+        assertTrue("written as a JSON null, not as a word", unmarked.contains("\"pairing\":null"))
+        assertNull(ChatCache.decode(unmarked).pairing)
+        assertNull("what a phone reads back for that null", ChatCache.decode(unmarked.replace("\"pairing\":null", "\"pairing\":\"null\"")).pairing)
+        assertNull("and a file from before the field, with no key at all", ChatCache.decode(unmarked.replace("\"pairing\":null", "")).pairing)
+        assertNull(ChatCache.decode(unmarked.replace("\"pairing\":null", "\"pairing\":\"  \"")).pairing)
+        assertEquals("a real one is kept", "a".repeat(64), ChatCache.decode(ChatCache.encode(sample.copy(pairing = "a".repeat(64)))).pairing)
+    }
 }
