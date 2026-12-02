@@ -262,6 +262,10 @@
     <string name="chat_retry">Reintentar</string>
     <string name="chat_ask_again">Preguntar de nuevo</string>
     <string name="chat_edit">Editar como mensaje nuevo</string>
+    <string name="chat_text_size">Tamaño del texto del chat</string>
+    <string name="chat_text_size_small">Pequeño</string>
+    <string name="chat_text_size_normal">Normal</string>
+    <string name="chat_text_size_large">Grande</string>
     <string name="chat_no_app">Ninguna app puede abrir esto.</string>
     <string name="chat_count">%1$d / %2$d</string>
     <string name="chat_ref_too_long">Ese mensaje es demasiado largo.</string>

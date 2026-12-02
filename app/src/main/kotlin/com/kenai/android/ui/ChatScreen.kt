@@ -92,7 +92,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import com.kenai.android.R
 import com.kenai.android.app.AppModel
@@ -115,11 +117,13 @@ import com.kenai.android.character.CharacterView
 import com.kenai.android.core.ChatRole
 import com.kenai.android.core.ChatSession
 import com.kenai.android.core.ChatStatus
+import com.kenai.android.core.ChatTextSize
 import com.kenai.android.core.ComposerHint
 import com.kenai.android.core.ComposerNote
 import com.kenai.android.core.MarkdownLite
 import com.kenai.android.core.MdBlock
 import com.kenai.android.core.MdSpan
+import com.kenai.android.core.MessageAction
 import com.kenai.android.link.Protocol
 
 /** The words for a code the computer (or this app) gives when an answer did not complete. */
@@ -233,9 +237,10 @@ private fun ChatEmpty(model: AppModel, state: ChatTabState, plan: ChatHeaderPlan
 
 /**
  * Chat with the computer's AI providers: your messages on the right, the answers as Markdown (headings, lists, tables,
- * code, http(s) links that ask before opening), three dots while waiting, copy / share / ask again / edit per message,
- * a draft kept per conversation, a search over the conversations the phone holds, the model in the header above the list
- * and the composer below it. The computer's API key is used on the computer; this screen only ever has text.
+ * code, http(s) links that ask before opening), three dots while waiting, copy / copy code / share as icons on each finished
+ * message, ask again and edit beside them, a draft kept per conversation, a search over the conversations the phone holds, the
+ * model in the header above the list and the composer below it. The computer's API key is used on the computer; this screen
+ * only ever has text.
  */
 @Composable
 fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
@@ -252,6 +257,9 @@ fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
     var deleteTarget by remember { mutableStateOf<ChatConversationOption?>(null) }
     val listState = rememberLazyListState()
     val messages = model.chatMessages
+    // KN-20 S5: the size the user chose for the chat's text, read once here and handed to every surface that draws the
+    // conversation's text (the bubble and the Markdown), so one choice moves all of it at once and none keeps a size of its own.
+    val chatText = model.settings.chatTextSize
 
     LaunchedEffect(Unit) { model.chatRefreshModels(); model.chatRefreshConversations() }
     // Follow the answer as it grows.
@@ -304,7 +312,7 @@ fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
                     items(messages, key = { it.id }) { m ->
                         // One root: a lazy item with several roots stacks them like a Box, so they would overlap.
                         Column(Modifier.fillMaxWidth()) {
-                            Bubble(m)
+                            Bubble(m, chatText)
                             val plan = ChatRowPlan.of(m, messages, canSend = model.chatAvailable && !model.chatBusy)
                             plan.askAgain?.let { again ->
                                 // Not a rewrite: the protocol has no frame for that, so this asks the same question as a new turn.
@@ -725,7 +733,7 @@ private fun RenameRow(draft: String, onDraft: (String) -> Unit, onDone: () -> Un
 private val MessageGap = 6.dp
 
 @Composable
-private fun Bubble(m: ChatMessage) {
+private fun Bubble(m: ChatMessage, size: ChatTextSize) {
     if (m.role == ChatRole.USER) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -738,7 +746,7 @@ private fun Bubble(m: ChatMessage) {
                         .clip(RoundedCornerShape(12.dp, 12.dp, 4.dp, 12.dp))
                         .background(tokens().bubble.c())
                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                    style = TypeScale.BODY.style(tokens().text.c()),
+                    style = size.body.style(tokens().text.c()),
                 )
             }
           }
@@ -748,7 +756,7 @@ private fun Bubble(m: ChatMessage) {
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (m.text.isEmpty() && m.status == ChatStatus.STREAMING) TypingDots()
-        else if (m.text.isNotEmpty()) SelectionContainer { MarkdownText(m.text) }
+        else if (m.text.isNotEmpty()) SelectionContainer { MarkdownText(m.text, size) }
         if (m.status == ChatStatus.FAILED) {
             Text(reasonText(m.reason), style = TypeScale.SECONDARY.style(tokens().danger.c()))
         }
@@ -756,32 +764,52 @@ private fun Bubble(m: ChatMessage) {
     }
 }
 
-/** Copy, copy code and share for one finished message. Text selection is the [SelectionContainer] around the text. */
+/** The words of one message action (artboard 12 draws only the glyph): the ui's only part of [ChatActions]' rule. */
+internal fun messageActionWords(action: MessageAction): Int = when (action) {
+    MessageAction.COPY -> R.string.chat_copy
+    MessageAction.COPY_CODE -> R.string.chat_copy_code
+    MessageAction.SHARE -> R.string.chat_share
+}
+
+/** Android's share sheet, or the catalogue's sentence when the phone has no app to share with. */
+private fun shareMessage(context: android.content.Context, m: ChatMessage) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+        .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, ChatActions.copyText(m))
+    try {
+        context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, R.string.chat_no_app, android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+/**
+ * KN-20 S4 (artboard 12): the actions of a finished message, as round icon buttons in its own row — copy, copy the code
+ * (only where there is code) and share — each with its words in the `contentDescription` and a full 48 dp target under the
+ * 20 dp glyph. Which actions the message offers, in what order, is [ChatActions.actions] and nothing here decides it; selecting
+ * is not a button because the text itself is the [SelectionContainer] around it. No text button is left.
+ */
 @Composable
 private fun MessageActions(m: ChatMessage) {
-    if (!ChatActions.available(m)) return
+    val actions = ChatActions.actions(m)
+    if (actions.isEmpty()) return
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val t = tokens()
-    val code = remember(m.text) { ChatActions.codeBlocks(m.text) }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        val style = TypeScale.SECONDARY.style(t.textDim.c())
-        @Composable fun action(label: Int, onClick: () -> Unit) = Text(
-            stringResource(label),
-            Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
-            style = style,
-        )
-        action(R.string.chat_copy) { clipboard.setText(AnnotatedString(ChatActions.copyText(m))) }
-        if (code.isNotEmpty()) action(R.string.chat_copy_code) { clipboard.setText(AnnotatedString(ChatActions.allCode(m.text))) }
-        action(R.string.chat_share) {
-            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
-                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, ChatActions.copyText(m))
-            // No app to share with is possible on a stripped-down device: say so instead of failing silently.
-            try {
-                context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: android.content.ActivityNotFoundException) {
-                android.widget.Toast.makeText(context, R.string.chat_no_app, android.widget.Toast.LENGTH_SHORT).show()
-            }
+        for (action in actions) {
+            val words = stringResource(messageActionWords(action))
+            Box(
+                Modifier.size(Spacing.MIN_TOUCH.dp).clip(CircleShape)
+                    .clickable(role = Role.Button) {
+                        when (action) {
+                            MessageAction.COPY -> clipboard.setText(AnnotatedString(ChatActions.copyText(m)))
+                            MessageAction.COPY_CODE -> clipboard.setText(AnnotatedString(ChatActions.allCode(m.text)))
+                            MessageAction.SHARE -> shareMessage(context, m)
+                        }
+                    }
+                    .semantics { contentDescription = words },
+                contentAlignment = Alignment.Center,
+            ) { MessageActionIcon(action, tint = t.textDim.c(), size = 20.dp) }
         }
     }
 }
@@ -806,11 +834,14 @@ private fun TypingDots() {
 }
 
 @Composable
-private fun MarkdownText(text: String) {
+private fun MarkdownText(text: String, size: ChatTextSize) {
     val blocks = remember(text) { MarkdownLite.parse(text) }
     val t = tokens()
     val code = t.panel2.c()
-    val body = TypeScale.BODY.style(t.text.c())
+    // One token for the chat's text (KN-20 S5): the body every block reads and the code step its code reads, one sp below it.
+    val body = size.body.style(t.text.c())
+    val codeStyle = size.code.style(t.text.c()).copy(fontFamily = FontFamily.Monospace)
+    val codeSize = size.code.sizeSp.sp
     val linkColor = t.send.c()
     // A link is never opened by itself: a tap shows the address first and opens it only on a second, explicit tap.
     var pending by remember { mutableStateOf<String?>(null) }
@@ -820,27 +851,27 @@ private fun MarkdownText(text: String) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (b in blocks) {
             when (b) {
-                is MdBlock.Para -> Text(styled(b.spans, code, linkColor, onLink), style = body)
-                is MdBlock.Heading -> Text(styled(b.spans, code, linkColor, onLink), style = body.copy(fontWeight = FontWeight.Bold))
+                is MdBlock.Para -> Text(styled(b.spans, code, linkColor, onLink, codeSize), style = body)
+                is MdBlock.Heading -> Text(styled(b.spans, code, linkColor, onLink, codeSize), style = body.copy(fontWeight = FontWeight.Bold))
                 is MdBlock.Bullet -> Row(Modifier.padding(start = (16 * b.depth).dp)) {
                     Text(if (b.depth == 0) "•  " else "◦  ", style = body)
-                    Text(styled(b.spans, code, linkColor, onLink), Modifier.weight(1f), style = body)
+                    Text(styled(b.spans, code, linkColor, onLink, codeSize), Modifier.weight(1f), style = body)
                 }
                 is MdBlock.Numbered -> Row(Modifier.padding(start = (16 * b.depth).dp)) {
                     Text("${b.number}.  ", style = body)
-                    Text(styled(b.spans, code, linkColor, onLink), Modifier.weight(1f), style = body)
+                    Text(styled(b.spans, code, linkColor, onLink, codeSize), Modifier.weight(1f), style = body)
                 }
                 is MdBlock.Table -> Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, t.line.c(), RoundedCornerShape(12.dp)),
                 ) {
-                    TableRow(b.header, code, linkColor, onLink, body.copy(fontWeight = FontWeight.Bold), Modifier.background(code))
-                    for (r in b.rows) TableRow(r, code, linkColor, onLink, body, Modifier)
+                    TableRow(b.header, code, linkColor, onLink, codeSize, body.copy(fontWeight = FontWeight.Bold), Modifier.background(code))
+                    for (r in b.rows) TableRow(r, code, linkColor, onLink, codeSize, body, Modifier)
                 }
                 is MdBlock.Code -> Text(
                     b.text,
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(code)
                         .border(1.dp, t.line.c(), RoundedCornerShape(12.dp)).padding(12.dp),
-                    style = TypeScale.MONO.style(t.text.c()).copy(fontFamily = FontFamily.Monospace),
+                    style = codeStyle,
                 )
             }
         }
@@ -862,17 +893,19 @@ private fun MarkdownText(text: String) {
 
 @Composable
 private fun TableRow(
-    cells: List<List<MdSpan>>, codeBackground: Color, linkColor: Color, onLink: (String) -> Unit,
+    cells: List<List<MdSpan>>, codeBackground: Color, linkColor: Color, onLink: (String) -> Unit, codeSize: TextUnit,
     style: androidx.compose.ui.text.TextStyle, modifier: Modifier,
 ) {
     Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (c in cells) Text(styled(c, codeBackground, linkColor, onLink), Modifier.weight(1f), style = style)
+        for (c in cells) Text(styled(c, codeBackground, linkColor, onLink, codeSize), Modifier.weight(1f), style = style)
     }
 }
 
-private fun styled(spans: List<MdSpan>, codeBackground: Color, linkColor: Color, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
+private fun styled(spans: List<MdSpan>, codeBackground: Color, linkColor: Color, onLink: (String) -> Unit, codeSize: TextUnit): AnnotatedString = buildAnnotatedString {
     for (s in spans) {
         val style = SpanStyle(
+            // Inline code reads the chat's code step, as the artboards draw it (`.md code`), and the body's size everywhere else.
+            fontSize = if (s.code) codeSize else TextUnit.Unspecified,
             fontWeight = if (s.bold) FontWeight.Bold else null,
             fontFamily = if (s.code) FontFamily.Monospace else null,
             background = if (s.code) codeBackground else Color.Unspecified,

@@ -1,6 +1,7 @@
 package com.kenai.android
 
 import com.kenai.android.core.ChatReasons
+import com.kenai.android.core.MessageAction
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,6 +78,51 @@ class ChatScreenTest {
         assertTrue("a count is not an error", composer.contains("plan.note == ComposerNote.COUNT"))
         assertTrue("the field never cuts the words at the limit by itself", composer.contains("ChatComposer.accepted("))
         assertTrue("a refused send keeps the draft by the same rule", ui.contains("ChatComposer.draftAfterSend("))
+    }
+
+    @Test fun theChatsTextComesFromTheOneChatTextToken() {
+        // KN-20 S5: one choice (Pequeño · Normal · Grande) for every chat screen at once, so the screen reads it from the
+        // settings once and draws the chat's body and code steps from that one token. No message surface keeps a size of
+        // its own: the user's bubble, the Markdown around it, its tables, its inline code and its fenced blocks all move
+        // together. What is drawn at the app's own scale by its own artboard — the header's title and pill, the composer's
+        // field and hint, the drawer's rows and labels, and the failure line — is deliberately not here (see the report).
+        val ui = src("ui/ChatScreen.kt")
+        assertTrue("the screen reads the user's choice", ui.contains("model.settings.chatTextSize"))
+        val bubble = ui.substringAfter("private fun Bubble(").substringBefore("/** The three dots")
+        assertFalse("the bubble is not the app's body any more", bubble.contains("TypeScale.BODY"))
+        assertTrue("it reads the chat's body token", bubble.contains(".body.style("))
+        val md = ui.substringAfter("private fun MarkdownText(").substringBefore("private fun TableRow(")
+        assertFalse("no Markdown surface keeps the app's body", md.contains("TypeScale.BODY"))
+        assertFalse("and the message's code is not the app's mono step", md.contains("TypeScale.MONO"))
+        assertTrue("paragraphs, lists and tables read the chat body", md.contains("val body = size.body.style("))
+        assertTrue("fenced blocks read the chat's code step", md.contains("val codeStyle = size.code.style("))
+        assertTrue("and so does inline code", md.contains("codeSize = size.code.sizeSp.sp"))
+        // One size, one place: the only size written here is the inline code's step over the body, read from the same token.
+        assertEquals("one size is written, and it is the code step", 1, Regex("""fontSize\s*=""").findAll(ui).count())
+        assertFalse("no literal sp anywhere in the chat", Regex("""fontSize\s*=\s*\d""").containsMatchIn(ui))
+    }
+
+    @Test fun aMessagesActionsAreIconsWithTheirWordsAndNoTextButton() {
+        // KN-20 S4 (artboard 12): copy, copy code and share are round icon buttons in the message's own row, never words,
+        // each saying its words from the catalogue and each a full 48 dp target under a 20 dp glyph. Which of them a
+        // message offers, and in what order, is ChatActions' rule (behaviour-tested in ChatActionsTest); the screen paints
+        // the answer and decides nothing. Selection needs no button: the text itself is the SelectionContainer around it.
+        val ui = src("ui/ChatScreen.kt")
+        val row = ui.substringAfter("private fun MessageActions(").substringBefore("/** The three dots")
+        assertTrue("the actions come from the rule", row.contains("ChatActions.actions(m)"))
+        assertTrue("each one is an icon", row.contains("MessageActionIcon("))
+        assertTrue("named by the catalogue and not by a literal", row.contains("stringResource(messageActionWords(action))"))
+        assertTrue("its words are the contentDescription", row.contains("contentDescription = words"))
+        assertTrue("a finger gets 48 dp under the 20 dp glyph", row.contains("Spacing.MIN_TOUCH"))
+        assertTrue("the artboard's round button", row.contains("clip(CircleShape)"))
+        assertFalse("no text button is left", Regex("""\bText\(\s*stringResource""").containsMatchIn(row))
+        assertFalse("and the screen never decides what the rule decides", row.contains("ChatActions.codeBlocks("))
+        // Every action of the rule has a glyph and a word, so a new one cannot ship half drawn.
+        val icons = src("ui/DesignIcons.kt")
+        for (a in MessageAction.entries) {
+            assertTrue("$a has a glyph", icons.contains("MessageAction.$a ->"))
+            assertTrue("$a has words in the chat", ui.contains("MessageAction.$a -> R.string.chat_"))
+        }
     }
 
     @Test fun theScreenListsTheEngineSConversationsAndOpensThem() {
