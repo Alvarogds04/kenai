@@ -6,7 +6,9 @@ import com.kenai.android.core.ChatGroup
 import com.kenai.android.core.ChatHeaderAction
 import com.kenai.android.core.ChatMessage
 import com.kenai.android.core.ChatRole
+import com.kenai.android.core.DrawerFooter
 import com.kenai.android.core.DrawerGroup
+import com.kenai.android.core.Screen
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
@@ -110,6 +112,16 @@ class ChatDrawerTest {
         assertFalse("with the engine off the frame would never arrive", ChatDrawer.actions("a", "a", running = false, engineAvailable = false).delete)
     }
 
+    @Test fun theHighlightAndTheRowTheDeleteRuleIsAskedAboutAreTwoDifferentThings() {
+        // While a turn runs, the list holds its open flag back (`ChatConversations.onList`), so the row the drawer paints as
+        // active and the conversation the engine really has open can differ: only the engine's own id may be given to the
+        // rule, or the row that is answering would read deletable and `AppModel.chatDeleteConversation` would refuse it.
+        val items = listOf(conv("b", open = true), conv("a"))
+        assertEquals("the highlight comes from the list's own flag", "b", ChatDrawer.selected(items))
+        assertFalse("the row the engine has open and is answering cannot go", ChatDrawer.actions("a", "a", running = true, engineAvailable = true).delete)
+        assertTrue("the highlighted one is not the one answering, so it may", ChatDrawer.actions("b", "a", running = true, engineAvailable = true).delete)
+    }
+
     // ── open and closed ─────────────────────────────────────────────────────
 
     @Test fun theDrawerOpensOnlyFromTheListsOwnAction() {
@@ -131,5 +143,31 @@ class ChatDrawerTest {
 
     @Test fun theSearchFieldIsCapped() {
         assertEquals(ChatDrawer.MAX_QUERY, ChatDrawer.State(open = true).searched("x".repeat(500)).query.length)
+    }
+
+    // ── the footer artboard 10 pins under the list ──────────────────────────
+
+    @Test fun theFooterIsSettingsAndTheProfileInThatOrder() {
+        assertEquals(listOf(DrawerFooter.SETTINGS, DrawerFooter.PROFILE), ChatDrawer.footer())
+    }
+
+    @Test fun bothFooterRowsOpenSettings() {
+        // There is no profile screen in the app, and the only identity this phone holds is the paired computer, which is
+        // managed in Settings: the profile row goes where it can actually do something instead of drawing a dead row.
+        assertEquals(Screen.SETTINGS, ChatDrawer.target(DrawerFooter.SETTINGS))
+        assertEquals(Screen.SETTINGS, ChatDrawer.target(DrawerFooter.PROFILE))
+    }
+
+    @Test fun theProfileNamesTheComputerAndNeverABlankName() {
+        assertEquals("Mac de Álvaro", ChatDrawer.identity("  Mac de Álvaro  "))
+        assertNull("an empty name is no name", ChatDrawer.identity("   "))
+        assertNull("nothing paired has no name", ChatDrawer.identity(null))
+    }
+
+    @Test fun theAvatarIsTheNamesFirstLetterUppercasedOrAQuestionMark() {
+        assertEquals("M", ChatDrawer.initial("mac mini"))
+        assertEquals("Á", ChatDrawer.initial(" Álvaro"))
+        assertEquals("?", ChatDrawer.initial(null))
+        assertEquals("?", ChatDrawer.initial("   "))
     }
 }

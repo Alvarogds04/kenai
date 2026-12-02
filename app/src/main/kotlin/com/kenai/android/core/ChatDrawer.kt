@@ -10,6 +10,9 @@ enum class ChatGroup { TODAY, YESTERDAY, LAST_7_DAYS, OLDER }
 /** One group and the rows it holds, in the engine's order. A group with no row does not come back. */
 data class DrawerGroup(val group: ChatGroup, val rows: List<ChatConversationOption>)
 
+/** The two rows artboard 10 pins under the list, in the order it draws them. */
+enum class DrawerFooter { SETTINGS, PROFILE }
+
 /** What a long press on one row may offer (artboard 10). */
 data class DrawerActions(val rename: Boolean, val delete: Boolean)
 
@@ -76,9 +79,13 @@ object ChatDrawer {
     fun selected(items: List<ChatConversationOption>): String? = items.firstOrNull { it.open }?.id
 
     /**
-     * What a long press on [id] offers. Rename never leaves the phone, so it needs neither the engine nor the end of a
-     * turn; Delete is the engine's own (`chatDelete`), so it is offered only when a frame can arrive, and never on the
-     * conversation that is still answering — the engine refuses that one, and the phone would orphan its answer.
+     * What one row offers. Rename never leaves the phone, so it needs neither the engine nor the end of a turn; Delete is the
+     * engine's own (`chatDelete`), so it is offered only when a frame can arrive, and never on the conversation that is still
+     * answering — the engine refuses that one, and the phone would orphan its answer.
+     *
+     * [open] is the conversation the **engine** has open, never the row the drawer highlights ([selected]): while a turn runs
+     * [ChatConversations.onList] holds the list's own open flag back, so the two can differ, and only the engine's id is the
+     * one `AppModel.chatDeleteConversation` refuses on.
      */
     fun actions(id: String, open: String?, running: Boolean, engineAvailable: Boolean): DrawerActions = DrawerActions(
         rename = true,
@@ -104,4 +111,24 @@ object ChatDrawer {
             zone: ZoneId,
         ): List<DrawerGroup> = if (open) groups(items, held, query, nowMs, zone) else emptyList()
     }
+
+    /** The footer artboard 10 draws under the list: Ajustes first, then the profile. */
+    fun footer(): List<DrawerFooter> = DrawerFooter.entries
+
+    /**
+     * Where a footer row leads. The app has no profile screen yet, and the only identity this phone holds is the paired
+     * computer — which is managed in Settings — so both rows open it instead of one of them being dead furniture.
+     */
+    fun target(row: DrawerFooter): Screen = when (row) {
+        DrawerFooter.SETTINGS, DrawerFooter.PROFILE -> Screen.SETTINGS
+    }
+
+    /**
+     * The only name the profile row can put there: the paired computer's. The phone holds no name of the user's own, so
+     * nothing is invented for it. Null when there is no computer, or when its name is blank.
+     */
+    fun identity(desktopName: String?): String? = desktopName?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** The avatar's one letter: the name's first, uppercased, and «?» when there is no name to take it from. */
+    fun initial(name: String?): String = name?.trim()?.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
 }

@@ -5,33 +5,50 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import com.kenai.android.core.IconKind
 import com.kenai.android.core.ChatConversationOption
+import com.kenai.android.core.ChatDrawer
+import com.kenai.android.core.ChatGroup
 import com.kenai.android.core.ChatHeader
 import com.kenai.android.core.ChatHeaderAction
 import com.kenai.android.core.ChatHeaderPlan
+import com.kenai.android.core.DrawerFooter
 import com.kenai.android.core.IslandSurface
+import com.kenai.android.core.MotionSpec
 import com.kenai.android.core.Spacing
 import com.kenai.android.core.TypeScale
+import java.time.ZoneId
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -77,10 +94,9 @@ import com.kenai.android.core.ChatComposer
 import com.kenai.android.core.ChatDrafts
 import com.kenai.android.core.ChatMessage
 import com.kenai.android.core.ChatRetry
-import com.kenai.android.core.ChatRowPlan
-import com.kenai.android.core.ChatSearch
-import com.kenai.android.core.ChatOffline
 import com.kenai.android.core.ChatReasons
+import com.kenai.android.core.ChatRowPlan
+import com.kenai.android.core.ChatOffline
 import com.kenai.android.core.ChatTab
 import com.kenai.android.core.ChatTabState
 import com.kenai.android.core.Screen
@@ -222,7 +238,8 @@ fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
     var text by remember(model.chatOpenId) { mutableStateOf(drafts.get(model.chatOpenId)) }
     var refusal by remember { mutableStateOf<ChatSession.Refusal?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
-    var listOpen by remember { mutableStateOf(false) }
+    // KN-20 S2: open/closed and the search of the drawer, which is ChatDrawer's own state so the screen never decides it.
+    var drawer by remember { mutableStateOf(ChatDrawer.State()) }
     var deleteTarget by remember { mutableStateOf<ChatConversationOption?>(null) }
     val listState = rememberLazyListState()
     val messages = model.chatMessages
@@ -246,7 +263,12 @@ fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = Gutter)) {
-        ChatTopBar(model, headerPlan, onConversations = { listOpen = true }, onClear = { confirmClear = true })
+        // Where it may open is the rule's too: the drawer exists only where the header's action is the list (ChatDrawer.opensOn).
+        ChatTopBar(
+            model, headerPlan,
+            onConversations = { if (ChatDrawer.opensOn(headerPlan.action)) drawer = drawer.opened() },
+            onClear = { confirmClear = true },
+        )
         if (!model.chatAvailable) {
             // The conversation stays readable; the reason sits above it, in the engine's own words when it has one.
             Panel(Modifier.padding(vertical = 4.dp)) {
@@ -353,80 +375,223 @@ fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
         )
     }
 
-    if (listOpen) {
-        ConversationsSheet(model, onDismiss = { listOpen = false }, onDelete = { deleteTarget = it })
+    if (drawer.open) {
+        ConversationsDrawer(
+            model, drawer,
+            onSearch = { drawer = drawer.searched(it) },
+            onClose = { drawer = drawer.closed() },
+            onNew = { model.chatNewConversation(); drawer = drawer.closed() },
+            onOpen = { model.chatOpenConversation(it); drawer = drawer.closed() },
+            onDelete = { deleteTarget = it },
+            onSettings = onSettings,
+        )
+    }
+}
+
+/** The label of a date group (artboard 10), mapped from the rule's key: the only thing the ui adds to [ChatDrawer]. */
+internal fun chatGroupLabel(group: ChatGroup): Int = when (group) {
+    ChatGroup.TODAY -> R.string.chat_drawer_today
+    ChatGroup.YESTERDAY -> R.string.chat_drawer_yesterday
+    ChatGroup.LAST_7_DAYS -> R.string.chat_drawer_last7
+    ChatGroup.OLDER -> R.string.chat_drawer_older
+}
+
+/**
+ * KN-20 S2 (artboard 10): the conversations as a drawer that enters from the left, opened by the header's one action. It
+ * paints what [ChatDrawer] decides — when it is open, the four date groups of the phone's calendar, the search over what the
+ * phone holds, the row the engine has open and whether a row may be deleted — and decides nothing of its own.
+ *
+ * It replaces the sheet it grew out of, so this screen has one list and not two. The long press of S3 and its menu are not
+ * here yet (WU3b), so deleting stays the row's own word, with the same confirmation it always asked.
+ */
+@Composable
+private fun ConversationsDrawer(
+    model: AppModel,
+    state: ChatDrawer.State,
+    onSearch: (String) -> Unit,
+    onClose: () -> Unit,
+    onNew: () -> Unit,
+    onOpen: (String) -> Unit,
+    onDelete: (ChatConversationOption) -> Unit,
+    onSettings: () -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val all = model.chatConversationList
+    // What the open conversation shows is part of the key, so a conversation that gains a message is searched anew; a
+    // keystroke only looks words up in the index the rule built.
+    val onScreen = model.chatMessages
+    val groups = remember(all, onScreen, state.open, state.query) {
+        state.rows(all, model.chatCachedMessages(), System.currentTimeMillis(), ZoneId.systemDefault())
+    }
+    // The row the drawer paints as active (artboard 10). The row a delete may be asked about is another question: it
+    // is the engine's own open conversation (model.chatOpenId), because while a turn runs the list holds its flag back
+    // (ChatConversations.onList), so the two can differ (ChatDrawerTest).
+    val highlighted = remember(all) { ChatDrawer.selected(all) }
+    // TalkBack announces the pane the drawer is, in the catalogue's words (artboard 10 labels the aside «Conversaciones»).
+    val pane = stringResource(R.string.chat_conversations)
+    Box(Modifier.fillMaxSize()) {
+        // Tapping beside the drawer closes it, like Back; the scrim never lets a tap reach the chat behind it.
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
+        )
+        AnimatedVisibility(
+            visible = shown, modifier = Modifier.align(Alignment.CenterStart),
+            enter = if (reducedMotion()) fadeIn(tween(MotionSpec.REDUCED_MS))
+            else slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 420f)) { -it } + fadeIn(),
+        ) {
+            // Artboard 10 draws the panel near-black in both themes, so its content is composed dark: every token read
+            // inside here resolves to its dark value, and the title, the group labels, the footer, the ✕ and the search
+            // stay readable on the light theme too (the sheet this drawer replaces did the same).
+            AlwaysDark {
+                val t = tokens()
+                val dim = t.textDim.c()
+                val shape = RoundedCornerShape(topEnd = 20.dp)
+                Column(
+                    Modifier.fillMaxHeight().width(292.dp).clip(shape).background(Color(IslandSurface.HERO))
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                        .semantics { paneTitle = pane }
+                        // A tap on the panel's own body — its title, its paddings, its divider — must never reach the scrim
+                        // behind it and close the drawer under the finger (BottomSheetHost keeps its own the same way).
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .padding(vertical = 8.dp),
+                ) {
+                    // The drawer's own title and the icon that closes it (artboard 10's «Chats» and its ✕).
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.chat_drawer_title), Modifier.weight(1f),
+                            style = TypeScale.TITLE.style(t.text.c()), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        val close = stringResource(R.string.chat_conversations_close)
+                        Box(
+                            Modifier.size(Spacing.MIN_TOUCH.dp).clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = onClose)
+                                .semantics { contentDescription = close },
+                            contentAlignment = Alignment.Center,
+                        ) { KenaiIcon(IconKind.CLOSE, tint = dim, size = 20.dp) }
+                    }
+                    PillButton(
+                        stringResource(R.string.chat_drawer_new), onNew,
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        kind = PillKind.PRIMARY, enabled = model.chatAvailable, onDark = true,
+                    )
+                    // The search is always here, as artboard 10 draws it, not only once the list grows past three rows.
+                    OutlinedTextField(
+                        value = state.query, onValueChange = onSearch, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        placeholder = { Text(stringResource(R.string.chat_search_hint), color = t.textFaint.c()) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color(IslandSurface.TEXT), unfocusedTextColor = Color(IslandSurface.TEXT),
+                            cursorColor = Color(IslandSurface.TEXT),
+                            focusedContainerColor = t.panel2.c(), unfocusedContainerColor = t.panel2.c(),
+                            focusedBorderColor = dim, unfocusedBorderColor = dim.copy(alpha = 0.4f),
+                        ),
+                    )
+                    if (groups.isEmpty() && state.query.isNotBlank()) {
+                        Text(
+                            stringResource(R.string.chat_search_none), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = TypeScale.SECONDARY.style(dim),
+                        )
+                    }
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)) {
+                        for (g in groups) {
+                            item(key = "group-${g.group}") {
+                                Text(
+                                    stringResource(chatGroupLabel(g.group)),
+                                    Modifier.fillMaxWidth().padding(start = 8.dp, top = 10.dp, bottom = 2.dp),
+                                    style = TypeScale.LABEL.style(t.textFaint.c()), maxLines = 1,
+                                )
+                            }
+                            items(g.rows, key = { it.id }) { c ->
+                                DrawerRow(
+                                    c, active = c.id == highlighted,
+                                    // Deleting is the engine's own frame, so it is offered only where it can arrive, and never on
+                                    // the conversation that is still answering — judged on the engine's own open id and not on
+                                    // the highlighted row (ChatDrawer.actions, ChatDrawerTest).
+                                    canDelete = ChatDrawer.actions(c.id, model.chatOpenId, model.chatBusy, model.chatAvailable).delete,
+                                    onOpen = { model.chatOpenConversation(c.id); onClose() },
+                                    onDelete = { onDelete(c) },
+                                )
+                            }
+                        }
+                    }
+                    RowDivider()
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        for (row in ChatDrawer.footer()) {
+                            val go: () -> Unit = { if (ChatDrawer.target(row) == Screen.SETTINGS) onSettings() }
+                            when (row) {
+                                DrawerFooter.SETTINGS -> {
+                                    val words = stringResource(R.string.settings_title)
+                                    Text(
+                                        words,
+                                        Modifier.fillMaxWidth().heightIn(min = Spacing.MIN_TOUCH.dp).clip(RoundedCornerShape(9.dp))
+                                            .clickable(role = Role.Button) { go() }.padding(horizontal = 8.dp, vertical = 14.dp)
+                                            .semantics { contentDescription = words },
+                                        style = TypeScale.BODY.style(dim), maxLines = 1,
+                                    )
+                                }
+                                // The phone holds no name of the user's: the identity it can name is the paired computer.
+                                DrawerFooter.PROFILE -> {
+                                    val name = ChatDrawer.identity(model.desktopName)
+                                    val shownName = name ?: stringResource(R.string.chat_drawer_no_computer)
+                                    val words = stringResource(R.string.chat_drawer_profile, shownName)
+                                    Row(
+                                        Modifier.fillMaxWidth().heightIn(min = Spacing.MIN_TOUCH.dp).clip(RoundedCornerShape(9.dp))
+                                            .clickable(role = Role.Button) { go() }.semantics { contentDescription = words }
+                                            .padding(horizontal = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            shownName, Modifier.weight(1f), style = TypeScale.BODY.style(t.text.c()),
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Box(Modifier.size(24.dp).clip(CircleShape).background(t.panel2.c()), contentAlignment = Alignment.Center) {
+                                            Text(ChatDrawer.initial(name), style = TypeScale.LABEL.style(t.text.c()), maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 /**
- * The engine's conversations (KN-01): tap one to read it and write in it, the word on the right asks before deleting it
- * for ever, and the button below starts another. Only drawn when an engine that holds conversations answered a list.
+ * One row of the drawer: its title on one line with an ellipsis, highlighted while it is the conversation the engine has
+ * open (artboard 10), and the word that asks to delete it — dimmed rather than gone where it may not go, as the sheet drew
+ * it, so the row never moves under the finger.
  */
 @Composable
-private fun ConversationsSheet(model: AppModel, onDismiss: () -> Unit, onDelete: (ChatConversationOption) -> Unit) {
-    val white = Color(IslandSurface.TEXT)
-    val dim = Color(IslandSurface.TEXT_DIM)
-    BottomSheetHost(onDismiss = onDismiss) {
-        Text(stringResource(R.string.chat_conversations), style = TypeScale.TITLE.style(white))
-        var query by rememberSaveable { mutableStateOf("") }
-        val all = model.chatConversationList
-        // Works from what the phone holds (titles and cached message text), so it also works with the engine off.
-        // The cached messages are part of the key: a conversation that gains a message while the sheet is open is searched anew.
-        // The index is rebuilt only when the list or what the open conversation shows changes (stable keys), not on every
-        // recomposition and not on a keystroke: typing only looks words up in it.
-        val shown = model.chatMessages
-        val index = remember(all, shown) { ChatSearch.index(all, model.chatCachedMessages()) }
-        val rows = remember(index, query) { index.filter(query) }
-        if (all.size > 3 || query.isNotEmpty()) {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it.take(100) }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                placeholder = { Text(stringResource(R.string.chat_search_hint), color = Color(IslandSurface.TEXT_DIM)) },
-                shape = RoundedCornerShape(26.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = white, unfocusedTextColor = white, cursorColor = white,
-                    focusedBorderColor = dim, unfocusedBorderColor = dim.copy(alpha = 0.4f),
-                ),
-            )
-        }
-        if (rows.isEmpty() && query.isNotEmpty()) {
-            Text(stringResource(R.string.chat_search_none), Modifier.padding(top = 12.dp), style = TypeScale.SECONDARY.style(dim))
-        }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp).padding(top = 6.dp)) {
-            items(rows, key = { it.id }) { c ->
-                ConversationRow(
-                    c,
-                    // The one that is still answering cannot go: the engine refuses it, and the phone would orphan the answer.
-                    // With the engine off nothing can be deleted either: the frame would never arrive (KN-01 AC-2).
-                    canDelete = model.canDeleteConversation(c.id) && model.chatAvailable,
-                    onOpen = { model.chatOpenConversation(c.id); onDismiss() },
-                    onDelete = { onDelete(c) },
-                )
-            }
-        }
-        PillButton(
-            stringResource(R.string.chat_conversations_new),
-            { model.chatNewConversation(); onDismiss() },
-            Modifier.fillMaxWidth().padding(top = 12.dp), kind = PillKind.PRIMARY, enabled = model.chatAvailable, onDark = true,
-        )
-        PillButton(stringResource(R.string.chat_conversations_close), onDismiss, Modifier.fillMaxWidth().padding(top = 8.dp), onDark = true)
-    }
-}
-
-@Composable
-private fun ConversationRow(c: ChatConversationOption, canDelete: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun DrawerRow(c: ChatConversationOption, active: Boolean, canDelete: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
     val t = tokens()
-    Row(Modifier.fillMaxWidth().heightIn(min = Spacing.MIN_TOUCH.dp), verticalAlignment = Alignment.CenterVertically) {
+    val title = c.title.ifBlank { stringResource(R.string.chat_conversations_new) }
+    val activeWords = stringResource(R.string.chat_drawer_active)
+    val deleteWords = stringResource(R.string.chat_drawer_delete_row, title)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Spacing.MIN_TOUCH.dp).clip(RoundedCornerShape(9.dp))
+            .background(if (active) t.panel2.c() else Color.Transparent)
+            .then(if (active) Modifier.semantics { stateDescription = activeWords } else Modifier)
+            .clickable(role = Role.Button, onClick = onOpen).padding(start = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
-            c.title.ifBlank { stringResource(R.string.chat_conversations_new) },
-            Modifier.weight(1f).heightIn(min = Spacing.MIN_TOUCH.dp).clickable(role = Role.Button, onClick = onOpen).padding(vertical = 14.dp),
-            style = TypeScale.BODY.style(if (c.open) Color(IslandSurface.TEXT) else Color(IslandSurface.TEXT_DIM)),
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            title, Modifier.weight(1f).padding(vertical = 12.dp),
+            style = TypeScale.BODY.style((if (active) t.text else t.textDim).c())
+                .copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Text(
             stringResource(R.string.chat_conversations_delete),
             Modifier.alpha(if (canDelete) 1f else 0.4f).heightIn(min = Spacing.MIN_TOUCH.dp)
-                .clickable(enabled = canDelete, role = Role.Button, onClick = onDelete).padding(horizontal = 12.dp, vertical = 14.dp),
+                .clickable(enabled = canDelete, role = Role.Button, onClick = onDelete)
+                .semantics { contentDescription = deleteWords }
+                .padding(horizontal = 12.dp, vertical = 14.dp),
             style = TypeScale.LABEL.style(t.danger.c()), maxLines = 1,
         )
     }

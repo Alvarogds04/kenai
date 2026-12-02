@@ -262,9 +262,13 @@ class ChatTabSourceTest {
         assertTrue(ui.contains("R.string.chat_engine_down_body"))
         assertTrue("the cached list still opens with the engine off", ui.contains("!model.chatHasConversations"))
         assertTrue("creating waits for the engine", ui.contains("enabled = model.chatAvailable, onDark = true"))
+        // Deleting is a frame the engine has to take, so the drawer asks the rule with the engine's availability and whether a
+        // turn is running in hand (ChatDrawer.actions, behaviour-tested in ChatDrawerTest) instead of taking the decision
+        // inline as the sheet did. Pinned by intent, not by the signature of the call it happens to be today.
+        val drawer = ui.substringAfter("private fun ConversationsDrawer(").substringBefore("@Composable")
         assertTrue(
-            "deleting too: it is a frame the engine has to take",
-            ui.contains("model.canDeleteConversation(c.id) && model.chatAvailable"),
+            "deleting too",
+            drawer.contains("ChatDrawer.actions(") && drawer.contains("model.chatAvailable") && drawer.contains("model.chatBusy"),
         )
     }
 

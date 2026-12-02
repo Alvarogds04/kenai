@@ -235,6 +235,16 @@
     <string name="chat_conversations_delete_title">Delete this conversation?</string>
     <string name="chat_conversations_delete_body">It is removed from your engine for good, with all its history. This cannot be undone: it is irreversible.</string>
     <string name="chat_conversations_close">Close</string>
+    <string name="chat_drawer_title">Chats</string>
+    <string name="chat_drawer_new">New chat</string>
+    <string name="chat_drawer_today">Today</string>
+    <string name="chat_drawer_yesterday">Yesterday</string>
+    <string name="chat_drawer_last7">Last 7 days</string>
+    <string name="chat_drawer_older">Older</string>
+    <string name="chat_drawer_active">Active</string>
+    <string name="chat_drawer_delete_row">Delete this conversation: %1$s</string>
+    <string name="chat_drawer_profile">Profile: %1$s</string>
+    <string name="chat_drawer_no_computer">No computer</string>
     <string name="chat_link_title">Open this link?</string>
     <string name="chat_link_open">Open</string>
     <string name="chat_link_cancel">Cancel</string>

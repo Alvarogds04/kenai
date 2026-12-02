@@ -12,6 +12,13 @@ class ChatScreenTest {
     private fun src(name: String) = File("src/main/kotlin/com/kenai/android/$name").readText()
     private val strings get() = File("src/main/res/values/strings.xml").readText()
 
+    /** The drawer's own body: from its declaration to the next composable, so guards cannot match a neighbour's code. */
+    private fun drawerBody() =
+        src("ui/ChatScreen.kt").substringAfter("private fun ConversationsDrawer(").substringBefore("@Composable")
+
+    /** One row's body, from its declaration to the next composable. */
+    private fun rowBody() = src("ui/ChatScreen.kt").substringAfter("private fun DrawerRow(").substringBefore("@Composable")
+
     @Test fun everyReasonCodeHasAnEnglishSentence() {
         for (code in ChatReasons.KNOWN) assertTrue("chat_err_$code", strings.contains("name=\"chat_err_$code\""))
         assertEquals("internal", ChatReasons.key("something-new"))
@@ -47,12 +54,12 @@ class ChatScreenTest {
         val ui = src("ui/ChatScreen.kt")
         assertEquals("exactly one composer", 1, Regex("""private fun Composer\(""").findAll(ui).count())
         assertEquals("one declaration and one call site", 2, Regex("""\bComposer\(""").findAll(ui).count())
-        val chat = ui.substringAfter("fun ChatScreen(").substringBefore("private fun ConversationsSheet(")
+        val chat = ui.substringAfter("fun ChatScreen(").substringBefore("private fun ConversationsDrawer(")
         assertTrue("the states that show it all reach that one", chat.contains("Composer("))
         val empty = ui.substringAfter("private fun ChatEmpty(").substringBefore("fun ChatScreen(")
         assertFalse("the empty screen has nothing to write to", empty.contains("Composer("))
-        val sheet = ui.substringAfter("private fun ConversationsSheet(").substringBefore("@Composable")
-        assertFalse(sheet.contains("Composer("))
+        val drawer = ui.substringAfter("private fun ConversationsDrawer(").substringBefore("@Composable")
+        assertFalse(drawer.contains("Composer("))
     }
 
     @Test fun theComposerTakesItsDecisionsFromTheOneRule() {
@@ -115,17 +122,134 @@ class ChatScreenTest {
         assertFalse("and not to the composer", ui.substringAfter("private fun Composer(").substringBefore("@Composable").contains("ModelChip("))
     }
 
-    @Test fun everyChatStateReachesThatHeaderAndTheSheetComposesNoneOfItsOwn() {
+    @Test fun everyChatStateReachesThatHeaderAndTheDrawerComposesNoneOfItsOwn() {
         val ui = src("ui/ChatScreen.kt")
         val empty = ui.substringAfter("private fun ChatEmpty(").substringBefore("@Composable")
         assertTrue("the empty screen", empty.contains("ChatTopBar("))
-        val chat = ui.substringAfter("fun ChatScreen(").substringBefore("private fun ConversationsSheet(")
+        val chat = ui.substringAfter("fun ChatScreen(").substringBefore("private fun ConversationsDrawer(")
         assertTrue("the ready chat, the offline copy and the engine-down copy are this one", chat.contains("ChatTopBar("))
-        // The sheet opens over the chat, so its state's header is the chat's: it must not compose a second one.
-        val sheet = ui.substringAfter("private fun ConversationsSheet(").substringBefore("@Composable")
-        assertFalse(sheet.contains("ScreenTitle("))
-        assertFalse(sheet.contains("ChatTopBar("))
-        assertFalse(sheet.contains("ModelChip("))
+        // The drawer opens over the chat (artboard 10 draws it over the header and the composer), so its state's header is
+        // the chat's: it must not compose a second one.
+        val drawer = ui.substringAfter("private fun ConversationsDrawer(").substringBefore("@Composable")
+        assertFalse(drawer.contains("ScreenTitle("))
+        assertFalse(drawer.contains("ChatTopBar("))
+        assertFalse(drawer.contains("ModelChip("))
+    }
+
+    @Test fun theConversationsAreTheArtboardsDrawerReachedFromTheHeaderIcon() {
+        // KN-20 S2: the header's «Conversaciones» icon opens the drawer of artboard 10, and the drawer replaces the sheet
+        // instead of living beside it, so there is one list on this screen and nothing left to drift from it.
+        val ui = src("ui/ChatScreen.kt")
+        assertEquals("exactly one drawer", 1, Regex("""private fun ConversationsDrawer\(""").findAll(ui).count())
+        assertEquals("one declaration and one call site", 2, Regex("""\bConversationsDrawer\(""").findAll(ui).count())
+        assertFalse("the sheet it replaces is gone, not kept beside it", ui.contains("ConversationsSheet"))
+        val chat = ui.substringAfter("fun ChatScreen(").substringBefore("private fun ConversationsDrawer(")
+        assertTrue("the header's one action opens it", chat.contains("onConversations = {"))
+        assertTrue("the drawer opens from that action", chat.contains("drawer = drawer.opened()"))
+        // And where it may open is the rule's too (ChatDrawer.opensOn, ChatDrawerTest), not a second opinion taken here.
+        assertTrue("it opens where ChatDrawer says", chat.contains("ChatDrawer.opensOn(headerPlan.action)"))
+        assertTrue("it is drawn while it is open", chat.contains("if (drawer.open)") && chat.contains("ConversationsDrawer("))
+        assertTrue("and it starts closed", chat.contains("mutableStateOf(ChatDrawer.State())"))
+    }
+
+    @Test fun theDrawerPaintsTheRulesOfChatDrawerAndDecidesNothingOfItsOwn() {
+        // Every rule the drawer needs is ChatDrawer's (behaviour-tested in ChatDrawerTest): the four groups, the search over
+        // what the phone holds, the row to highlight, what a long press may offer and the footer's targets. What the ui adds
+        // is the drawing and the words.
+        val drawer = drawerBody()
+        assertTrue("the groups and the search come from the rule", drawer.contains("state.rows("))
+        assertTrue("the highlighted row is the rule's", drawer.contains("ChatDrawer.selected("))
+        assertTrue("what may be deleted is the rule's", drawer.contains("ChatDrawer.actions("))
+        assertTrue("the footer rows are the rule's", drawer.contains("ChatDrawer.footer()"))
+        assertTrue("and so is where each one leads", drawer.contains("ChatDrawer.target("))
+        assertTrue("the phone's own identity is classified by the rule", drawer.contains("ChatDrawer.identity("))
+        assertTrue("including the avatar's letter", drawer.contains("ChatDrawer.initial("))
+        assertFalse("the drawer never decides for itself", drawer.contains("model.canDeleteConversation("))
+        assertTrue("the chat's own rows open through the model", drawer.contains("model.chatOpenConversation("))
+    }
+
+    @Test fun theDrawerDrawsTheArtboardsTenParts() {
+        val ui = src("ui/ChatScreen.kt")
+        val drawer = drawerBody()
+        assertTrue("«Nuevo chat» on top", drawer.contains("R.string.chat_drawer_new"))
+        assertTrue("the search field", drawer.contains("R.string.chat_search_hint"))
+        assertTrue("and what it says with no match", drawer.contains("R.string.chat_search_none"))
+        assertTrue("a label per date group", ui.contains("fun chatGroupLabel("))
+        for (label in listOf("chat_drawer_today", "chat_drawer_yesterday", "chat_drawer_last7", "chat_drawer_older")) {
+            assertTrue(label, ui.contains("R.string.$label"))
+        }
+        assertTrue("one line with an ellipsis", drawer.contains("maxLines = 1") && drawer.contains("TextOverflow.Ellipsis"))
+        assertTrue("the title artboard 10 draws, «Chats»", drawer.contains("R.string.chat_drawer_title"))
+        assertTrue("Ajustes at the bottom", drawer.contains("R.string.settings_title"))
+        assertTrue("and the profile with it", drawer.contains("R.string.chat_drawer_profile"))
+    }
+
+    @Test fun theDrawerSpeaksToTalkBackThroughTheCatalogue() {
+        // S2 draws an icon and an avatar letter: whatever is not a word on screen is said from the string catalogue.
+        val drawer = drawerBody()
+        assertTrue("the close icon", drawer.contains("R.string.chat_conversations_close"))
+        assertTrue("the settings row", drawer.contains("R.string.settings_title"))
+        assertTrue("the profile row is named", drawer.contains("R.string.chat_drawer_profile"))
+        assertEquals("three sayings in the drawer, all from the catalogue", 3, Regex("""contentDescription = """).findAll(drawer).count())
+        // A full-screen overlay is a pane of its own: TalkBack announces the drawer it just entered, in the catalogue's words
+        // (artboard 10 labels the aside «Conversaciones»).
+        assertTrue("the drawer names its pane", drawer.contains("paneTitle = "))
+        assertTrue("in the catalogue's words", drawer.contains("stringResource(R.string.chat_conversations)"))
+        val row = rowBody()
+        assertTrue("the active row says it is active", row.contains("R.string.chat_drawer_active"))
+        assertTrue("the row's delete names the row it deletes", row.contains("R.string.chat_drawer_delete_row"))
+        assertTrue("and it is said, not only drawn", row.contains("contentDescription = deleteWords"))
+    }
+
+    @Test fun theDrawerIsDarkInBothThemesSoItsOwnTokensResolveThere() {
+        // B1: the panel is the artboard's near-black in both themes, so every token inside must resolve to its dark value —
+        // the sheet wrapped its content in AlwaysDark for the same reason. Read inside it, `tokens()` is Tokens.DARK and the
+        // title, the group labels, the footer, the ✕ and the search field stay readable on the light theme too.
+        val drawer = drawerBody()
+        assertTrue("the panel is the artboards near-black", drawer.contains("background(Color(IslandSurface.HERO))"))
+        val dark = drawer.indexOf("AlwaysDark {")
+        assertTrue("its content is wrapped in AlwaysDark", dark >= 0)
+        assertTrue(
+            "and every token is read inside that wrapper, not before it",
+            drawer.indexOf("val t = tokens()") > dark,
+        )
+    }
+
+    @Test fun aTapOnTheDrawersOwnBodyNeverFallsThroughToTheScrimBehindIt() {
+        // B2: the scrim closes the drawer, and the panel's title, padding, divider and footer gaps answer no tap of their own,
+        // so without swallowing the gesture a tap there would reach the scrim and close the drawer under the finger.
+        val drawer = drawerBody()
+        // The gesture has to sit on the panel itself: the scrim is the one thing that must keep receiving taps.
+        val panel = drawer.substringAfter("background(Color(IslandSurface.HERO))").substringBefore(".padding(vertical = 8.dp)")
+        assertTrue("the panel keeps its own taps", panel.contains("pointerInput(Unit) { detectTapGestures { } }"))
+    }
+
+    @Test fun theDeleteRuleIsAskedAboutTheRowTheEngineHasOpenNotTheHighlightedOne() {
+        // M1: the highlight is ChatDrawer.selected (the list's `open` flag), but while a turn runs the list holds that flag
+        // back (ChatConversations.onList), so the row that is answering can be another one. The delete frame is judged on the
+        // id AppModel.chatDeleteConversation refuses on — model.chatOpenId — and that is what the rule must be given.
+        val drawer = drawerBody()
+        assertTrue("the rule is asked with the engine's own open id", drawer.contains("ChatDrawer.actions(c.id, model.chatOpenId,"))
+        assertFalse("never with the highlighted row", Regex("""ChatDrawer\.actions\(c\.id, openId\b""").containsMatchIn(drawer))
+        assertTrue(
+            "which is what the highlight alone uses",
+            drawer.contains("ChatDrawer.selected(") && drawer.contains("active = c.id == highlighted"),
+        )
+    }
+
+    @Test fun renameAndTheLongPressMenuAreTheNextUnitNotThisOne() {
+        // Honest slice boundary: T4/S3 (rename, and the in-place menu on a long press) is WU3b. Until then the drawer has no
+        // rename affordance and no long press, and delete stays the row's own word with the same confirmation as before.
+        for (body in listOf(drawerBody(), rowBody())) {
+            assertFalse("no long press yet", body.contains("onLongClick"))
+            assertFalse("no rename yet", body.contains("rename") || body.contains("Renombrar"))
+        }
+        assertFalse("and no string for it", File("../i18n/app-strings.es.json").readText().contains("chat_drawer_rename"))
+        assertTrue("delete is still the row's word", rowBody().contains("R.string.chat_conversations_delete)"))
+        assertTrue(
+            "and it still asks first, in the one dialog the screen already had",
+            src("ui/ChatScreen.kt").contains("R.string.chat_conversations_delete_body"),
+        )
     }
 
     @Test fun aMessageNamesItsConversationAndADeletionDropsThePhoneSCopy() {
