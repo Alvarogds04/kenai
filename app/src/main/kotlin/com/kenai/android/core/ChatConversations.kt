@@ -1,5 +1,8 @@
 package com.kenai.android.core
 
+/** What a computer coming into force does with the copy on the phone: keep it, take it as its own, or drop it. */
+enum class CacheOwnership { KEEP, ADOPT, DROP }
+
 /**
  * The engine's conversations as the phone keeps them (KN-01): the list it last sent, which one is open, and the messages
  * of every conversation the user has shown — kept in a private file between two runs, so the chat can be read with the
@@ -127,13 +130,23 @@ class ChatConversations(private val store: TextFile? = null) {
     fun snapshot(): ChatCacheSnapshot = ChatCacheSnapshot(known, items, open, held, pairing)
 
     /**
-     * May this copy be shown to [pairing] — the computer in force? Only to the one it came from: the engine's ids restart at
-     * `c0` on every computer, so another computer's copy would be drawn as this one's conversations (and its ids renamed
-     * under it). A copy that holds nothing is harmless to anyone, and a copy that names nobody is shown to nobody: guessing
-     * who wrote it is exactly the mistake this rule exists to prevent.
+     * What a computer coming into force ([pairing]) should do with this copy. Another computer's is [CacheOwnership.DROP]ted —
+     * the engine's ids restart at `c0` on every computer, so it would be drawn as this one's conversations and its ids renamed
+     * under it. A copy that names nobody is [CacheOwnership.ADOPT]ed: it is the file the previous build wrote, and upgrading
+     * must not cost the user the offline history they had. Everything else — this computer's own, one that holds nothing, or,
+     * with no computer in force at all, any copy — is [CacheOwnership.KEEP]t: nothing is deleted when there is nobody to be
+     * wrong about, and the titles stay off until a computer says whose names they would be.
      */
-    fun belongsTo(pairing: String?): Boolean =
-        (items.isEmpty() && held.isEmpty()) || (pairing != null && pairing == this.pairing)
+    fun ownership(pairing: String?): CacheOwnership = when {
+        items.isEmpty() && held.isEmpty() -> CacheOwnership.KEEP
+        pairing == null -> CacheOwnership.KEEP
+        this.pairing == pairing -> CacheOwnership.KEEP
+        this.pairing == null -> CacheOwnership.ADOPT
+        else -> CacheOwnership.DROP
+    }
+
+    /** May this copy be applied and drawn for [pairing]? Anything but another computer's. */
+    fun belongsTo(pairing: String?): Boolean = ownership(pairing) != CacheOwnership.DROP
 
     /** Records whose list this is, writing it: called when a list arrives from [pairing], so the file can name it. */
     fun adopting(pairing: String?) {

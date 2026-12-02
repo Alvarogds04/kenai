@@ -35,10 +35,11 @@ data class ChatTitles(private val byPairing: Map<String, Map<String, String>> = 
     }
 
     /**
-     * [id] renamed to [raw] on [pairing]: one line, trimmed and capped. A blank title removes the override instead of storing
-     * an empty one, and so does a title equal to [shown] — the one on screen when the field was opened: keeping it would
-     * freeze the engine's current title as a name of this phone's, which is not what «✓» means (m6). Nothing is kept without
-     * a computer to belong to ([pairing] null), because the id would then mean nothing.
+     * [id] renamed to [raw] on [pairing]: one line, trimmed and capped. A **blank** title removes the override instead of
+     * storing an empty one. Committing a title equal to [shown] — the one on screen when the field was opened — changes
+     * nothing at all: the store comes back as it is, so it neither freezes the engine's current title as a name of this
+     * phone's (m6) nor removes a name that was already there. Nothing is kept without a computer to belong to ([pairing]
+     * null), because the id would then mean nothing.
      *
      * A rename counts as the newest use of that title, so a computer that has reached [MAX_PER_PAIRING] forgets the one it
      * has not renamed for longest — not the one it just renamed.

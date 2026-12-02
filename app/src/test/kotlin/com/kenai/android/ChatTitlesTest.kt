@@ -197,7 +197,9 @@ class ChatTitlesTest {
             ChatTitles.NONE.renamed(computerA, "c0", "  Mía  ", shown = "La entrega del motor").of(computerA, "c0", "motor"),
         )
         val named = ChatTitles.NONE.renamed(computerA, "c0", "Mía", shown = "motor")
-        assertEquals("committing the same name again is no change", named, named.renamed(computerA, "c0", "Mía", shown = "Mía"))
+        val again = named.renamed(computerA, "c0", "Mía", shown = "Mía")
+        assertEquals("committing the same name again is no change", named, again)
+        assertEquals("the name it already had stays, it is not removed", "Mía", again.of(computerA, "c0", "motor"))
         assertEquals("and a blank draft still removes it", "motor", named.renamed(computerA, "c0", "  ", shown = "Mía").of(computerA, "c0", "motor"))
     }
 

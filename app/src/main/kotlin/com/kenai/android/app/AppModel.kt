@@ -40,11 +40,13 @@ import com.kenai.android.core.PairingScan
 import com.kenai.android.core.ScanDecision
 import com.kenai.android.core.ChatHistory
 import com.kenai.android.core.ChatBackend
+import com.kenai.android.core.CacheOwnership
 import com.kenai.android.core.ChatConversations
 import com.kenai.android.core.ChatConversationOption
 import com.kenai.android.core.ChatModelOption
 import com.kenai.android.core.ChatModels
 import com.kenai.android.core.ChatTitles
+import com.kenai.android.core.LinkEpoch
 import com.kenai.android.core.ChatSession
 import com.kenai.android.core.Words
 import com.kenai.android.link.AddressFinder
@@ -180,6 +182,21 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     var discovery by mutableStateOf(DiscoveryState.IDLE); private set
     /** The pairing the running link uses (with the address in force); the token stays in memory only as long as the link does. */
     @Volatile private var currentPairing: PairingPayload? = null
+
+    /**
+     * Which link a frame belongs to (R1-001): a list from the computer the phone has just left can still be queued when another
+     * one is paired, and applying it would record it as the new computer's — owning rows and titles that are not its. [connect]
+     * and [stopLink] make a new number; [ifCurrentLink] is what the frames of a link go through.
+     */
+    private val linkEpoch = LinkEpoch()
+
+    /** Runs [body] on the main thread only while the link that produced the frame is still the current one (R1-001). */
+    private fun ifCurrentLink(body: () -> Unit) {
+        // Read where the frame arrives — on the link's own thread — and checked where it is applied.
+        val epoch = linkEpoch.current()
+        main.post { if (linkEpoch.accepts(epoch)) body() }
+    }
+
     private val probeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kenai-probe").apply { isDaemon = true } }
 
 
@@ -321,7 +338,8 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
 
     /**
      * S3: the new title for one conversation of the computer in force. It is kept with the other settings and never sent; a
-     * blank one gives the conversation back the engine's title, and so does committing the title that was already on screen
+     * blank one gives the conversation back the engine's title. Confirming the title that was already on screen changes
+     * nothing at all — it neither freezes the engine's title as a name of this phone's nor removes a name it already had
      * ([ChatTitles.renamed], m6).
      */
     fun chatRenameConversation(id: String, title: String) {
@@ -343,10 +361,11 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
 
     /**
      * BLK-1: **the rows, the titles and the conversation list on disk belong to one computer.** The engine's conversation ids
-     * restart at `c0` on every one of them, so when a computer comes into force a copy that is not its own is dropped — and
-     * written away at once by [ChatConversations.reset], so a process killed before this computer lists anything cannot bring
-     * the other one's rows back. A copy that names nobody (the file the build before this field wrote) is dropped too:
-     * guessing who wrote it is the mistake this prevents.
+     * restart at `c0` on every one of them, so a copy that names **another** computer is never applied or drawn: it is dropped,
+     * and written away at once by [ChatConversations.reset], so a process killed before this computer lists anything cannot
+     * bring those rows back. A copy that names **nobody** — the file the previous build wrote — is **adopted** by the computer
+     * that comes into force, rows and held messages kept: upgrading must not cost the user the offline history they had. With no
+     * computer in force at all, nothing is dropped and nothing is adopted.
      *
      * What this does **not** cover, on purpose (a follow-up, and a path older than renaming): the **messages** are not keyed by
      * computer. `chat-history.json` belongs to no one, and [ChatConversations.onList] keeps what is on screen as the open
@@ -357,7 +376,8 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
      * names a computer and wiping history whenever no computer is named would erase its chat at every restart.
      */
     private fun adoptCachedCopy(pairing: String?) {
-        if (pairing == null || conversations.belongsTo(pairing)) return
+        if (conversations.ownership(pairing) == CacheOwnership.ADOPT) conversations.adopting(pairing)
+        if (conversations.belongsTo(pairing)) return
         conversations.reset()
         chatSession.load(emptyList())
         chatChanged(save = false)
@@ -661,7 +681,9 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         mode = Mode.PAIRED
         desktopName = p.desktopName.ifBlank { p.host }
         currentPairing = p
-        // Before anything of this computer is asked for: the copy on the phone is this one's or it goes (BLK-1).
+        // A new link, so every frame still in flight from the one it replaces is stale from here on (R1-001).
+        linkEpoch.next()
+        // Before anything of this computer is asked for: the copy on the phone is this one's, nobody's (adopted) or it goes.
         adoptCachedCopy(titlesPairing)
         link = newLink(p).also { it.start() }
         netWatch.start()
@@ -845,6 +867,9 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         notifier.cancelAllStatus()
         dismissOutcome() // a result is about this link only
         dismissAnswer() // and so is the answer Home was showing
+        // Nothing of the link that closed here may apply afterwards (R1-001): a frame of it already queued on the main thread
+        // runs after this and is stale by then.
+        linkEpoch.next()
     }
 
     /** True if the decision was sent (or applied to the demo). Allow is gated by the biometric prompt in the UI. */
@@ -998,7 +1023,7 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     }
 
     override fun onConversations(items: List<ChatConversationOption>) {
-        main.post {
+        ifCurrentLink {
             // The copy on the phone must be this computer's before its list is applied over it (BLK-1).
             adoptCachedCopy(titlesPairing)
             // Record whose list this is **before** it is applied: onList writes the file at once (ChatConversations.changed), and
@@ -1017,7 +1042,7 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     }
 
     override fun onConversationDeleted(id: String) {
-        main.post {
+        ifCurrentLink {
             // Q11: the engine removed it, so the phone's copy of it goes too. A conversation whose answer is still
             // arriving keeps the screen until that answer ends (the engine never deletes one mid-turn).
             val cleared = conversations.onDeleted(id)
