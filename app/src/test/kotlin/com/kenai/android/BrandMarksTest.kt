@@ -4,6 +4,8 @@ import com.kenai.android.core.BrandMark
 import com.kenai.android.core.BrandMarks
 import com.kenai.android.core.IconSpec
 import com.kenai.android.core.Pills
+import com.kenai.android.core.SealSize
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -95,6 +97,35 @@ class BrandMarksTest {
         // A mark is filled, so it may touch the edge the stroked icons keep clear (IconSpecTest holds that margin).
         val gemini = onCurvePoints(BrandMarks.markOf("agent_gemini")!!.path)
         assertTrue("Gemini reaches the edge of the grid", gemini.any { it.first == 0.0 || it.first == BrandMarks.GRID })
+    }
+
+    /** S1 and artboard 20: the glyph sits on a round tile of the brand's own colour at 15 % (`${color}26`), with its hairline. */
+    @Test fun theTileIsTheBrandColourAtTheArtboardsAlpha() {
+        val claude = BrandMarks.markOf("integration_claude")!!
+        val gemini = BrandMarks.markOf("agent_gemini")!!
+        assertEquals("the tile of artboard 20", 0x26D97757L, BrandMarks.plateOf(claude))
+        assertEquals(0x268E75B2L, BrandMarks.plateOf(gemini))
+        assertEquals("the tile's hairline, the brand's colour at 40 %", 0x66D97757L, BrandMarks.ringOf(claude))
+        assertEquals("the glyph keeps the brand's own colour", 0xFFD97757L, BrandMarks.inkOf(claude))
+        assertEquals(0xFF8E75B2L, BrandMarks.inkOf(gemini))
+    }
+
+    /** S1: Codex is white on the brand's green, so its tile is the green itself and the white knot reads on it. */
+    @Test fun codexIsWhiteOnTheBrandsSolidGreen() {
+        val codex = BrandMarks.markOf("agent_codex")!!
+        assertEquals("a white glyph", 0xFFFFFFFFL, BrandMarks.inkOf(codex))
+        assertEquals("on #10A37F, not a tint of it", 0xFF10A37FL, BrandMarks.plateOf(codex))
+        assertEquals(0x6610A37FL, BrandMarks.ringOf(codex))
+    }
+
+    /** The seat's sizes are the artboards' and the mark is their 58 % (40 → 23, 84 → 49), as one scale for all three. */
+    @Test fun theSeatHasTheArtboardsSizesAndTheMarkTheir58PerCent() {
+        assertEquals(40, SealSize.ROW)
+        assertEquals(84, SealSize.DETAIL)
+        assertEquals(20, SealSize.HERO)
+        assertEquals(23, (SealSize.ROW * SealSize.MARK_RATIO).roundToInt())
+        assertEquals(49, (SealSize.DETAIL * SealSize.MARK_RATIO).roundToInt())
+        assertEquals("the tile's hairline", 1, SealSize.RING)
     }
 
     /** The data is the same object every time: the renderers of S1 and of the widget read one table. */

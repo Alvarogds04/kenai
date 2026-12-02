@@ -20,6 +20,14 @@ The user interface, the camera preview and the language runtime come from Androi
 
 No warranty: the software is provided "as is", as the licences below say.
 
+5. The agents' brand marks
+
+Kenai draws the mark of three of the agents it can run: Claude Code, Codex and Gemini CLI. The artwork of those three drawings comes from Simple Icons, version 16.39.0 (https://github.com/simple-icons/simple-icons), which publishes its artwork under CC0 1.0 Universal, the public-domain dedication whose text is at https://creativecommons.org/publicdomain/zero/1.0/. The three paths are bundled in the app, unmodified, as data and as vector files: nothing is downloaded, no screen requests an image, and no address such as cdn.jsdelivr.net is used at runtime.
+
+The CC0 licence covers the drawings, not the names. The marks themselves are the trademarks of their owners: Claude is a trademark of Anthropic, PBC, Codex is a trademark of OpenAI and Gemini is a trademark of Google LLC. Kenai shows each mark only to identify which agent a row, a list or a widget refers to, drawn as its owner publishes it — same shape, same colour, no alteration — and never in a way that suggests that Anthropic, OpenAI or Google sponsors or endorses Kenai or is otherwise connected with it.
+
+Open, and NOT been done yet (KN-21 S3): the review of the brand guidelines of Anthropic, OpenAI and Google — whether each use is allowed, the minimum size, the colour and the stroke kept unaltered, and no endorsement suggested — is a pending task of the app's owner before publishing. It is recorded here as a criterion still to meet, not as a finished review. Until it exists, only these three marks are drawn and no fourth agent gets one.
+
 ------------------------------
 MIT License
 ------------------------------

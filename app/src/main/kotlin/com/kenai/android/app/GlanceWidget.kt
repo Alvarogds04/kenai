@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.kenai.android.R
 import com.kenai.android.core.ActivityPlan
+import com.kenai.android.core.BrandMarks
 import com.kenai.android.core.LaunchScreen
 import com.kenai.android.core.WidgetContent
 
@@ -16,11 +17,17 @@ import com.kenai.android.core.WidgetContent
  * «Sesiones y actividad» (KN-13 S1-S4), the redesign of the old summary widget in place: the same receiver and the same provider, so the
  * instances already on a home screen are kept and simply start showing the new card.
  *
- * On the shared card: a header with Kenai, the headline and the badge counting what the phone holds for you; one row per agent (a dot in
- * the state's tone, its name, its state word and, only when the engine sent a total, its own «3/8» progress); the pending section, with one
- * row per request or question the phone holds and the button that opens Home; the count of tasks finished today, said to be approximate
- * and counted on this phone; and one calm line when there is no agent to list. How many rows show follows the room the launcher gives it
+ * On the shared card: a header with Kenai, the headline and the badge counting what the phone holds for you; one row per agent (the seal of
+ * its product, a dot in the state's tone, its name, its state word and, only when the engine sent a total, its own «3/8» progress); the pending
+ * section, with one row per request or question the phone holds and the button that opens Home; the count of tasks finished today, said to be
+ * approximate and counted on this phone; and one calm line when there is no agent to list. How many rows show follows the room the launcher gives it
  * ([ActivityPlan]); nothing is estimated from the engine's progress (S4), and no row carries the command, the file or the task.
+ *
+ * KN-21 (S1, S5), as on artboard 01: a row also leads with the seal of its agent's product — the mark filled on its round tinted tile, the same one
+ * the app's rows draw. The row already carries its pill id ([ActivityPlan]'s rows and WidgetTile both do), so the seal is looked up by it and nothing
+ * new travels to the renderer. An agent whose mark no one has reviewed gets no seal at all: the slot is GONE — not INVISIBLE, which would leave 32dp
+ * of empty space beside the dot — and nothing stands in for it: no tile, no initials and no stand-in character (S5). The retired List and Approvals
+ * widgets draw this same card, so they show the seal too.
  *
  * A tap on a row opens that agent; a tap anywhere else opens the app. It only opens things: a request waits for you in the app, behind the
  * fingerprint. Nothing updates on a timer (updatePeriodMillis = 0): the app pushes a new picture when something changes, and this Widget
@@ -52,15 +59,32 @@ class GlanceWidget : AppWidgetProvider() {
         private val MEDIUM_AT = SizeF(0f, 192f)
         private val LARGE_AT = SizeF(0f, 290f)
 
-        private class Row(val row: Int, val dot: Int, val name: Int, val state: Int, val progress: Int)
+        private class Row(val row: Int, val seal: Int, val dot: Int, val name: Int, val state: Int, val progress: Int)
 
         private val ROWS = listOf(
-            Row(R.id.glance_row0, R.id.glance_dot0, R.id.glance_name0, R.id.glance_state0, R.id.glance_progress0),
-            Row(R.id.glance_row1, R.id.glance_dot1, R.id.glance_name1, R.id.glance_state1, R.id.glance_progress1),
-            Row(R.id.glance_row2, R.id.glance_dot2, R.id.glance_name2, R.id.glance_state2, R.id.glance_progress2),
-            Row(R.id.glance_row3, R.id.glance_dot3, R.id.glance_name3, R.id.glance_state3, R.id.glance_progress3),
-            Row(R.id.glance_row4, R.id.glance_dot4, R.id.glance_name4, R.id.glance_state4, R.id.glance_progress4),
+            Row(R.id.glance_row0, R.id.glance_seal0, R.id.glance_dot0, R.id.glance_name0, R.id.glance_state0, R.id.glance_progress0),
+            Row(R.id.glance_row1, R.id.glance_seal1, R.id.glance_dot1, R.id.glance_name1, R.id.glance_state1, R.id.glance_progress1),
+            Row(R.id.glance_row2, R.id.glance_seal2, R.id.glance_dot2, R.id.glance_name2, R.id.glance_state2, R.id.glance_progress2),
+            Row(R.id.glance_row3, R.id.glance_seal3, R.id.glance_dot3, R.id.glance_name3, R.id.glance_state3, R.id.glance_progress3),
+            Row(R.id.glance_row4, R.id.glance_seal4, R.id.glance_dot4, R.id.glance_name4, R.id.glance_state4, R.id.glance_progress4),
         )
+
+        /**
+         * The seal each reviewed agent draws, as the vector RemoteViews can set. The key is the pill id the rows already carry, and the
+         * gate is [BrandMarks.markOf], so the catalog of marks and this table are the same three: a fourth mark arrives here with its
+         * drawable or BrandSealWidgetTest says so, and an agent without a review can never be wired in (S5).
+         *
+         * Each drawable is named `brand_seal_*` and not `widget_*` on purpose: it carries the brand's own contract colour, taken from
+         * core/BrandMarks.kt, and none of the tones of the Widgets' palette (WidgetPaletteTest keeps that palette free of any other hex).
+         */
+        private val SEALS: Map<String, Int> = mapOf(
+            "integration_claude" to R.drawable.brand_seal_claude,
+            "agent_codex" to R.drawable.brand_seal_codex,
+            "agent_gemini" to R.drawable.brand_seal_gemini,
+        )
+
+        /** The seal of [pillId], or nothing when no one has reviewed that agent's mark: the row then leads with its dot alone (S5). */
+        private fun sealOf(pillId: String): Int? = if (BrandMarks.markOf(pillId) == null) null else SEALS[pillId]
 
         private class Pending(val row: Int, val dot: Int, val name: Int, val word: Int)
 
@@ -119,6 +143,14 @@ class GlanceWidget : AppWidgetProvider() {
                         return@forEachIndexed
                     }
                     v.setViewVisibility(r.row, View.VISIBLE)
+                    // Its product's seal where a review exists; where it does not, the slot is gone and nothing stands in for it (S5).
+                    val seal = sealOf(row.pillId)
+                    if (seal != null) {
+                        v.setImageViewResource(r.seal, seal)
+                        v.setViewVisibility(r.seal, View.VISIBLE)
+                    } else {
+                        v.setViewVisibility(r.seal, View.GONE)
+                    }
                     v.setInt(r.dot, "setColorFilter", row.argb)
                     v.setTextViewText(r.name, row.name)
                     v.setTextViewText(r.state, row.stateWord)

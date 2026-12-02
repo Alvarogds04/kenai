@@ -1,6 +1,5 @@
 package com.kenai.android.ui
 
-import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
@@ -51,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import com.kenai.android.R
 import com.kenai.android.app.AppModel
 import com.kenai.android.core.ApprovalSheetPlan
-import com.kenai.android.core.HomePanel
 import com.kenai.android.core.IconKind
 import com.kenai.android.core.IslandSurface
 import com.kenai.android.core.MotionSpec
@@ -59,13 +57,12 @@ import com.kenai.android.core.Nav
 import com.kenai.android.core.Pills
 import com.kenai.android.core.Screen
 import com.kenai.android.core.Radii
+import com.kenai.android.core.SealSize
 import com.kenai.android.core.Spacing
 import com.kenai.android.core.TypeScale
 import com.kenai.android.link.ApprovalRequest
 import com.kenai.android.character.BotState
 import com.kenai.android.character.StateColors
-import com.kenai.android.character.CharacterEngine
-import com.kenai.android.character.CharacterView
 import kotlinx.coroutines.delay
 
 /**
@@ -126,17 +123,6 @@ fun BottomSheetHost(onDismiss: () -> Unit, wash: Color? = null, content: @Compos
     }
 }
 
-/** The colour of an agent for its Kenai: the user's choice on the computer, else the catalog's, else none. */
-private fun agentColour(model: AppModel, pillId: String) =
-    (model.sessions.firstOrNull { it.pillId == pillId }?.let { HomePanel.colorHex(it) } ?: Pills.byId(pillId)?.colorHex)?.let { HomePanel.rgb(it) }
-
-@Composable
-private fun SheetCharacter(state: BotState, colour: com.kenai.android.character.Rgb?) {
-    val engine = remember { CharacterEngine({ SystemClock.elapsedRealtimeNanos() / 1e6 }).apply { setState(state, force = true) } }
-    engine.bodyColor = colour
-    CharacterView(engine, Modifier.size(84.dp))
-}
-
 /**
  * A request for permission, in words: who, and what kind of action ("Wants to run a command"). The exact command is one tap
  * away ("Show exact command") and is always repeated by the lock prompt, so Allow is never blind. Allow needs the lock;
@@ -154,7 +140,8 @@ fun ApprovalSheet(model: AppModel, r: ApprovalRequest, onAllow: (ApprovalRequest
     val kind = Pills.byId(r.pillId)?.name.orEmpty()
     BottomSheetHost(onDismiss, wash) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            SheetCharacter(BotState.APPROVAL, agentColour(model, r.pillId))
+            // KN-21 S1/S5: the mark of who is asking, or nothing at all when that agent's mark is not reviewed.
+            AgentSeal(r.pillId, size = SealSize.DETAIL.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(if (kind.isNotBlank() && kind != name) "$name · $kind" else name, style = TypeScale.SECONDARY.style(dim), maxLines = 1)
                 Text(stringResource(R.string.approval_wants, ApprovalSheetPlan.action(r.tool)), style = TypeScale.TITLE.style(white), maxLines = 3)
