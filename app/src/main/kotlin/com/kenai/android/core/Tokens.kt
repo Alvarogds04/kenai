@@ -92,6 +92,21 @@ object Radii {
     const val HERO_BOTTOM = 30
 }
 
+/**
+ * KN-21 (S1): the seat of an agent's brand mark — the round tile the artboards draw, with the glyph on it. Sizes in dp,
+ * taken from the artboards: Inicio's rows (20, 40) and the session detail (24, 84, the size the approval sheet already
+ * had). The mark is the artboards' 58 % of its tile (40 → 23, 84 → 49), so one scale serves every seat.
+ */
+object SealSize {
+    const val ROW = 40
+    const val DETAIL = 84
+    /** Inicio's request hero: the glyph alone, no tile, in the colour the hero already reads (T2). */
+    const val HERO = 20
+    const val MARK_RATIO = 0.58f
+    /** The tile's hairline ring (artboard 20's inset 1 px). */
+    const val RING = 1
+}
+
 /** One step of the type scale: sizes are sp, so the user's font size setting applies. */
 data class TypeStep(val name: String, val sizeSp: Int, val lineSp: Int, val weight: Int) {
     /**

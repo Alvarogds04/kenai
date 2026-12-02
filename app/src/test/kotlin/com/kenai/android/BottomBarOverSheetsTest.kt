@@ -68,8 +68,10 @@ class BottomBarOverSheetsTest {
     }
 
     @Test fun theSheetReachesTheBottomEdgeAndKeepsItsButtonsAboveTheNavigationBar() {
-        val host = src("ui/Sheets.kt").substringAfter("fun BottomSheetHost(").substringBefore("/** The colour of an agent")
+        // The window runs from the host to the next function, so it holds the host's own body and nothing else.
+        val host = src("ui/Sheets.kt").substringAfter("fun BottomSheetHost(").substringBefore("/**\n * A request for permission")
         assertTrue(host.contains("windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))"))
+        assertFalse("the window closes with the host: the approval sheet's body is outside it", host.contains("R.string.approval_caution"))
         // The sheet layer sits outside the inset-padded box of the screens, so nothing light shows under a dark sheet.
         val sheetLayer = main.substringAfter("// The sheet layer")
         assertTrue(sheetLayer.contains("ApprovalSheet(") && sheetLayer.contains("PasteSheet(") && sheetLayer.contains("AddressSheet("))

@@ -1,6 +1,5 @@
 package com.kenai.android.ui
 
-import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,14 +14,12 @@ import com.kenai.android.core.IconKind
 import com.kenai.android.core.TypeScale
 import com.kenai.android.character.StateColors
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,10 +31,9 @@ import com.kenai.android.R
 import com.kenai.android.app.AppModel
 import com.kenai.android.core.HomePanel
 import com.kenai.android.core.Pills
+import com.kenai.android.core.SealSize
 import com.kenai.android.core.ToolLabels
 import com.kenai.android.character.BotState
-import com.kenai.android.character.CharacterEngine
-import com.kenai.android.character.CharacterView
 
 /**
  * One agent in detail, from what the computer sends with "Show session details on the phone": the project's
@@ -47,8 +43,6 @@ import com.kenai.android.character.CharacterView
 @Composable
 fun SessionScreen(model: AppModel, pillId: String, onBack: () -> Unit) {
     val s = model.sessions.firstOrNull { it.pillId == pillId }
-    val clock = remember { { SystemClock.elapsedRealtimeNanos() / 1e6 } }
-    val engine = remember(pillId) { CharacterEngine(clock) }
     if (s == null) {
         Column(Modifier.fillMaxSize().padding(horizontal = Gutter)) {
             ScreenTitle(stringResource(R.string.session_details), onBack)
@@ -56,9 +50,6 @@ fun SessionScreen(model: AppModel, pillId: String, onBack: () -> Unit) {
         }
         return
     }
-    if (engine.state != s.state) engine.setState(s.state)
-    // Its own colour, like on Home: the Kenai's body, the glow's state colour stays Louis's.
-    engine.bodyColor = HomePanel.colorHex(s)?.let { HomePanel.rgb(it) }
     val name = s.agent.ifBlank { Pills.byId(s.pillId)?.name.orEmpty() }
     val accent = HomePanel.colorHex(s)?.let { HomePanel.rgb(it) }?.let(::rgbColor) ?: tokens().text.c()
     val t = tokens()
@@ -69,7 +60,8 @@ fun SessionScreen(model: AppModel, pillId: String, onBack: () -> Unit) {
         item {
             Panel(wash = StateColors.STATES[s.state]?.color?.let(::rgbColor)) {
                 Row(Modifier.padding(Gutter), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gutter)) {
-                    CharacterView(engine, Modifier.size(96.dp))
+                    // KN-21 S1/S5: the product's mark in its colour, or nothing at all when its mark is not reviewed.
+                    AgentSeal(pillId, size = SealSize.DETAIL.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             HomeText.line(s) ?: stringResource(stateLabel(s.state)), style = TypeScale.HEADLINE.style(t.text.c()),

@@ -151,7 +151,7 @@ fun HeroCard(
     }
 }
 
-/** The other agents, one full-width row each: its small Kenai in its colour, its name and one plain line. Tap to make it the main one. */
+/** The other agents, one full-width row each: its product's mark in its colour, its name and one plain line. Tap to make it the main one. */
 @Composable
 fun AgentRows(others: List<SessionInfo>, engineFor: (SessionInfo) -> CharacterEngine, onPick: (SessionInfo) -> Unit) {
     val t = tokens()
@@ -165,7 +165,7 @@ fun AgentRows(others: List<SessionInfo>, engineFor: (SessionInfo) -> CharacterEn
                     .padding(horizontal = Spacing.INSIDE.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.spacedBy(Spacing.GAP.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                KodaView(s.state, Modifier.size(40.dp))
+                AgentSeal(s.pillId)
                 Column(Modifier.weight(1f)) {
                     Text(name, style = TypeScale.BODY.style(t.text.c()).copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(HomeText.line(s) ?: state, style = TypeScale.SECONDARY.style(t.textDim.c()), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -235,7 +235,7 @@ fun OfflineHero(
     }
 }
 
-/** One agent row of Inicio's sections: its Koda, its name, one plain line, and something at the end (a button or a chip). */
+/** One agent row of Inicio's sections: its product's mark, its name, one plain line, and something at the end (a button or a chip). */
 @Composable
 private fun SectionRow(s: SessionInfo, name: String, line: String, onClick: (() -> Unit)?, trailing: @Composable () -> Unit) {
     val t = tokens()
@@ -245,7 +245,9 @@ private fun SectionRow(s: SessionInfo, name: String, line: String, onClick: (() 
             .padding(horizontal = Spacing.INSIDE.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(Spacing.GAP.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        KodaView(s.state, Modifier.size(40.dp))
+        // KN-21 S1: the agent's own brand in its colour, in the 40 dp the Kenai used to take, so a marked row keeps its
+        // geometry while an agent whose mark is not reviewed draws nothing here (S5): no tile, no initials, no Koda.
+        AgentSeal(s.pillId)
         Column(Modifier.weight(1f)) {
             Text(name, style = TypeScale.BODY.style(t.text.c()).copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (line.isNotBlank()) Text(line, style = TypeScale.SECONDARY.style(t.textDim.c()), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -371,14 +373,15 @@ fun PendingList(items: List<PendingPlan.Item>, onOpen: (PendingPlan.Item) -> Uni
             items.forEachIndexed { i, it ->
                 if (i > 0) RowDivider()
                 val question = it.kind == PendingPlan.Kind.QUESTION
-                val state = if (question) BotState.QUESTION else BotState.APPROVAL
                 val kind = stringResource(if (question) R.string.pending_question else R.string.pending_approval)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button) { onOpen(it) }
                         .padding(horizontal = Spacing.INSIDE.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
                     horizontalArrangement = Arrangement.spacedBy(Spacing.GAP.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    KodaView(state, Modifier.size(40.dp))
+                    // KN-21 S1: artboard 20 draws the brand avatar in this list, not the Kenai; and an agent whose mark is not
+                    // reviewed draws nothing (S5).
+                    AgentSeal(it.pillId)
                     Column(Modifier.weight(1f)) {
                         Text(it.agent, style = TypeScale.BODY.style(t.text.c()).copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(kind, style = TypeScale.SECONDARY.style(t.textDim.c()), maxLines = 1)

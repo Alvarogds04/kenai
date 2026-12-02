@@ -55,6 +55,7 @@ import com.kenai.android.core.HomeText
 import com.kenai.android.core.IconKind
 import com.kenai.android.core.IslandSurface
 import com.kenai.android.core.Pills
+import com.kenai.android.core.SealSize
 import com.kenai.android.core.Spacing
 import com.kenai.android.core.TypeScale
 import com.kenai.android.link.ApprovalRequest
@@ -107,10 +108,15 @@ fun RequestHero(model: AppModel, r: ApprovalRequest, strip: @Composable () -> Un
                     Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(12.dp).clip(CircleShape).background(agentLight))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        model.agentName(r.pillId), Modifier.semantics { heading() }, style = TypeScale.TITLE.style(white),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // KN-21 S1: the agent's mark beside its name, in the colour this hero already reads; Koda keeps the
+                        // seat, because here he is Kenai waiting for your answer (S4), not the agent's avatar.
+                        AgentSeal(r.pillId, tint = agentLight, plate = false, size = SealSize.HERO.dp)
+                        Text(
+                            model.agentName(r.pillId), Modifier.weight(1f).semantics { heading() }, style = TypeScale.TITLE.style(white),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(HomeText.wants(r.tool, project), style = TypeScale.SECONDARY.style(dim), maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
             }

@@ -111,4 +111,24 @@ object BrandMarks {
 
     /** The mark of [pillId], or nothing when that agent has no reviewed mark yet (S5). */
     fun markOf(pillId: String): BrandMark? = catalog.firstOrNull { it.pillId == pillId }
+
+    /** The tile's fill: artboard 20's `${color}26`, the brand's own colour at 15 % of alpha. */
+    private const val PLATE_ALPHA = 0x26000000L
+
+    /** The tile's hairline ring: artboard 20's inset 1 px, `${color}66`. */
+    private const val RING_ALPHA = 0x66000000L
+
+    private fun rgb(hex: String): Long = hex.removePrefix("#").toLong(16) and 0xFFFFFFL
+
+    /** The glyph's fill (S1): the brand's own colour, and white for OpenAI's knot. */
+    fun inkOf(mark: BrandMark): Long = 0xFF000000L or rgb(mark.inkHex)
+
+    /**
+     * The tile's fill. The brand's colour at 15 %, except where the glyph is not the brand's colour — OpenAI's white knot —
+     * and the tile is the brand solid #10A37F, so the white reads and the green is still the brand's own (S1).
+     */
+    fun plateOf(mark: BrandMark): Long = rgb(mark.colorHex) or (if (mark.inkHex == mark.colorHex) PLATE_ALPHA else 0xFF000000L)
+
+    /** The tile's hairline, so the seat reads on a dark panel without changing the mark or its colour. */
+    fun ringOf(mark: BrandMark): Long = rgb(mark.colorHex) or RING_ALPHA
 }

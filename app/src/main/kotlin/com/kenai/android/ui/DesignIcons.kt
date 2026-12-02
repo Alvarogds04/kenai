@@ -13,8 +13,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kenai.android.core.BrandMarks
 import com.kenai.android.core.IconKind
 import com.kenai.android.core.IconShape
 import com.kenai.android.core.IconSpec
@@ -61,6 +63,16 @@ fun messageActionShapes(action: MessageAction): List<IconShape> = when (action) 
 }
 
 private fun DrawScope.drawIcon(kind: IconKind, tint: Color) = drawShapes(IconSpec.shapes(kind), tint)
+
+/**
+ * KN-21 (S1): one path of core/BrandMarks.kt, scaled from the same 24 grid as the icons and painted filled — a brand mark
+ * is a solid glyph, not a stroke, so nothing of the published drawing is altered and no icon library is needed (S2, S3).
+ * [sidePx] is the square it is drawn in; the caller centres it when it is smaller than the canvas.
+ */
+internal fun DrawScope.drawBrandMark(path: Path, ink: Color, sidePx: Float = size.minDimension) {
+    val k = sidePx / BrandMarks.GRID.toFloat()
+    withTransform({ scale(k, k, pivot = Offset.Zero) }) { drawPath(path, ink) }
+}
 
 private fun DrawScope.drawShapes(shapes: List<IconShape>, tint: Color) {
     val k = (size.minDimension / IconSpec.GRID.toFloat())
