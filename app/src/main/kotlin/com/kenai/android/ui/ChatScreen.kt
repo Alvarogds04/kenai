@@ -11,9 +11,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +61,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -75,6 +80,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -83,6 +90,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
@@ -99,6 +107,7 @@ import com.kenai.android.core.ChatRowPlan
 import com.kenai.android.core.ChatOffline
 import com.kenai.android.core.ChatTab
 import com.kenai.android.core.ChatTabState
+import com.kenai.android.core.DrawerActions
 import com.kenai.android.core.Screen
 import com.kenai.android.character.BotState
 import com.kenai.android.character.CharacterEngine
@@ -384,6 +393,9 @@ fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
             onOpen = { model.chatOpenConversation(it); drawer = drawer.closed() },
             onDelete = { deleteTarget = it },
             onSettings = onSettings,
+            // S3: the long press's own state, and the title, which stays on this phone (AppModel.chatRenameConversation).
+            onDrawer = { drawer = it },
+            onRename = { id, title -> model.chatRenameConversation(id, title) },
         )
     }
 }
@@ -397,12 +409,13 @@ internal fun chatGroupLabel(group: ChatGroup): Int = when (group) {
 }
 
 /**
- * KN-20 S2 (artboard 10): the conversations as a drawer that enters from the left, opened by the header's one action. It
- * paints what [ChatDrawer] decides — when it is open, the four date groups of the phone's calendar, the search over what the
- * phone holds, the row the engine has open and whether a row may be deleted — and decides nothing of its own.
+ * KN-20 S2 and S3 (artboard 10): the conversations as a drawer that enters from the left, opened by the header's one action. It
+ * paints what [ChatDrawer] and [com.kenai.android.core.ChatTitles] decide — when it is open, the four date groups of the phone's
+ * calendar, the search over what the phone holds, the row the engine has open, whether a row may be deleted, what a long press
+ * offers and what a title is — and decides nothing of its own.
  *
- * It replaces the sheet it grew out of, so this screen has one list and not two. The long press of S3 and its menu are not
- * here yet (WU3b), so deleting stays the row's own word, with the same confirmation it always asked.
+ * It replaces the sheet it grew out of, so this screen has one list and not two, and it carries the artboard's menu: keeping a
+ * row pressed opens rename and delete in place, with the confirmation delete always asked.
  */
 @Composable
 private fun ConversationsDrawer(
@@ -414,11 +427,17 @@ private fun ConversationsDrawer(
     onOpen: (String) -> Unit,
     onDelete: (ChatConversationOption) -> Unit,
     onSettings: () -> Unit,
+    // S3: the menu and the rename are the drawer's own state (ChatDrawer.State) and the title is the phone's own store, so the
+    // screen only names the event: a long press, a keystroke, a title kept or given up.
+    onDrawer: (ChatDrawer.State) -> Unit,
+    onRename: (String, String) -> Unit,
 ) {
     BackHandler(onBack = onClose)
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    val all = model.chatConversationList
+    // What is drawn and searched: the engine's rows with this phone's titles for the computer in force laid over them, which
+    // is the model's own rule (AppModel.chatTitledConversations -> ChatTitles.applied) and not something decided here.
+    val all = model.chatTitledConversations
     // What the open conversation shows is part of the key, so a conversation that gains a message is searched anew; a
     // keystroke only looks words up in the index the rule built.
     val onScreen = model.chatMessages
@@ -506,15 +525,35 @@ private fun ConversationsDrawer(
                                 )
                             }
                             items(g.rows, key = { it.id }) { c ->
-                                DrawerRow(
-                                    c, active = c.id == highlighted,
-                                    // Deleting is the engine's own frame, so it is offered only where it can arrive, and never on
-                                    // the conversation that is still answering — judged on the engine's own open id and not on
-                                    // the highlighted row (ChatDrawer.actions, ChatDrawerTest).
-                                    canDelete = ChatDrawer.actions(c.id, model.chatOpenId, model.chatBusy, model.chatAvailable).delete,
-                                    onOpen = { model.chatOpenConversation(c.id); onClose() },
-                                    onDelete = { onDelete(c) },
+                                // What this row may offer: rename never leaves the phone, delete is the engine's own frame, offered
+                                // only where it can arrive, and never on the conversation that is still answering — judged on the
+                                // engine's own open id and not on the highlighted row (ChatDrawer.actions, ChatDrawerTest).
+                                // m5: a new title needs a computer to belong to, so rename is gated by model.chatKeepsTitles exactly as
+                                // delete is gated by what the engine can do.
+                                val actions = ChatDrawer.actions(
+                                    c.id, model.chatOpenId, model.chatBusy, model.chatAvailable, model.chatKeepsTitles,
                                 )
+                                if (state.renaming == c.id) {
+                                    // S3: the row itself becomes the field that renames it, in place and with no dialog.
+                                    RenameRow(
+                                        draft = state.draft,
+                                        onDraft = { onDrawer(state.drafted(it)) },
+                                        onDone = { onRename(c.id, state.draft); onDrawer(state.doneRenaming()) },
+                                        onCancel = { onDrawer(state.doneRenaming()) },
+                                    )
+                                } else {
+                                    DrawerRow(
+                                        c, active = c.id == highlighted, actions = actions,
+                                        menuOpen = state.menuFor == c.id,
+                                        onOpen = { model.chatOpenConversation(c.id); onClose() },
+                                        onLongPress = { onDrawer(state.menuOn(c.id)) },
+                                        onMenuDismiss = { onDrawer(state.menuOn(null)) },
+                                        onRename = { onDrawer(state.renamingFrom(c.id, c.title)) },
+                                        // The menu closes before the confirmation opens, so cancelling it does not leave a
+                                        // menu behind on a row the user has moved on from.
+                                        onDelete = { onDrawer(state.menuOn(null)); onDelete(c) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -563,37 +602,122 @@ private fun ConversationsDrawer(
 }
 
 /**
- * One row of the drawer: its title on one line with an ellipsis, highlighted while it is the conversation the engine has
- * open (artboard 10), and the word that asks to delete it — dimmed rather than gone where it may not go, as the sheet drew
- * it, so the row never moves under the finger.
+ * One row of the drawer: its title on one line with an ellipsis, highlighted while it is the conversation the engine has open,
+ * and — on that one only, as artboard 10 draws it — the chevron that says its menu is there. Keeping the row pressed opens
+ * that menu in place: «Renombrar», which is this phone's own and always offered, and «Borrar», which is the engine's frame and
+ * is offered where the rule allows it. A tap opens the conversation.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DrawerRow(c: ChatConversationOption, active: Boolean, canDelete: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun DrawerRow(
+    c: ChatConversationOption,
+    active: Boolean,
+    actions: DrawerActions,
+    menuOpen: Boolean,
+    onOpen: () -> Unit,
+    onLongPress: () -> Unit,
+    onMenuDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val t = tokens()
     val title = c.title.ifBlank { stringResource(R.string.chat_conversations_new) }
     val activeWords = stringResource(R.string.chat_drawer_active)
-    val deleteWords = stringResource(R.string.chat_drawer_delete_row, title)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = Spacing.MIN_TOUCH.dp).clip(RoundedCornerShape(9.dp))
-            .background(if (active) t.panel2.c() else Color.Transparent)
-            .then(if (active) Modifier.semantics { stateDescription = activeWords } else Modifier)
-            .clickable(role = Role.Button, onClick = onOpen).padding(start = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            title, Modifier.weight(1f).padding(vertical = 12.dp),
-            style = TypeScale.BODY.style((if (active) t.text else t.textDim).c())
-                .copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal),
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+    val optionsWords = stringResource(R.string.chat_drawer_options)
+    val renameWords = stringResource(R.string.chat_drawer_rename)
+    val renameRowWords = stringResource(R.string.chat_drawer_rename_row, title)
+    val deleteRowWords = stringResource(R.string.chat_drawer_delete_row, title)
+    // What TalkBack says a long press will do, before the user keeps the row pressed.
+    val holdWords = stringResource(R.string.chat_drawer_row_hold)
+    Box {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Spacing.MIN_TOUCH.dp).clip(RoundedCornerShape(9.dp))
+                .background(if (active) t.panel2.c() else Color.Transparent)
+                .then(if (active) Modifier.semantics { stateDescription = activeWords } else Modifier)
+                .combinedClickable(
+                    role = Role.Button, onClick = onOpen,
+                    onLongClickLabel = holdWords, onLongClick = onLongPress,
+                )
+                .padding(start = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title, Modifier.weight(1f).padding(vertical = 12.dp),
+                style = TypeScale.BODY.style((if (active) t.text else t.textDim).c())
+                    .copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (active) {
+                Box(Modifier.size(24.dp).semantics { contentDescription = optionsWords }, contentAlignment = Alignment.Center) {
+                    KenaiIcon(IconKind.CHEVRON, tint = t.textDim.c(), size = 16.dp)
+                }
+            }
+        }
+        // The menu is a popup, so it takes the panel's own colour instead of the theme's: inside the dark drawer on the light
+        // theme a themed surface would put near-white words on a near-white menu (the drawer's B1, one layer out).
+        DropdownMenu(
+            expanded = menuOpen, onDismissRequest = onMenuDismiss,
+            shape = RoundedCornerShape(12.dp),
+            containerColor = t.panel2.c(),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+        ) {
+            DropdownMenuItem(
+                text = { Text(renameWords, Modifier.alpha(if (actions.rename) 1f else 0.4f), style = TypeScale.BODY.style(t.text.c())) },
+                modifier = Modifier.semantics { contentDescription = renameRowWords },
+                // Dimmed rather than absent where no computer can keep a title: the menu does not move under the finger.
+                enabled = actions.rename,
+                onClick = onRename,
+            )
+            val delete = stringResource(R.string.chat_conversations_delete)
+            DropdownMenuItem(
+                text = { Text(delete, Modifier.alpha(if (actions.delete) 1f else 0.4f), style = TypeScale.BODY.style(t.danger.c())) },
+                modifier = Modifier.semantics { contentDescription = deleteRowWords },
+                enabled = actions.delete,
+                onClick = onDelete,
+            )
+        }
+    }
+}
+
+/**
+ * S3, artboard 10: a kept-pressed row becomes the field that renames it, in place and without a dialog. The ✕ gives it up and
+ * the ✓ (or the keyboard's Done) keeps it. What a title is — one line, trimmed, capped, and blank giving the conversation back
+ * the engine's own — is the store's rule and not this field's ([com.kenai.android.core.ChatTitles]).
+ */
+@Composable
+private fun RenameRow(draft: String, onDraft: (String) -> Unit, onDone: () -> Unit, onCancel: () -> Unit) {
+    val t = tokens()
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val hint = stringResource(R.string.chat_drawer_rename_hint)
+    val keep = stringResource(R.string.chat_drawer_rename_done)
+    val giveUp = stringResource(R.string.action_cancel)
+    Row(Modifier.fillMaxWidth().heightIn(min = Spacing.MIN_TOUCH.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = draft, onValueChange = onDraft, singleLine = true,
+            modifier = Modifier.weight(1f).focusRequester(focus),
+            placeholder = { Text(hint, color = t.textFaint.c()) },
+            shape = RoundedCornerShape(12.dp),
+            textStyle = TypeScale.BODY.style(t.text.c()),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDone() }),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color(IslandSurface.TEXT), unfocusedTextColor = Color(IslandSurface.TEXT),
+                cursorColor = Color(IslandSurface.TEXT),
+                focusedContainerColor = t.panel2.c(), unfocusedContainerColor = t.panel2.c(),
+                focusedBorderColor = t.textDim.c(), unfocusedBorderColor = t.textDim.c().copy(alpha = 0.4f),
+            ),
         )
-        Text(
-            stringResource(R.string.chat_conversations_delete),
-            Modifier.alpha(if (canDelete) 1f else 0.4f).heightIn(min = Spacing.MIN_TOUCH.dp)
-                .clickable(enabled = canDelete, role = Role.Button, onClick = onDelete)
-                .semantics { contentDescription = deleteWords }
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-            style = TypeScale.LABEL.style(t.danger.c()), maxLines = 1,
-        )
+        Box(
+            Modifier.size(Spacing.MIN_TOUCH.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onDone)
+                .semantics { contentDescription = keep },
+            contentAlignment = Alignment.Center,
+        ) { KenaiIcon(IconKind.CHECK, tint = t.send.c(), size = 20.dp) }
+        Box(
+            Modifier.size(Spacing.MIN_TOUCH.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onCancel)
+                .semantics { contentDescription = giveUp },
+            contentAlignment = Alignment.Center,
+        ) { KenaiIcon(IconKind.CLOSE, tint = t.textDim.c(), size = 20.dp) }
     }
 }
 

@@ -245,6 +245,12 @@
     <string name="chat_drawer_delete_row">Borrar esta conversación: %1$s</string>
     <string name="chat_drawer_profile">Perfil: %1$s</string>
     <string name="chat_drawer_no_computer">Sin computadora</string>
+    <string name="chat_drawer_options">Opciones</string>
+    <string name="chat_drawer_row_hold">mostrar las opciones</string>
+    <string name="chat_drawer_rename">Renombrar</string>
+    <string name="chat_drawer_rename_row">Renombrar esta conversación: %1$s</string>
+    <string name="chat_drawer_rename_hint">Título nuevo</string>
+    <string name="chat_drawer_rename_done">Guardar el título</string>
     <string name="chat_link_title">¿Abrir este enlace?</string>
     <string name="chat_link_open">Abrir</string>
     <string name="chat_link_cancel">Cancelar</string>

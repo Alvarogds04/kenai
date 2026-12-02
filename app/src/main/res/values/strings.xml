@@ -245,6 +245,12 @@
     <string name="chat_drawer_delete_row">Delete this conversation: %1$s</string>
     <string name="chat_drawer_profile">Profile: %1$s</string>
     <string name="chat_drawer_no_computer">No computer</string>
+    <string name="chat_drawer_options">Options</string>
+    <string name="chat_drawer_row_hold">show the options</string>
+    <string name="chat_drawer_rename">Rename</string>
+    <string name="chat_drawer_rename_row">Rename this conversation: %1$s</string>
+    <string name="chat_drawer_rename_hint">New title</string>
+    <string name="chat_drawer_rename_done">Save the title</string>
     <string name="chat_link_title">Open this link?</string>
     <string name="chat_link_open">Open</string>
     <string name="chat_link_cancel">Cancel</string>

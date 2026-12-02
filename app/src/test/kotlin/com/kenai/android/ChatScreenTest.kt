@@ -82,7 +82,7 @@ class ChatScreenTest {
     @Test fun theScreenListsTheEngineSConversationsAndOpensThem() {
         // KN-01: opening the Chat shows the engine's list, a row opens that conversation, and one button creates another.
         val ui = src("ui/ChatScreen.kt")
-        assertTrue("the list is drawn", ui.contains("model.chatConversationList"))
+        assertTrue("the list is drawn", ui.contains("model.chatTitledConversations"))
         assertTrue("a row opens it", ui.contains("model.chatOpenConversation("))
         assertTrue("there is a way to create one", ui.contains("model.chatNewConversation()"))
         assertTrue("the list only exists when the engine has conversations", ui.contains("model.chatHasConversations"))
@@ -190,15 +190,21 @@ class ChatScreenTest {
         assertTrue("the close icon", drawer.contains("R.string.chat_conversations_close"))
         assertTrue("the settings row", drawer.contains("R.string.settings_title"))
         assertTrue("the profile row is named", drawer.contains("R.string.chat_drawer_profile"))
-        assertEquals("three sayings in the drawer, all from the catalogue", 3, Regex("""contentDescription = """).findAll(drawer).count())
+        // Every saying is a word from the catalogue: no literal is ever put in a contentDescription here.
+        assertFalse(
+            "no hand-written saying in the drawer",
+            Regex("""contentDescription = "[^$]""").containsMatchIn(drawer),
+        )
         // A full-screen overlay is a pane of its own: TalkBack announces the drawer it just entered, in the catalogue's words
         // (artboard 10 labels the aside «Conversaciones»).
         assertTrue("the drawer names its pane", drawer.contains("paneTitle = "))
         assertTrue("in the catalogue's words", drawer.contains("stringResource(R.string.chat_conversations)"))
         val row = rowBody()
         assertTrue("the active row says it is active", row.contains("R.string.chat_drawer_active"))
-        assertTrue("the row's delete names the row it deletes", row.contains("R.string.chat_drawer_delete_row"))
-        assertTrue("and it is said, not only drawn", row.contains("contentDescription = deleteWords"))
+        assertTrue("the row's menu says it is there", row.contains("R.string.chat_drawer_options"))
+        assertTrue("the menu's delete names the row it deletes", row.contains("R.string.chat_drawer_delete_row"))
+        assertTrue("and the menu's rename does too", row.contains("R.string.chat_drawer_rename_row"))
+        assertTrue("and they are said, not only drawn", row.contains("contentDescription = deleteRowWords"))
     }
 
     @Test fun theDrawerIsDarkInBothThemesSoItsOwnTokensResolveThere() {
@@ -213,6 +219,9 @@ class ChatScreenTest {
             "and every token is read inside that wrapper, not before it",
             drawer.indexOf("val t = tokens()") > dark,
         )
+        // The row's menu is a popup: it takes the panel's own colour instead of the theme's, or the light theme would put the
+        // drawer's near-white words on a near-white menu.
+        assertTrue("the menu is the panel's colour", rowBody().contains("containerColor = t.panel2.c()"))
     }
 
     @Test fun aTapOnTheDrawersOwnBodyNeverFallsThroughToTheScrimBehindIt() {
@@ -229,27 +238,125 @@ class ChatScreenTest {
         // back (ChatConversations.onList), so the row that is answering can be another one. The delete frame is judged on the
         // id AppModel.chatDeleteConversation refuses on — model.chatOpenId — and that is what the rule must be given.
         val drawer = drawerBody()
-        assertTrue("the rule is asked with the engine's own open id", drawer.contains("ChatDrawer.actions(c.id, model.chatOpenId,"))
-        assertFalse("never with the highlighted row", Regex("""ChatDrawer\.actions\(c\.id, openId\b""").containsMatchIn(drawer))
+        assertTrue(
+            "the rule is asked with the engine's own open id",
+            Regex("""ChatDrawer\.actions\(\s*c\.id, model\.chatOpenId,""").containsMatchIn(drawer),
+        )
+        assertFalse("never with the highlighted row", Regex("""ChatDrawer\.actions\(\s*c\.id, openId\b""").containsMatchIn(drawer))
         assertTrue(
             "which is what the highlight alone uses",
             drawer.contains("ChatDrawer.selected(") && drawer.contains("active = c.id == highlighted"),
         )
     }
 
-    @Test fun renameAndTheLongPressMenuAreTheNextUnitNotThisOne() {
-        // Honest slice boundary: T4/S3 (rename, and the in-place menu on a long press) is WU3b. Until then the drawer has no
-        // rename affordance and no long press, and delete stays the row's own word with the same confirmation as before.
-        for (body in listOf(drawerBody(), rowBody())) {
-            assertFalse("no long press yet", body.contains("onLongClick"))
-            assertFalse("no rename yet", body.contains("rename") || body.contains("Renombrar"))
-        }
-        assertFalse("and no string for it", File("../i18n/app-strings.es.json").readText().contains("chat_drawer_rename"))
-        assertTrue("delete is still the row's word", rowBody().contains("R.string.chat_conversations_delete)"))
-        assertTrue(
-            "and it still asks first, in the one dialog the screen already had",
-            src("ui/ChatScreen.kt").contains("R.string.chat_conversations_delete_body"),
-        )
+    @Test fun theCopyNamesItsComputerBeforeTheListIsWrittenIntoIt() {
+        // The order is the whole point: onList writes the file at once (ChatConversations.changed -> persist), so naming the
+        // computer after it leaves a window where the file holds this computer's rows and names nobody — and a process killed
+        // there drops the same computer's copy on the next start. Name it first (a copy that names nobody is adopted first),
+        // apply second — and both for the computer the link that sent the list talks to, not whichever is paired by then.
+        val block = src("app/AppModel.kt")
+            .substringAfter("private fun onConversations(")
+            .substringBefore("private fun onConversationDeleted(")
+        val adopting = block.indexOf("conversations.adopting(binding.pairing)")
+        val adopted = block.indexOf("adoptCachedCopy(binding.pairing)")
+        val onList = block.indexOf("conversations.onList(")
+        assertTrue("all three are in the list handler", adopting >= 0 && adopted >= 0 && onList >= 0)
+        assertTrue("an unowned copy is adopted before the list is applied and written", adopted < onList)
+        assertTrue("the computer is recorded before the list is applied and written", adopting < onList)
+    }
+
+    @Test fun theCachedCopyIsShownOnlyToTheComputerItCameFrom() {
+        // BLK-1: the engine's conversation ids restart at c0 on every computer, so a copy loaded from another computer's run
+        // would be drawn as this one's conversations — and a rename would land under this computer for that id. The copy
+        // names the computer it came from, is shown only to it, is dropped the moment another one comes into force (written
+        // away at once, so a process killed before that computer's first list cannot resurrect it), and a copy that names
+        // nobody is shown to nobody.
+        val model = src("app/AppModel.kt")
+        assertTrue("the copy is checked against the computer in force", model.contains("conversations.belongsTo("))
+        assertTrue("as soon as one comes into force", model.contains("adoptCachedCopy("))
+        assertTrue("and a list records whose copy it is", model.contains("conversations.adopting("))
+        val store = src("core/ChatConversations.kt")
+        assertTrue("the rule lives with the copy", store.contains("fun belongsTo("))
+        assertTrue("and the file names the computer", store.contains("pairing"))
+        val cache = src("core/ChatCache.kt")
+        assertTrue("in the file too", cache.contains("pairing"))
+    }
+
+    @Test fun aLongPressOnADrawerRowOpensRenameAndDeleteInPlace() {
+        // KN-20 S3 (artboard 10): the row's own menu, with Renombrar and Borrar, opened by keeping the row pressed, and no
+        // dialog between the long press and the menu — what the artboard draws is the menu itself.
+        val row = rowBody()
+        assertTrue("the row answers a long press", row.contains("onLongClick = onLongPress"))
+        assertTrue("the menu is the row's own, in place", row.contains("DropdownMenu("))
+        assertTrue("«Renombrar» comes from the catalogue", row.contains("R.string.chat_drawer_rename"))
+        assertTrue("and Borrar is the word the confirmation already uses", row.contains("R.string.chat_conversations_delete"))
+        assertTrue("delete is offered exactly where the rule allows it", row.contains("enabled = actions.delete"))
+        // m5: rename is this phone's own, but only a computer in force can keep a title, so it is gated exactly like delete
+        // where there is nowhere to keep it — dimmed, not a ✓ that silently does nothing.
+        assertTrue("rename is gated by whether a title can be kept", row.contains("enabled = actions.rename"))
+        assertTrue("and the rule is asked with that", drawerBody().contains("model.chatKeepsTitles"))
+        assertTrue("the long press opens it through the drawer's own state", drawerBody().contains("state.menuOn("))
+        assertTrue("the row says its menu is there", row.contains("R.string.chat_drawer_options"))
+    }
+
+    @Test fun renamingHappensInsideTheRowAndOnlyThisPhoneKeepsTheTitle() {
+        // S3 and the finding behind it: the link has chatDelete and **no rename frame**, so a new title is never sent. It is
+        // kept in the phone's own store (core/ChatTitles.kt), belonging to the computer that owns the conversation, laid over
+        // the engine's title where there is one, and the drawer paints and searches the result.
+        val drawer = drawerBody()
+        assertTrue("the row itself becomes the field, with no dialog", drawer.contains("RenameRow("))
+        assertTrue("it starts from the title on screen", drawer.contains("state.renamingFrom("))
+        assertTrue("a keystroke is the drawer's state, not the screen's", drawer.contains("state.drafted("))
+        assertTrue("the finished title goes to the phone's own store", src("ui/ChatScreen.kt").contains("model.chatRenameConversation("))
+        val model = src("app/AppModel.kt")
+        assertTrue("which is the settings, kept for the computer in force", model.contains("val pairing = titlesPairing ?: return"))
+        assertTrue("and committed with the title that was on screen", model.contains("chatTitles.renamed(pairing, id, title, shown)"))
+    }
+
+    @Test fun theDrawerDrawsAndSearchesWhatThePhoneShows() {
+        // The overlay is applied before the list is grouped and searched, so a new title is also a new word to look for.
+        val drawer = drawerBody()
+        assertTrue("the phone's titles are laid over the engine's", drawer.contains("model.chatTitledConversations"))
+        assertTrue("and what is drawn and searched is that overlay", drawer.contains("state.rows("))
+    }
+
+    @Test fun theTitlesBelongToThePairedComputerAndAreForgottenOnlyWhenItDeletesOne() {
+        // B1: the engine's ids restart with every computer (its own conversations store starts again at c0), so a title keyed
+        // by id alone would be drawn on another computer's c0 and lost by the other's clean-up. The store is keyed by the
+        // pairing's pinned certificate — the one part of a pairing that an address change keeps — and the demo has its own key.
+        // M1/M2: a list that no longer names an id proves nothing (abito-core PROTOCOL §chatConversations), so titles are
+        // forgotten by exactly one event: that conversation's chatDeleted.
+        val model = src("app/AppModel.kt")
+        assertTrue("the pairing's own identity is what the store is keyed by", model.contains("certSha256"))
+        assertTrue("and the demo has a bucket of its own", model.contains("ChatTitles.DEMO"))
+        // It forgets on the deletion, under the computer that sent it — the link's own pairing, not whichever is in force when
+        // the frame is applied (R1-001) — and it forgets that one id, never a list.
+        val deletion = model.substringAfter("private fun onConversationDeleted(").substringBefore("override fun onSessions(")
+        assertTrue("the deletion is the event that forgets", deletion.contains("forgetTitleOf(binding.pairing, id)"))
+        val forgetting = model.substringAfter("private fun forgetTitleOf(").substringBefore("private fun adoptCachedCopy(")
+        assertTrue("a deletion forgets exactly that conversation", forgetting.contains("settings.chatTitles.without(pairing, id)"))
+        assertEquals("forgotten in exactly one place, and that is the deletion", 2, Regex("""\bforgetTitleOf\(""").findAll(model).count())
+        assertFalse("no title is ever forgotten because of a list", model.contains("forgetTitlesOf"))
+        assertFalse("and never by rebuilding the store from the whole list", model.contains("retaining("))
+    }
+
+    @Test fun choosingDeleteInTheRowMenuClosesItAndTheLongPressIsAnnounced() {
+        // The menu is not left open behind the confirmation dialog when the user gives up on it, and TalkBack is told what a
+        // long press does before it happens, in the catalogue's words.
+        assertTrue("choosing Borrar closes the menu it came from", drawerBody().contains("onDrawer(state.menuOn(null)); onDelete(c)"))
+        assertTrue("the long press says what it does", rowBody().contains("onLongClickLabel ="))
+        assertTrue("in the catalogue's words", rowBody().contains("R.string.chat_drawer_row_hold"))
+    }
+
+    @Test fun theDeletePathIsUnchangedByTheMenu() {
+        // WU3a's rules stay exactly as they were: the same confirmation, the same irreversible sentence and the same gating on
+        // the engine's own open id. Only the row's word goes, because artboard 10 draws delete in the menu, not on the row.
+        val ui = src("ui/ChatScreen.kt")
+        assertTrue(ui.contains("R.string.chat_conversations_delete_body"))
+        assertTrue(ui.contains("model.chatDeleteConversation("))
+        assertTrue(Regex("""ChatDrawer\.actions\(\s*c\.id, model\.chatOpenId,""").containsMatchIn(drawerBody()))
+        // Artboard 10 draws no delete word on the row: the word lives in the menu, so the parameter that drew it is gone.
+        assertFalse("no per-row delete button left", rowBody().contains("canDelete"))
     }
 
     @Test fun aMessageNamesItsConversationAndADeletionDropsThePhoneSCopy() {
