@@ -215,7 +215,7 @@ data class WidgetContent(
         else -> UsageSide.ROWS
     }
 
-    /** The agent Solo shows. */
+    /** The top agent, the one the card names first. */
     val top: WidgetTile? get() = tiles.firstOrNull()
 
     /** The one clear line when there is no agent to list: the computer is not there, or nothing runs. Null when there are agents. */

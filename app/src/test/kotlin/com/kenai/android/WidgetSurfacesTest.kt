@@ -6,24 +6,23 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Source guards for the Solo and List widgets (Compose and Android classes only compile in CI), in the style of [GlanceSurfacesTest]. */
+/** Source guards for the Widgets (Compose and Android classes only compile in CI), in the style of [GlanceSurfacesTest]. */
 class WidgetSurfacesTest {
     private val main = "src/main/kotlin/com/kenai/android/"
     private fun read(path: String) = File(path).readText()
     private val manifest get() = read("src/main/AndroidManifest.xml")
 
-    /** Every widget source: the providers (retired shells included), the hub, the pictures, the pure logic and the day's count. */
+    /** Every widget source: the providers the product keeps (KN-26), the hub, the pictures, the pure logic and the day's count. */
     private val widgets = listOf(
-        "SoloWidget" to "kenai_solo_widget_info", "ListWidget" to "kenai_list_widget_info", "CharacterBigWidget" to "kenai_big_widget_info",
-        "StatusPillWidget" to "kenai_pill_widget_info", "WaitingAlertWidget" to "kenai_alert_widget_info",
-        "UsageRingWidget" to "kenai_ring_widget_info", "TodayWidget" to "kenai_today_widget_info", "MoodWidget" to "kenai_mood_widget_info",
+        "CharacterBigWidget" to "kenai_big_widget_info",
+        "UsageRingWidget" to "kenai_ring_widget_info",
         // «Sesiones y actividad» (KN-13): the redesign in place of the old summary, same class, receiver and provider file.
         "GlanceWidget" to "kenai_widget_info",
     )
     private val sources = (
         widgets.map { "app/${it.first}.kt" } +
             listOf(
-                "app/WidgetHub.kt", "app/CharacterBitmap.kt", "app/RingBitmap.kt", "app/BarBitmap.kt", "app/RetiredWidgetCard.kt", "app/TodayStore.kt",
+                "app/WidgetHub.kt", "app/CharacterBitmap.kt", "app/RingBitmap.kt", "app/BarBitmap.kt", "app/TodayStore.kt",
                 "core/WidgetData.kt", "core/ActivityPlan.kt", "core/RetiredWidgets.kt", "core/TodayCounter.kt", "core/LaunchScreen.kt",
             )
         ).associateWith { read(main + it) }
@@ -38,6 +37,89 @@ class WidgetSurfacesTest {
         }
     }
 
+    /** KN-26 (S1): the Widgets the product withdrew are no longer declared, offered or drawable, and no file of theirs survives. */
+    @Test fun onlyTheWidgetsThatStayAreDeclaredAndNothingWithdrawnIsLeft() {
+        // A <receiver> in the manifest is what the picker offers and what the system holds on to for an instance already on a home screen, so
+        // the declared list and the providers the hub draws must be the same one: nothing extra offered, nothing missing.
+        val declared = Regex("""android:name="\.app\.(\w*Widget)""").findAll(manifest).map { it.groupValues[1] }.toSet()
+        assertEquals("the manifest and the hub disagree on which Widgets exist", widgets.map { it.first }.toSet(), declared)
+        // Withdrawn by KN-26: Solo (2x2) and StatusPill (4x1) in its first unit, then the four shells KN-13 retired (List, Alert, Today,
+        // Mood) in its second. A file of theirs left behind is a finding, not a warning.
+        val withdrawn = mapOf(
+            "SoloWidget" to listOf(
+                "app/SoloWidget.kt", "res/xml/kenai_solo_widget_info.xml", "res/layout/widget_solo.xml",
+                "res/layout/widget_preview_solo.xml", "res/drawable/widget_preview_image_solo.xml",
+            ),
+            "StatusPillWidget" to listOf(
+                "app/StatusPillWidget.kt", "res/xml/kenai_pill_widget_info.xml", "res/layout/widget_pill.xml",
+                "res/layout/widget_preview_pill.xml", "res/drawable/widget_preview_image_pill.xml",
+            ),
+            "ListWidget" to listOf(
+                "app/ListWidget.kt", "res/xml/kenai_list_widget_info.xml",
+                "res/layout/widget_preview_list.xml", "res/drawable/widget_preview_image_list.xml",
+            ),
+            "WaitingAlertWidget" to listOf(
+                "app/WaitingAlertWidget.kt", "res/xml/kenai_alert_widget_info.xml",
+                "res/layout/widget_preview_alert.xml", "res/drawable/widget_preview_image_alert.xml",
+            ),
+            "TodayWidget" to listOf(
+                "app/TodayWidget.kt", "res/xml/kenai_today_widget_info.xml",
+                "res/layout/widget_preview_today.xml", "res/drawable/widget_preview_image_today.xml",
+            ),
+            "MoodWidget" to listOf(
+                "app/MoodWidget.kt", "res/xml/kenai_mood_widget_info.xml",
+                "res/layout/widget_preview_mood.xml", "res/drawable/widget_preview_image_mood.xml",
+            ),
+        )
+        for ((cls, files) in withdrawn) {
+            assertFalse("$cls is declared again", manifest.contains(".app.$cls"))
+            assertFalse("$cls is drawn again", sources.getValue("app/WidgetHub.kt").contains("Kind($cls::class.java)"))
+            for (f in files) {
+                val path = if (f.startsWith("app/")) main + f else "src/main/$f"
+                assertFalse("$path is back", File(path).exists())
+            }
+        }
+        // The retired card and its one line went with them: it was the only thing the last two shells still drew.
+        assertFalse("the retired card is back", File(main + "app/RetiredWidgetCard.kt").exists())
+        assertFalse("the retired card's layout is back", File("src/main/res/layout/widget_retired.xml").exists())
+    }
+
+    /**
+     * KN-26 (S3, S4): the label the manifest gives each surviving provider is what the picker shows, and Ajustes → Widgets names those same
+     * three, by their own labels. One story, one list: the section cannot name a Widget nobody can add, and cannot forget one that is there.
+     */
+    @Test fun theWidgetsSectionNamesExactlyTheWidgetsThePickerOffers() {
+        val offered = widgets.map { (cls, _) ->
+            Regex("""android:name="\.app\.$cls"[^>]*android:label="@string/(\w+)""").find(manifest)!!.groupValues[1]
+        }.toSet()
+        assertEquals("two providers share a label", widgets.size, offered.size)
+        val section = read(main + "ui/SettingsScreens.kt")
+            .substringAfter("R.string.settings_section_widgets").substringBefore("R.string.settings_section_more")
+        val named = Regex("""R\.string\.(widget_\w+_label)""").findAll(section).map { it.groupValues[1] }.toSet()
+        assertEquals("Ajustes and the picker disagree on which Widgets exist", offered, named)
+        // The labels are real strings in both languages, so the section cannot show a name the system does not have.
+        for (locale in listOf("values", "values-es")) {
+            val table = read("src/main/res/$locale/strings.xml")
+            for (key in offered) assertTrue("$locale has no $key", table.contains("""name="$key""""))
+        }
+    }
+
+    /** KN-26 (S1): no word of a withdrawn Widget survives in either language, so nothing can offer one again by its name. */
+    @Test fun theWordsOfTheWithdrawnWidgetsAreGone() {
+        val tables = File("../i18n/app-strings.json").readText() + File("../i18n/app-strings.es.json").readText()
+        val gone = listOf(
+            "widget_list_label", "widget_list_description", "widget_alert_label", "widget_alert_description",
+            "widget_today_label", "widget_today_description", "widget_mood_label", "widget_mood_description",
+            "widget_retired_text", "widget_today_cd", "widget_sample_two",
+            // Only the alert's preview read these: the sample words of the waiting card now come from core, in the phone's language.
+            "widget_sample_header", "widget_sample_waiting_ok", "widget_sample_question", "widget_sample_approval",
+        )
+        for (key in gone) assertFalse("$key is back", tables.contains("\"$key\""))
+        // The names the picker still shows are there, in the tables and in the generated resources.
+        val strings = read("src/main/res/values/strings.xml")
+        for (key in listOf("widget_activity_label", "widget_big_label", "widget_ring_label")) assertTrue(key, strings.contains("name=\"$key\""))
+    }
+
     @Test fun noWidgetSourceTouchesAnythingBeyondTheGlance() {
         // Agent names, state words and colours only: no step text, no command, no file, no answer.
         for ((name, src) in sources) {
@@ -49,7 +131,7 @@ class WidgetSurfacesTest {
         for ((name, src) in sources) {
             for (word in listOf("decide", "allow", "deny", "approve", "answer", "unpair")) assertFalse("$name uses $word", src.contains(word, ignoreCase = true))
         }
-        for (layout in listOf("widget_solo", "widget_glance")) assertFalse(read("src/main/res/layout/$layout.xml").contains("Button"))
+        assertFalse(read("src/main/res/layout/widget_glance.xml").contains("Button"))
     }
 
     @Test fun noTimerAndNoLibrary() {
@@ -88,36 +170,24 @@ class WidgetSurfacesTest {
     @Test fun everyRowAndEveryWidgetHasItsOwnRequestCode() {
         val hub = sources.getValue("app/WidgetHub.kt")
         val codes = Regex("""const val CODE_\w+ = (0x[0-9A-Fa-f]+)""").findAll(hub).map { it.groupValues[1] }.toList()
-        assertEquals(14, codes.size)
+        assertEquals(9, codes.size)
         assertEquals(codes.size, codes.toSet().size)
         // The rows use CODE_GLANCE_ROW + index: the ranges must not run into the next code.
         val values = codes.map { it.removePrefix("0x").toInt(16) }.sorted()
         assertTrue(values.zipWithNext().all { (a, b) -> b - a >= 16 })
         assertTrue(sources.getValue("app/GlanceWidget.kt").contains("WidgetHub.CODE_GLANCE_ROW + i"))
-        // Every live provider uses its own code, and the family uses each code once. The two shells merged into «Sesiones y actividad»
-        // (KN-13 L6) draw its picture, so they use its codes instead of keeping dead ones of their own.
-        val live = widgets.map { it.first }.filter { it != "ListWidget" && it != "WaitingAlertWidget" }
-        val used = live.map { cls -> Regex("""WidgetHub\.(CODE_\w+)""").findAll(sources.getValue("app/$cls.kt")).map { it.groupValues[1] }.toSet() }
+        // Every surviving provider uses its own code, and the family uses each code once: no two PendingIntents are the same one.
+        val used = widgets.map { (cls, _) -> Regex("""WidgetHub\.(CODE_\w+)""").findAll(sources.getValue("app/$cls.kt")).map { it.groupValues[1] }.toSet() }
         for (u in used) assertTrue(u.isNotEmpty())
         val flat = used.flatten()
         assertEquals("a code is shared by two Widgets: $flat", flat.size, flat.toSet().size)
-        for (shell in listOf("ListWidget", "WaitingAlertWidget")) {
-            assertTrue("$shell renders the new card", sources.getValue("app/$shell.kt").contains("GlanceWidget.views(context, c)"))
-        }
     }
 
     @Test fun theImageAndTheBadgeAreDescribed() {
-        assertTrue(sources.getValue("app/SoloWidget.kt").contains("setContentDescription(R.id.solo_character"))
-        assertTrue(sources.getValue("app/SoloWidget.kt").contains("setContentDescription(R.id.solo_badge"))
         assertTrue(sources.getValue("app/GlanceWidget.kt").contains("setContentDescription(R.id.glance_badge"))
-        // The retired shells draw through the new card or through the small retired card, so their pictures are described there.
-        assertTrue(sources.getValue("app/RetiredWidgetCard.kt").contains("setContentDescription(R.id.retired_face"))
         for ((cls, _) in widgets) {
             val src = sources.getValue("app/$cls.kt")
-            assertTrue(
-                "$cls has no content description, here or in the card it draws",
-                src.contains("setContentDescription(") || src.contains("GlanceWidget.views(context, c)") || src.contains("RetiredWidgetCard.views("),
-            )
+            assertTrue("$cls has no content description", src.contains("setContentDescription("))
         }
         for (layout in File("src/main/res/layout").listFiles()!!.filter { it.name.startsWith("widget_") }) {
             for (img in Regex("""<ImageView[^>]*>""").findAll(layout.readText())) {
@@ -182,23 +252,14 @@ class WidgetSurfacesTest {
     }
 
     @Test fun theCardsUseTheSharedLook() {
-        for (layout in listOf("widget_solo", "widget_glance", "widget_pill", "widget_big")) {
+        for (layout in listOf("widget_glance", "widget_big")) {
             val xml = read("src/main/res/layout/$layout.xml")
             assertTrue(layout, xml.contains("@drawable/widget_card"))
             assertTrue(layout, xml.contains("@drawable/widget_tint_muted"))
             // Colours and sizes come from the shared resources, never from a literal grey at 12sp.
             assertFalse(layout, xml.contains("#FFAEAEB2"))
         }
-        val solo = read(main + "app/SoloWidget.kt")
-        assertTrue(solo.contains("WidgetHub.paint("))
         assertTrue(read(main + "app/GlanceWidget.kt").contains("WidgetHub.paint("))
-    }
-
-    @Test fun characterHasAtLeastHalfOfTheSoloCard() {
-        val solo = read("src/main/res/layout/widget_solo.xml")
-        // Kenai takes the leftover height (weight 1) while the text rows wrap their content.
-        assertTrue(solo.contains("""android:layout_weight="1""""))
-        assertTrue(read(main + "app/SoloWidget.kt").contains("glow = true"))
     }
 
     // ── The debug preview: it must exist in debug builds and nowhere else ──────────────────────────
@@ -250,9 +311,7 @@ class WidgetSurfacesTest {
     @Test fun everyProviderDeclaresItsSizeAndIsListedWithAStringLabelAndDescription() {
         val strings = read("src/main/res/values/strings.xml")
         val expected = mapOf(
-            "kenai_solo_widget_info" to (2 to 2), "kenai_list_widget_info" to (4 to 3), "kenai_big_widget_info" to (4 to 4),
-            "kenai_pill_widget_info" to (4 to 1), "kenai_alert_widget_info" to (3 to 2), "kenai_ring_widget_info" to (2 to 2),
-            "kenai_today_widget_info" to (2 to 2), "kenai_mood_widget_info" to (1 to 1), "kenai_widget_info" to (4 to 3),
+            "kenai_big_widget_info" to (4 to 4), "kenai_ring_widget_info" to (2 to 2), "kenai_widget_info" to (4 to 3),
         )
         assertEquals(widgets.map { it.second }.toSet(), expected.keys)
         for ((info, cells) in expected) {
@@ -262,9 +321,8 @@ class WidgetSurfacesTest {
             // A cell is about 70dp less 30dp of margin: the minimum size is that of its cells.
             assertEquals(info, cells.first * 70 - 30, dp(attr(xml, "minWidth")))
             val high = dp(attr(xml, "minHeight"))
-            // «Sesiones y actividad» and the retired List it replaces are taller than their three cells so that their rows fit; the rest
-            // are exactly their cells.
-            if (info == "kenai_widget_info" || info.contains("list")) assertTrue("$info: ${high}dp", high >= cells.second * 70 - 30)
+            // «Sesiones y actividad» is taller than its three cells so that its rows fit; the rest are exactly their cells.
+            if (info == "kenai_widget_info") assertTrue("$info: ${high}dp", high >= cells.second * 70 - 30)
             else assertEquals(info, cells.second * 70 - 30, high)
             val desc = attr(xml, "description")!!.removePrefix("@string/")
             assertTrue("$info: $desc is not a string", strings.contains("""name="$desc""""))
@@ -282,15 +340,7 @@ class WidgetSurfacesTest {
 
     // ── The pending section of «Sesiones y actividad» (the merged «Aprobaciones pendientes») ──────
 
-    @Test fun thePendingSectionStillFitsWhereTheAlertWasPlacedAndKeepsItsRows() {
-        val info = read("src/main/res/xml/kenai_alert_widget_info.xml")
-        // The retired shell keeps the size it was placed at (3x2, never under 2x2) and is hidden from the picker (L6).
-        assertEquals("110", attr(info, "minResizeWidth")!!.removeSuffix("dp"))
-        assertEquals("110", attr(info, "minResizeHeight")!!.removeSuffix("dp"))
-        assertEquals("horizontal|vertical", attr(info, "resizeMode"))
-        assertTrue("hidden from the picker on Android 12 and later", info.contains("""android:widgetFeatures="hide_from_picker""""))
-        // Its picture is the new card, so a placed instance loses nothing.
-        assertTrue(info.contains("""android:initialLayout="@layout/widget_glance""""))
+    @Test fun thePendingRowsOfTheSurvivingCardAreThePhonesOwn() {
         val src = read(main + "app/GlanceWidget.kt")
         // The rows are the phone's: one per request or question, in its agent's own colour, with the short word.
         assertTrue(src.contains("plan.pending"))
@@ -330,16 +380,9 @@ class WidgetSurfacesTest {
         assertTrue("the alert's words are still the ones used", data.contains("val alertRows: List<AlertRow>"))
     }
 
-    @Test fun theListNeverGoesBelowTwoRowsAndTheBigOneKeepsItsBubble() {
-        val list = read("src/main/res/xml/kenai_list_widget_info.xml")
-        // Header 28 + padding 20 + two rows of 48 = 144dp.
-        assertTrue(dp(attr(list, "minResizeHeight")) >= 144)
-        assertTrue(dp(attr(list, "minHeight")) >= 28 + 20 + 3 * 48)
+    @Test fun theBigOneKeepsItsBubble() {
         val big = read("src/main/res/xml/kenai_big_widget_info.xml")
         assertTrue(dp(attr(big, "minResizeHeight")) >= 180)
-        val pill = read("src/main/res/xml/kenai_pill_widget_info.xml")
-        assertEquals("horizontal", attr(pill, "resizeMode"))
-        assertEquals("none", attr(read("src/main/res/xml/kenai_mood_widget_info.xml"), "resizeMode"))
     }
 
     @Test fun everyWidgetIsOnTheSharedCardAndOnlyUsesWhatRemoteViewsAllow() {
@@ -360,9 +403,8 @@ class WidgetSurfacesTest {
         val strings = File("../i18n/app-strings.json").readText()
         val texts = listOf(strings, File("../README.md").readText()).joinToString("\n")
         assertFalse(texts.contains("Wedge", ignoreCase = true))
-        // The picker names are short (Kenai's README does not list them yet).
-        for (w in listOf("At a glance", "All your agents", "Big status", "One-line status", "Approvals waiting", "Plan usage", "Finished today", "Agents' mood")) {
-            assertTrue(w, strings.contains(w))
-        }
+        // The picker names of the Widgets that stay (KN-26): «Sesiones y actividad», Kenai Big and the plan-usage ring (Kenai's README does not
+        // list them yet).
+        for (w in listOf("Sessions & activity", "Big status", "Plan usage")) assertTrue(w, strings.contains(w))
     }
 }

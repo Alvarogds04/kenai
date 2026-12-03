@@ -80,9 +80,9 @@ class PendingLaunchTest {
     @Test fun everyOtherComponentWithAnIntentFilterIsTheLauncher() {
         val m = manifest()
         val exported = Regex("""android:name="([^"]+)"[^>]*android:exported="true"""").findAll(m).map { it.groupValues[1] }.toSet()
+        // KN-26: «Sesiones y actividad», Kenai Big and the plan-usage ring are what the manifest still exports, with the tile and the launcher.
         assertEquals(setOf(
-                ".MainActivity", ".app.GlanceWidget", ".app.GlanceTile", ".app.SoloWidget", ".app.ListWidget", ".app.CharacterBigWidget",
-                ".app.StatusPillWidget", ".app.WaitingAlertWidget", ".app.UsageRingWidget", ".app.TodayWidget", ".app.MoodWidget",
+                ".MainActivity", ".app.GlanceWidget", ".app.GlanceTile", ".app.CharacterBigWidget", ".app.UsageRingWidget",
             ), exported)
     }
 

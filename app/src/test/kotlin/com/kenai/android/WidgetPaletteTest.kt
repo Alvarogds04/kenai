@@ -127,12 +127,8 @@ class WidgetPaletteTest {
     }
 
     private val widgetSources = listOf(
-        "SoloWidget", "ListWidget", "CharacterBigWidget", "StatusPillWidget", "WaitingAlertWidget", "UsageRingWidget", "TodayWidget", "MoodWidget", "GlanceWidget",
-        "RetiredWidgetCard",
+        "CharacterBigWidget", "UsageRingWidget", "GlanceWidget",
     ).associateWith { read("${main}app/$it.kt") }
-
-    /** The four Widgets retired in KN-13 (L6): they draw another Widget's card, so they paint through it, not themselves. */
-    private val retiredShells = setOf("ListWidget", "WaitingAlertWidget", "TodayWidget", "MoodWidget")
 
     @Test fun noWidgetSourceHardCodesAColour() {
         for ((name, src) in widgetSources + mapOf("WidgetHub" to read(main + "app/WidgetHub.kt"))) {
@@ -147,17 +143,11 @@ class WidgetPaletteTest {
 
     @Test fun everyWidgetPaintsThroughTheHubAndNeverSetsItsOwnCard() {
         for ((name, src) in widgetSources) {
-            if (name in retiredShells) {
-                // A retired shell owns no card: it shows «Sesiones y actividad»'s or the small retired card's, which paint through the hub.
-                assertTrue("$name draws no card of its own", listOf("GlanceWidget.views(context, c)", "RetiredWidgetCard.views(").any { src.contains(it) })
-                assertFalse("$name paints a card of its own", src.contains("WidgetHub.paint(") || src.contains("setBackgroundResource"))
-                continue
-            }
             assertTrue("$name does not paint through the hub", src.contains("WidgetHub.paint(") || src.contains("WidgetHub.paintUsage("))
             if (name != "CharacterBigWidget") assertFalse("$name sets a background itself", src.contains("setBackgroundResource"))
         }
-        // The two cards that do paint: the new one and the retired one, both through the hub.
-        for (painter in listOf("GlanceWidget", "RetiredWidgetCard")) assertTrue(painter, widgetSources.getValue(painter).contains("WidgetHub.paint("))
+        // The card that paints: «Sesiones y actividad», through the hub like the rest.
+        assertTrue(widgetSources.getValue("GlanceWidget").contains("WidgetHub.paint("))
         // The plan-usage card uses the usage palette, and a Widget with no usage never borrows the orange.
         assertTrue(widgetSources.getValue("UsageRingWidget").contains("WidgetHub.paintUsage(v, R.id.ring_root, R.id.ring_tint, ring.tone)"))
         assertTrue(widgetSources.getValue("UsageRingWidget").contains("if (c.connected) WidgetTone.IDLE else WidgetTone.MUTED"))
@@ -173,24 +163,19 @@ class WidgetPaletteTest {
     }
 
     @Test fun theNotConnectedIconIsOnEveryWidgetThatShowsAStatus() {
-        for ((name, layout) in listOf("SoloWidget" to "widget_solo", "CharacterBigWidget" to "widget_big", "GlanceWidget" to "widget_glance")) {
+        for ((name, layout) in listOf("CharacterBigWidget" to "widget_big", "GlanceWidget" to "widget_glance")) {
             // In the layout, or set from code when the computer is not there (the activity card swaps its dot for it).
             assertTrue("$layout has no not-connected icon", read("${res}layout/$layout.xml").contains("@drawable/ic_widget_offline") || widgetSources.getValue(name).contains("R.drawable.ic_widget_offline"))
             assertTrue("$name never shows it", widgetSources.getValue(name).contains("connected"))
         }
-        assertTrue(widgetSources.getValue("StatusPillWidget").contains("R.drawable.ic_widget_offline"))
         for (id in listOf("big_offline" to "CharacterBigWidget", "glance_offline" to "GlanceWidget")) {
             assertTrue(id.first, widgetSources.getValue(id.second).contains("R.id.${id.first}"))
         }
-        // The two merged shells draw the activity card, so they keep it; the retired card shows no status at all, which is the point.
-        for (shell in listOf("ListWidget", "WaitingAlertWidget")) assertTrue(shell, widgetSources.getValue(shell).contains("GlanceWidget.views(context, c)"))
-        assertFalse("the retired card claims a connection state", widgetSources.getValue("RetiredWidgetCard").contains("connected"))
     }
 
     @Test fun theButtonTilesAreOrangeOnlyWhileSomethingWaits() {
         val big = widgetSources.getValue("CharacterBigWidget")
         assertTrue(big.contains("if (c.look == WidgetTone.ATTENTION) R.drawable.widget_tile_bg_attention else R.drawable.widget_tile_bg"))
-        assertFalse("the pill's round buttons never turn orange", widgetSources.getValue("StatusPillWidget").contains("tile_bg"))
         assertTrue(read(res + "drawable/widget_tile_bg.xml").contains("@color/widget_button"))
         assertTrue(read(res + "drawable/widget_tile_bg_attention.xml").contains("@color/widget_tone_attention"))
     }
@@ -198,12 +183,8 @@ class WidgetPaletteTest {
     // ── The picker previews keep their sample's colour ──────────────────────────────────────────────
 
     @Test fun eachPreviewKeepsItsSampleStateColour() {
-        // The tones each preview shows: the retired List is the same picture as «Sesiones y actividad» (working), the merging Alert shows the
-        // waiting sample, and the retired Today and Mood show the muted retired card (KN-13 L6).
-        val sample = mapOf(
-            "solo" to "attention", "list" to "working", "big" to "working", "pill" to "working", "alert" to "attention",
-            "today" to "muted", "mood" to "muted", "glance" to "working", "ring" to "usage_calm",
-        )
+        // The tones each preview shows: «Sesiones y actividad» and Kenai Big the working sample, the plan-usage ring its calm teal.
+        val sample = mapOf("big" to "working", "glance" to "working", "ring" to "usage_calm")
         for ((n, tone) in sample) {
             val xml = read("${res}layout/widget_preview_$n.xml")
             assertTrue("$n card", xml.contains("""android:background="@drawable/widget_card_$tone""""))

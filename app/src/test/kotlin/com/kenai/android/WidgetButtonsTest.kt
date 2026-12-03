@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The buttons of the Status Pill and Kenai Big, and the room they take. A button only opens a screen of the app (or the top agent):
+ * The buttons of Kenai Big, and the room they take. A button only opens a screen of the app (or the top agent):
  * none approves, denies or sends anything, and each has its own request code, a name and a content description.
  */
 class WidgetButtonsTest {
@@ -43,18 +43,16 @@ class WidgetButtonsTest {
         }
     }
 
-    @Test fun theButtonsAreLighterCirclesAndRoundedTilesInBothModes() {
+    @Test fun theButtonsAreLighterTilesInBothModes() {
         val dark = read(res + "values/colors.xml")
         val light = read(res + "values-notnight/colors.xml")
         assertTrue(dark.contains("""<color name="widget_button">#1FFFFFFF</color>"""))
         assertTrue(light.contains("""<color name="widget_button">#14000000</color>"""))
-        assertTrue(read(res + "drawable/widget_button_bg.xml").contains("""android:shape="oval""""))
         assertEquals(16.0, dimens.getValue("widget_tile_radius"), 0.0)
         assertTrue(read(res + "drawable/widget_tile_bg.xml").contains("@dimen/widget_tile_radius"))
         // Tinted orange while something waits.
         val waiting = read(res + "drawable/widget_tile_bg_attention.xml")
         assertTrue(waiting.contains("@color/widget_tint_attention") && waiting.contains("@color/widget_tone_attention"))
-        assertTrue("round buttons of 36 to 40dp", dimens.getValue("widget_button") in 36.0..40.0)
     }
 
     @Test fun everyButtonHasAShortLabelAndADescription() {
@@ -64,65 +62,6 @@ class WidgetButtonsTest {
             assertTrue("$k label '$label'", label.isNotBlank() && label.length <= 12)
             assertTrue("$k description '$cd'", cd.isNotBlank() && cd.length <= 40)
         }
-    }
-
-    // ── The Status Pill ─────────────────────────────────────────────────────────────────────────────
-
-    @Test fun theStatusPillHasFourRoundButtonsThatOpenTheFourScreens() {
-        val layout = read(res + "layout/widget_pill.xml")
-        val ids = Regex("""@\+id/(pill_btn_\w+)""").findAll(layout).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("pill_btn_home", "pill_btn_chat", "pill_btn_settings", "pill_btn_recent"), ids)
-        for (b in Regex("""<ImageView[^>]*pill_btn_[^>]*>""").findAll(layout)) {
-            val tag = b.value
-            assertTrue(tag, tag.contains("""android:layout_width="@dimen/widget_button"""") && tag.contains("""android:layout_height="@dimen/widget_button""""))
-            assertTrue(tag, tag.contains("@drawable/widget_button_bg") && tag.contains("android:contentDescription=\"@string/widget_btn_"))
-        }
-        val src = read(main + "app/StatusPillWidget.kt")
-        val pairs = Regex("""Button\(R\.id\.(pill_btn_\w+), LaunchScreen\.(\w+)\)""").findAll(src).map { it.groupValues[1] to it.groupValues[2] }.toList()
-        assertEquals(listOf("pill_btn_home" to "HOME", "pill_btn_chat" to "CHAT", "pill_btn_settings" to "SETTINGS", "pill_btn_recent" to "RECENT"), pairs)
-        assertTrue(src.contains("WidgetHub.openScreen(context, WidgetHub.CODE_PILL_BUTTON + i, b.screen)"))
-        assertFalse("the pill opens no session from a button", src.contains("openSession(context, WidgetHub.CODE_PILL_BUTTON"))
-    }
-
-    @Test fun theStatusPillKeepsTheTextOffTheButtons() {
-        val layout = read(res + "layout/widget_pill.xml")
-        // The text group is the one weighted child of the row, so the buttons (fixed size) are measured first and never move.
-        val row = element(layout).descendants().first { it.tagName == "LinearLayout" && it.getAttribute("android:orientation") == "horizontal" && it.children().any { c -> c.getAttribute("android:layout_weight").isNotEmpty() } }
-        val weighted = row.children().filter { it.getAttribute("android:layout_weight").isNotEmpty() }
-        assertEquals("exactly one weighted child: the text group", 1, weighted.size)
-        val group = weighted.single()
-        assertEquals("0dp", group.getAttribute("android:layout_width"))
-        assertEquals("1", group.getAttribute("android:layout_weight"))
-        assertEquals(listOf("LinearLayout"), listOf(group.tagName))
-        val inside = group.descendants().mapNotNull { it.getAttribute("android:id").takeIf { id -> id.isNotEmpty() } }
-        assertEquals(listOf("@+id/pill_dot", "@+id/pill_name", "@+id/pill_state"), inside)
-        val others = row.children().filter { it !== group }
-        assertEquals("the four buttons are the other children", listOf("@+id/pill_btn_home", "@+id/pill_btn_chat", "@+id/pill_btn_settings", "@+id/pill_btn_recent"), others.map { it.getAttribute("android:id") })
-        for (b in others) {
-            assertEquals(b.getAttribute("android:id"), "ImageView", b.tagName)
-            assertEquals("a button has a fixed width", "@dimen/widget_button", b.getAttribute("android:layout_width"))
-            assertTrue("a button has no weight, so it is never squeezed", b.getAttribute("android:layout_weight").isEmpty())
-        }
-        // The text inside the group: the state word is the weighted one (it shrinks first), the name wraps its content.
-        val name = group.descendants().first { it.getAttribute("android:id") == "@+id/pill_name" }
-        val state = group.descendants().first { it.getAttribute("android:id") == "@+id/pill_state" }
-        assertEquals("wrap_content", name.getAttribute("android:layout_width"))
-        assertEquals("0dp", state.getAttribute("android:layout_width"))
-        assertEquals("1", state.getAttribute("android:layout_weight"))
-        assertEquals("every text on the pill is one line, ellipsized", 2, Regex("""android:maxLines="1"""").findAll(layout).count())
-        // Width budget in dp: padding 16 + 8, four buttons of 36 with 6 between.
-        val buttons = 4 * dimens.getValue("widget_button") + 4 * 6 + 16 + 8
-        val src = read(main + "app/StatusPillWidget.kt")
-        val medium = Regex("""MEDIUM_AT = SizeF\((\d+)f""").find(src)!!.groupValues[1].toInt()
-        val large = Regex("""LARGE_AT = SizeF\((\d+)f""").find(src)!!.groupValues[1].toInt()
-        val minResize = Regex("""android:minResizeWidth="(\d+)dp"""").find(read(res + "xml/kenai_pill_widget_info.xml"))!!.groupValues[1].toInt()
-        assertTrue("the buttons alone fit the narrowest the Widget can be", buttons <= minResize)
-        assertTrue("from $medium dp the name has room (dot + about 80dp)", medium - buttons >= 90)
-        assertTrue("from $large dp the state word has room too", large - buttons >= 90 + 50)
-        assertTrue("narrower the pill hides the state word first: $medium < $large", medium < large)
-        // Under the medium width only the dot is left of the buttons; the state word goes first, then the name.
-        assertTrue(src.contains("R.id.pill_name, if (size == WidgetHub.Size.SMALL) View.GONE"))
-        assertTrue(src.contains("R.id.pill_state, if (size == WidgetHub.Size.LARGE) View.VISIBLE else View.GONE"))
     }
 
     // ── Kenai Big ───────────────────────────────────────────────────────────────────────────────────
@@ -289,23 +228,20 @@ class WidgetButtonsTest {
         assertEquals("Review request", strings["action_review"])
         // Hidden until something waits, so the calm card is not a card with an empty button.
         assertEquals("gone", button.getAttribute("android:visibility"))
-        val src = read(main + "app/WaitingAlertWidget.kt")
+        val src = read(main + "app/GlanceWidget.kt")
         for (word in listOf("PendingLaunch", "launch.request", "ActionReceiver", "approve", "Allow", "Deny", "decide", "BiometricGate", "putExtra")) {
-            assertFalse("WaitingAlertWidget uses $word", src.contains(word, ignoreCase = word != "Allow" && word != "Deny"))
+            assertFalse("GlanceWidget uses $word", src.contains(word, ignoreCase = word != "Allow" && word != "Deny"))
         }
     }
 
     // ── Nothing here can approve, deny or send ──────────────────────────────────────────────────────
 
     @Test fun everyButtonOpensAScreenOfTheClosedListAndNothingElse() {
-        for (f in listOf("app/StatusPillWidget.kt", "app/CharacterBigWidget.kt")) {
-            val src = read(main + f)
-            for (word in listOf("PendingLaunch", "launch.request", "ActionReceiver", "approve", "Allow", "Deny", "decide", "send", "BiometricGate", "putExtra")) {
-                assertFalse("$f uses $word", src.contains(word, ignoreCase = word != "send" && word != "Allow" && word != "Deny"))
-            }
+        val src = read(main + "app/CharacterBigWidget.kt")
+        for (word in listOf("PendingLaunch", "launch.request", "ActionReceiver", "approve", "Allow", "Deny", "decide", "send", "BiometricGate", "putExtra")) {
+            assertFalse("CharacterBigWidget uses $word", src.contains(word, ignoreCase = word != "send" && word != "Allow" && word != "Deny"))
         }
         // Every screen a button names is on the list.
-        val named = (read(main + "app/StatusPillWidget.kt") + read(main + "app/CharacterBigWidget.kt"))
-        for (m in Regex("""LaunchScreen\.([A-Z]+)""").findAll(named)) assertTrue(m.groupValues[1], LaunchScreen.values().any { it.name == m.groupValues[1] })
+        for (m in Regex("""LaunchScreen\.([A-Z]+)""").findAll(src)) assertTrue(m.groupValues[1], LaunchScreen.values().any { it.name == m.groupValues[1] })
     }
 }
