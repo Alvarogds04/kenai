@@ -20,8 +20,8 @@ import com.kenai.android.core.WidgetTone
 import kotlin.math.roundToInt
 
 /**
- * The one place that pushes the Widgets («Sesiones y actividad», Solo, Kenai Big, Status Pill, Usage Ring, and the retired shells a home
- * screen may still hold). The app calls [update] on every change of sessions, requests and link (from AppModel.pushGlance); a push whose
+ * The one place that pushes the Widgets («Sesiones y actividad», Kenai Big, Usage Ring, and the retired shells a home screen may still hold).
+ * The app calls [update] on every change of sessions, requests and link (from AppModel.pushGlance); a push whose
  * content is the same as the last one is dropped, so a change that does not show on a widget costs nothing. There is no timer: a widget is
  * drawn when something changes or when it is added, and «Sesiones y actividad» once at local midnight (one inexact alarm, see
  * [scheduleMidnight]).
@@ -31,12 +31,10 @@ object WidgetHub {
 
     private val widgets = listOf(
         Kind(GlanceWidget::class.java) { c, w -> GlanceWidget.views(c, w) },
-        Kind(SoloWidget::class.java) { c, w -> SoloWidget.views(c, w) },
         // Retired in KN-13 (L6) and kept declared so a placed one is not dropped: both show the new card.
         Kind(ListWidget::class.java) { c, w -> ListWidget.views(c, w) },
         Kind(WaitingAlertWidget::class.java) { c, w -> WaitingAlertWidget.views(c, w) },
         Kind(CharacterBigWidget::class.java) { c, w -> CharacterBigWidget.views(c, w) },
-        Kind(StatusPillWidget::class.java) { c, w -> StatusPillWidget.views(c, w) },
         Kind(UsageRingWidget::class.java) { c, w -> UsageRingWidget.views(c, w) },
         // Retired in KN-13 (L6): one small card saying where their function went, which opens the app.
         Kind(TodayWidget::class.java) { c, _ -> TodayWidget.views(c) },
@@ -206,21 +204,17 @@ object WidgetHub {
         return PendingIntent.getActivity(context, code, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    /** Request codes: one range per widget, one code per row, so no two PendingIntents are the same. */
-    const val CODE_SOLO = 0x5100
-
-    /** «Sesiones y actividad»'s rows, then its card, then its button: the rows count up from here. */
+    /** Request codes: one range per widget, one code per row, so no two PendingIntents are the same. «Sesiones y actividad»'s rows, then its card,
+     *  then its button: the rows count up from here. */
     const val CODE_GLANCE_ROW = 0x5300
     const val CODE_BIG = 0x5400
-    const val CODE_PILL = 0x5500
     const val CODE_RING = 0x5700
 
     /** The two retired cards: one code each, so two PendingIntents never turn into the same one. */
     const val CODE_RETIRED_TODAY = 0x5800
     const val CODE_RETIRED_MOOD = 0x5900
 
-    /** The buttons: one code each, from these bases (the Status Pill has 4, Kenai Big 6, the summary none). */
-    const val CODE_PILL_BUTTON = 0x5A00
+    /** The buttons: one code each, from these bases (Kenai Big has 6, the summary and its card none). */
     const val CODE_BIG_BUTTON = 0x5B00
     const val CODE_GLANCE = 0x5C00
 

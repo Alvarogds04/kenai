@@ -20,7 +20,7 @@ class WidgetPreviewTest {
             .associate { it.groupValues[1] to it.groupValues[2].replace("\\'", "'").replace("&amp;", "&") }
 
     /** Provider XML name to the name of its preview. */
-    private val providers = listOf("solo", "list", "big", "pill", "alert", "ring", "today", "mood", "glance")
+    private val providers = listOf("list", "big", "alert", "ring", "today", "mood", "glance")
 
     /** The provider file of a Widget: the summary widget keeps the name it has always had. */
     private fun infoName(name: String) = if (name == "glance") "kenai_widget_info" else "kenai_${name}_widget_info"
@@ -82,8 +82,8 @@ class WidgetPreviewTest {
 
     @Test fun theNamesAreTheOnesInTheBrief() {
         val expected = mapOf(
-            "widget_solo_label" to "At a glance", "widget_list_label" to "All your agents (retired)", "widget_big_label" to "Big status",
-            "widget_pill_label" to "One-line status", "widget_alert_label" to "Approvals waiting (retired)", "widget_ring_label" to "Plan usage",
+            "widget_list_label" to "All your agents (retired)", "widget_big_label" to "Big status",
+            "widget_alert_label" to "Approvals waiting (retired)", "widget_ring_label" to "Plan usage",
             "widget_today_label" to "Finished today (retired)", "widget_mood_label" to "Agents' mood (retired)",
             "widget_activity_label" to "Sessions & activity",
         )
@@ -132,7 +132,6 @@ class WidgetPreviewTest {
 
     @Test fun theSampleDataIsTheOneInTheBrief() {
         fun text(n: String) = Regex("""@string/(\w+)""").findAll(preview(n)).map { strings.getValue(it.groupValues[1]) }.toList()
-        assertEquals(listOf("Claude Code", "Waiting for your approval", "1"), text("solo").filter { it in setOf("Claude Code", "Waiting for your approval", "1") })
         // «Sesiones y actividad» and the retired List show the same card, so they share one picture: header, rows with the engine's own
         // counter (`3/8`, real data only) and the approximate finished-today line.
         fun markup(x: String) = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL).replace(x, "").trim()
@@ -147,16 +146,11 @@ class WidgetPreviewTest {
             listOf("Claude Code", "Working", "Claude · 5 h", "68%", "Codex · week", "41%", "Home", "Chat", "Settings", "Recent", "Top agent", "Pair again"),
             text("big"),
         )
-        assertEquals(listOf("Claude", "Working"), text("pill"))
-        // The pill shows its four buttons: home, chat, settings and recent, in that order.
-        assertEquals(listOf("ic_widget_home", "ic_widget_chat", "ic_widget_settings", "ic_widget_recent"), Regex("""@drawable/(ic_widget_\w+)""").findAll(preview("pill")).map { it.groupValues[1] }.toList())
         assertEquals(listOf("68%", "Claude · 5 h"), text("ring"))
         // The retired Today and Mood show the small retired card (KN-13 L6, S3): one line saying where their function went.
         assertEquals(listOf("Retired widget · now in «Sessions & activity»"), text("today"))
         assertEquals("the two retired cards are the same card", markup(preview("today")), markup(preview("mood")))
-        // The tones of the samples: waiting orange, working blue, resting muted.
-        assertTrue(preview("solo").contains("widget_tone_attention") && preview("solo").contains("preview_char_waiting"))
-        assertTrue(preview("pill").contains("widget_tone_working"))
+        // The tones of the samples: working blue, resting muted.
         assertTrue(preview("big").contains("preview_char_working") && preview("big").contains("widget_tint_working"))
         assertEquals("six tiles", 6, Regex("""@drawable/widget_tile_bg"""").findAll(preview("big")).count())
         assertEquals("two thin bars", 2, Regex("""@drawable/preview_bar_calm"""").findAll(preview("big")).count())
@@ -209,8 +203,8 @@ class WidgetPreviewTest {
     }
 
     @Test fun theBadgeAndTheAlertAreOrange() {
-        // The Solo keeps its badge; the merged card shows the same badge in its header.
-        for (n in listOf("solo", "alert")) assertTrue(n, preview(n).contains("@drawable/widget_badge_bg"))
+        // The merged card shows the badge in its header.
+        assertTrue(preview("alert").contains("@drawable/widget_badge_bg"))
         // The badge is the waiting tone from the shared palette, not a literal of its own.
         assertTrue(File(res + "drawable/widget_badge_bg.xml").readText().contains("@color/widget_tone_attention"))
         // The count is a small badge with the dark text on the waiting tone, not the old 20sp sentence the alert drew.
@@ -283,12 +277,12 @@ class WidgetPreviewTest {
     // ── The initial layout is never a blank box ────────────────────────────────────────────────────
 
     @Test fun everyInitialLayoutShowsCharacterOrAFaceAndAShortLineUntilTheFirstUpdate() {
-        // The five Widgets that still have a layout of their own; the four KN-13 retired draw «Sesiones y actividad»'s card or the retired
+        // The three Widgets that still have a layout of their own; the four KN-13 retired draw «Sesiones y actividad»'s card or the retired
         // card, and the test above already checks that their initial layout is the one their provider names (KN-34 S1).
-        val real = mapOf("solo" to "solo", "big" to "big", "pill" to "pill", "ring" to "ring", "glance" to "glance")
+        val real = mapOf("big" to "big", "ring" to "ring", "glance" to "glance")
         for ((n, layout) in real) {
             val xml = read("${res}layout/widget_$layout.xml")
-            assertTrue("$n has no starting face", xml.contains("@drawable/preview_char_idle") || xml.contains("@drawable/preview_face_idle") || n == "pill")
+            assertTrue("$n has no starting face", xml.contains("@drawable/preview_char_idle") || xml.contains("@drawable/preview_face_idle"))
             assertTrue("$n has no starting line", xml.contains("@string/widget_initial_"))
         }
         assertEquals("Kenai", strings["widget_initial_title"])
@@ -312,15 +306,6 @@ class WidgetPreviewTest {
     /** A rough width in dp of one line of Roboto: about 0.5 em a character, 0.56 in bold. Good enough to catch a sentence that cannot fit. */
     private fun width(text: String, sp: Double, bold: Boolean) = text.length * sp * (if (bold) 0.56 else 0.50)
     private fun sample(key: String) = strings.getValue(key)
-
-    @Test fun theStatusPillPreviewFitsTheWidthOfA4x1OnA720pxPhone() {
-        // 720px at 2x is 360dp; a 4x1 there is about 330dp. Left of the four buttons (4 x 36 + 4 x 6) and the padding (16 + 8):
-        val room = 330 - 16 - 8 - (4 * 36 + 4 * 6)
-        val used = 10 + 8 + width(sample("widget_sample_claude_short"), 16.0, true) + 8 + width(sample("widget_sample_working"), 13.0, false)
-        assertTrue("dot, name and state word need ${used.toInt()}dp of the $room dp there", used <= room)
-        val xml = preview("pill")
-        assertTrue(xml.contains("@string/widget_sample_claude_short") && xml.contains("@string/widget_sample_working"))
-    }
 
     @Test fun theSummaryPreviewFitsItsHeadlineAndItsLinesInTheRightColumn() {
         // A 3x2 about 250dp wide: padding 12 + 12, Kenai 64 and 8 beside it.

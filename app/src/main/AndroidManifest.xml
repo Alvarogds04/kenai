@@ -80,13 +80,6 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/kenai_widget_info" />
         </receiver>
 
-        <!-- The Solo widget: Kenai and the top agent, pushed by the app when something changes (no timer). -->
-        <receiver android:name=".app.SoloWidget" android:exported="true" android:label="@string/widget_solo_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/kenai_solo_widget_info" />
-        </receiver>
         <!-- RETIRED in KN-13 (L6): declared for one release so a placed instance survives; both render «Sesiones y actividad». The
              provider hides them from the picker on Android 12 and later, and their labels say "(retired)". -->
         <receiver android:name=".app.ListWidget" android:exported="true" android:label="@string/widget_list_label">
@@ -96,18 +89,12 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/kenai_list_widget_info" />
         </receiver>
 
-        <!-- More Widgets: Kenai Big, Status Pill and Usage Ring. Pushed by the app when something changes (no timer). -->
+        <!-- More Widgets: Kenai Big and Usage Ring. Pushed by the app when something changes (no timer). -->
         <receiver android:name=".app.CharacterBigWidget" android:exported="true" android:label="@string/widget_big_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/kenai_big_widget_info" />
-        </receiver>
-        <receiver android:name=".app.StatusPillWidget" android:exported="true" android:label="@string/widget_pill_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/kenai_pill_widget_info" />
         </receiver>
         <!-- RETIRED in KN-13 (L6): what waits for you is the pending section of «Sesiones y actividad», which this instance now renders. -->
         <receiver android:name=".app.WaitingAlertWidget" android:exported="true" android:label="@string/widget_alert_label">
@@ -129,7 +116,7 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/kenai_today_widget_info" />
         </receiver>
-        <!-- RETIRED in KN-13 (L6): the card saying Kenai's face is on «Sesiones y actividad» and «At a glance». -->
+        <!-- RETIRED in KN-13 (L6): the card saying Kenai's face is on «Sesiones y actividad». -->
         <receiver android:name=".app.MoodWidget" android:exported="true" android:label="@string/widget_mood_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

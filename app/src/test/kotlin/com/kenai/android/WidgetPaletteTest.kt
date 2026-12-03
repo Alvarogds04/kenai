@@ -127,7 +127,7 @@ class WidgetPaletteTest {
     }
 
     private val widgetSources = listOf(
-        "SoloWidget", "ListWidget", "CharacterBigWidget", "StatusPillWidget", "WaitingAlertWidget", "UsageRingWidget", "TodayWidget", "MoodWidget", "GlanceWidget",
+        "ListWidget", "CharacterBigWidget", "WaitingAlertWidget", "UsageRingWidget", "TodayWidget", "MoodWidget", "GlanceWidget",
         "RetiredWidgetCard",
     ).associateWith { read("${main}app/$it.kt") }
 
@@ -173,12 +173,11 @@ class WidgetPaletteTest {
     }
 
     @Test fun theNotConnectedIconIsOnEveryWidgetThatShowsAStatus() {
-        for ((name, layout) in listOf("SoloWidget" to "widget_solo", "CharacterBigWidget" to "widget_big", "GlanceWidget" to "widget_glance")) {
+        for ((name, layout) in listOf("CharacterBigWidget" to "widget_big", "GlanceWidget" to "widget_glance")) {
             // In the layout, or set from code when the computer is not there (the activity card swaps its dot for it).
             assertTrue("$layout has no not-connected icon", read("${res}layout/$layout.xml").contains("@drawable/ic_widget_offline") || widgetSources.getValue(name).contains("R.drawable.ic_widget_offline"))
             assertTrue("$name never shows it", widgetSources.getValue(name).contains("connected"))
         }
-        assertTrue(widgetSources.getValue("StatusPillWidget").contains("R.drawable.ic_widget_offline"))
         for (id in listOf("big_offline" to "CharacterBigWidget", "glance_offline" to "GlanceWidget")) {
             assertTrue(id.first, widgetSources.getValue(id.second).contains("R.id.${id.first}"))
         }
@@ -190,7 +189,6 @@ class WidgetPaletteTest {
     @Test fun theButtonTilesAreOrangeOnlyWhileSomethingWaits() {
         val big = widgetSources.getValue("CharacterBigWidget")
         assertTrue(big.contains("if (c.look == WidgetTone.ATTENTION) R.drawable.widget_tile_bg_attention else R.drawable.widget_tile_bg"))
-        assertFalse("the pill's round buttons never turn orange", widgetSources.getValue("StatusPillWidget").contains("tile_bg"))
         assertTrue(read(res + "drawable/widget_tile_bg.xml").contains("@color/widget_button"))
         assertTrue(read(res + "drawable/widget_tile_bg_attention.xml").contains("@color/widget_tone_attention"))
     }
@@ -201,7 +199,7 @@ class WidgetPaletteTest {
         // The tones each preview shows: the retired List is the same picture as «Sesiones y actividad» (working), the merging Alert shows the
         // waiting sample, and the retired Today and Mood show the muted retired card (KN-13 L6).
         val sample = mapOf(
-            "solo" to "attention", "list" to "working", "big" to "working", "pill" to "working", "alert" to "attention",
+            "list" to "working", "big" to "working", "alert" to "attention",
             "today" to "muted", "mood" to "muted", "glance" to "working", "ring" to "usage_calm",
         )
         for ((n, tone) in sample) {

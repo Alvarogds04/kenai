@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Source guards for the Solo and List widgets (Compose and Android classes only compile in CI), in the style of [GlanceSurfacesTest]. */
+/** Source guards for the Widgets (Compose and Android classes only compile in CI), in the style of [GlanceSurfacesTest]. */
 class WidgetSurfacesTest {
     private val main = "src/main/kotlin/com/kenai/android/"
     private fun read(path: String) = File(path).readText()
@@ -14,8 +14,8 @@ class WidgetSurfacesTest {
 
     /** Every widget source: the providers (retired shells included), the hub, the pictures, the pure logic and the day's count. */
     private val widgets = listOf(
-        "SoloWidget" to "kenai_solo_widget_info", "ListWidget" to "kenai_list_widget_info", "CharacterBigWidget" to "kenai_big_widget_info",
-        "StatusPillWidget" to "kenai_pill_widget_info", "WaitingAlertWidget" to "kenai_alert_widget_info",
+        "ListWidget" to "kenai_list_widget_info", "CharacterBigWidget" to "kenai_big_widget_info",
+        "WaitingAlertWidget" to "kenai_alert_widget_info",
         "UsageRingWidget" to "kenai_ring_widget_info", "TodayWidget" to "kenai_today_widget_info", "MoodWidget" to "kenai_mood_widget_info",
         // «Sesiones y actividad» (KN-13): the redesign in place of the old summary, same class, receiver and provider file.
         "GlanceWidget" to "kenai_widget_info",
@@ -38,6 +38,33 @@ class WidgetSurfacesTest {
         }
     }
 
+    /** KN-26 (S1): the Widgets the product withdrew are no longer declared, offered or drawable, and no file of theirs survives. */
+    @Test fun onlyTheWidgetsThatStayAreDeclaredAndNothingOfSoloOrStatusPillIsLeft() {
+        // A <receiver> in the manifest is what the picker offers and what the system holds on to for an instance already on a home screen, so
+        // the declared list and the providers the hub draws must be the same one: nothing extra offered, nothing missing.
+        val declared = Regex("""android:name="\.app\.(\w*Widget)""").findAll(manifest).map { it.groupValues[1] }.toSet()
+        assertEquals("the manifest and the hub disagree on which Widgets exist", widgets.map { it.first }.toSet(), declared)
+        // Withdrawn here: Solo (2x2) and StatusPill (4x1). A file of theirs left behind is a finding, not a warning.
+        val withdrawn = mapOf(
+            "SoloWidget" to listOf(
+                "app/SoloWidget.kt", "res/xml/kenai_solo_widget_info.xml", "res/layout/widget_solo.xml",
+                "res/layout/widget_preview_solo.xml", "res/drawable/widget_preview_image_solo.xml",
+            ),
+            "StatusPillWidget" to listOf(
+                "app/StatusPillWidget.kt", "res/xml/kenai_pill_widget_info.xml", "res/layout/widget_pill.xml",
+                "res/layout/widget_preview_pill.xml", "res/drawable/widget_preview_image_pill.xml",
+            ),
+        )
+        for ((cls, files) in withdrawn) {
+            assertFalse("$cls is declared again", manifest.contains(".app.$cls"))
+            assertFalse("$cls is drawn again", sources.getValue("app/WidgetHub.kt").contains("Kind($cls::class.java)"))
+            for (f in files) {
+                val path = if (f.startsWith("app/")) main + f else "src/main/$f"
+                assertFalse("$path is back", File(path).exists())
+            }
+        }
+    }
+
     @Test fun noWidgetSourceTouchesAnythingBeyondTheGlance() {
         // Agent names, state words and colours only: no step text, no command, no file, no answer.
         for ((name, src) in sources) {
@@ -49,7 +76,7 @@ class WidgetSurfacesTest {
         for ((name, src) in sources) {
             for (word in listOf("decide", "allow", "deny", "approve", "answer", "unpair")) assertFalse("$name uses $word", src.contains(word, ignoreCase = true))
         }
-        for (layout in listOf("widget_solo", "widget_glance")) assertFalse(read("src/main/res/layout/$layout.xml").contains("Button"))
+        assertFalse(read("src/main/res/layout/widget_glance.xml").contains("Button"))
     }
 
     @Test fun noTimerAndNoLibrary() {
@@ -88,7 +115,7 @@ class WidgetSurfacesTest {
     @Test fun everyRowAndEveryWidgetHasItsOwnRequestCode() {
         val hub = sources.getValue("app/WidgetHub.kt")
         val codes = Regex("""const val CODE_\w+ = (0x[0-9A-Fa-f]+)""").findAll(hub).map { it.groupValues[1] }.toList()
-        assertEquals(14, codes.size)
+        assertEquals(11, codes.size)
         assertEquals(codes.size, codes.toSet().size)
         // The rows use CODE_GLANCE_ROW + index: the ranges must not run into the next code.
         val values = codes.map { it.removePrefix("0x").toInt(16) }.sorted()
@@ -107,8 +134,6 @@ class WidgetSurfacesTest {
     }
 
     @Test fun theImageAndTheBadgeAreDescribed() {
-        assertTrue(sources.getValue("app/SoloWidget.kt").contains("setContentDescription(R.id.solo_character"))
-        assertTrue(sources.getValue("app/SoloWidget.kt").contains("setContentDescription(R.id.solo_badge"))
         assertTrue(sources.getValue("app/GlanceWidget.kt").contains("setContentDescription(R.id.glance_badge"))
         // The retired shells draw through the new card or through the small retired card, so their pictures are described there.
         assertTrue(sources.getValue("app/RetiredWidgetCard.kt").contains("setContentDescription(R.id.retired_face"))
@@ -182,23 +207,14 @@ class WidgetSurfacesTest {
     }
 
     @Test fun theCardsUseTheSharedLook() {
-        for (layout in listOf("widget_solo", "widget_glance", "widget_pill", "widget_big")) {
+        for (layout in listOf("widget_glance", "widget_big")) {
             val xml = read("src/main/res/layout/$layout.xml")
             assertTrue(layout, xml.contains("@drawable/widget_card"))
             assertTrue(layout, xml.contains("@drawable/widget_tint_muted"))
             // Colours and sizes come from the shared resources, never from a literal grey at 12sp.
             assertFalse(layout, xml.contains("#FFAEAEB2"))
         }
-        val solo = read(main + "app/SoloWidget.kt")
-        assertTrue(solo.contains("WidgetHub.paint("))
         assertTrue(read(main + "app/GlanceWidget.kt").contains("WidgetHub.paint("))
-    }
-
-    @Test fun characterHasAtLeastHalfOfTheSoloCard() {
-        val solo = read("src/main/res/layout/widget_solo.xml")
-        // Kenai takes the leftover height (weight 1) while the text rows wrap their content.
-        assertTrue(solo.contains("""android:layout_weight="1""""))
-        assertTrue(read(main + "app/SoloWidget.kt").contains("glow = true"))
     }
 
     // ── The debug preview: it must exist in debug builds and nowhere else ──────────────────────────
@@ -250,8 +266,8 @@ class WidgetSurfacesTest {
     @Test fun everyProviderDeclaresItsSizeAndIsListedWithAStringLabelAndDescription() {
         val strings = read("src/main/res/values/strings.xml")
         val expected = mapOf(
-            "kenai_solo_widget_info" to (2 to 2), "kenai_list_widget_info" to (4 to 3), "kenai_big_widget_info" to (4 to 4),
-            "kenai_pill_widget_info" to (4 to 1), "kenai_alert_widget_info" to (3 to 2), "kenai_ring_widget_info" to (2 to 2),
+            "kenai_list_widget_info" to (4 to 3), "kenai_big_widget_info" to (4 to 4),
+            "kenai_alert_widget_info" to (3 to 2), "kenai_ring_widget_info" to (2 to 2),
             "kenai_today_widget_info" to (2 to 2), "kenai_mood_widget_info" to (1 to 1), "kenai_widget_info" to (4 to 3),
         )
         assertEquals(widgets.map { it.second }.toSet(), expected.keys)
@@ -337,8 +353,6 @@ class WidgetSurfacesTest {
         assertTrue(dp(attr(list, "minHeight")) >= 28 + 20 + 3 * 48)
         val big = read("src/main/res/xml/kenai_big_widget_info.xml")
         assertTrue(dp(attr(big, "minResizeHeight")) >= 180)
-        val pill = read("src/main/res/xml/kenai_pill_widget_info.xml")
-        assertEquals("horizontal", attr(pill, "resizeMode"))
         assertEquals("none", attr(read("src/main/res/xml/kenai_mood_widget_info.xml"), "resizeMode"))
     }
 
@@ -361,7 +375,7 @@ class WidgetSurfacesTest {
         val texts = listOf(strings, File("../README.md").readText()).joinToString("\n")
         assertFalse(texts.contains("Wedge", ignoreCase = true))
         // The picker names are short (Kenai's README does not list them yet).
-        for (w in listOf("At a glance", "All your agents", "Big status", "One-line status", "Approvals waiting", "Plan usage", "Finished today", "Agents' mood")) {
+        for (w in listOf("All your agents", "Big status", "Approvals waiting", "Plan usage", "Finished today", "Agents' mood")) {
             assertTrue(w, strings.contains(w))
         }
     }
