@@ -188,6 +188,13 @@
     <string name="history_yesterday">Yesterday</string>
     <string name="history_clear">Clear history</string>
     <string name="history_note">Kept only on this phone, never sent anywhere.</string>
+    <string name="history_detail_title">Detail</string>
+    <string name="history_detail_request">What it asked</string>
+    <string name="history_unknown">Unknown</string>
+    <string name="history_outcome_allowed">Allowed</string>
+    <string name="history_outcome_denied">Denied</string>
+    <string name="history_outcome_chosen">Chosen</string>
+    <string name="history_outcome_expired">Expired</string>
     <string name="action_back">Back</string>
     <string name="notif_finished">Finished</string>
     <string name="notif_error">Stopped on an error</string>

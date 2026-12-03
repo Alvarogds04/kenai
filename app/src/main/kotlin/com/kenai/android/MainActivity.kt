@@ -79,6 +79,9 @@ import com.kenai.android.app.KenaiApp
 import com.kenai.android.app.Mode
 import com.kenai.android.app.Notifications
 import com.kenai.android.core.ApprovalSheetPlan
+import com.kenai.android.core.Decision
+import com.kenai.android.core.DecisionSlot
+import com.kenai.android.core.HistoryDetail
 import com.kenai.android.core.HomeText
 import com.kenai.android.core.Nav
 import com.kenai.android.core.PendingPlan
@@ -146,6 +149,7 @@ import com.kenai.android.ui.ScanScreen
 import com.kenai.android.ui.SessionScreen
 import com.kenai.android.ui.ChatScreen
 import com.kenai.android.ui.CharacterTouch
+import com.kenai.android.ui.HistoryDetailScreen
 import com.kenai.android.ui.HistoryScreen
 import com.kenai.android.ui.SettingsScreen
 import com.kenai.android.ui.StatusColors
@@ -175,6 +179,11 @@ class MainActivity : ComponentActivity() {
     private var trail by mutableStateOf(listOf(Tab.HOME))
     /** The session whose details are open. */
     private var detailPill by mutableStateOf<String?>(null)
+    /**
+     * The decision whose detail is open, as its place in the log — its time and which row of that time (KN-24 T4) — looked up again
+     * on every frame, never taken on trust. The time alone is not an identity: two decisions can share a millisecond (R3-001).
+     */
+    private var historySlot by mutableStateOf<DecisionSlot?>(null)
     /** The approval the user closed without deciding (the sheet stays down for it), and the session whose question is open (Screen.QUESTION). */
     private var closedApproval by mutableStateOf<String?>(null)
     /** A request other than the one on Home's hero that the user asked to see ("Revisar", or its notification): its sheet rises over Home. */
@@ -188,11 +197,15 @@ class MainActivity : ComponentActivity() {
         // Recreated (light/dark switch, rotation, language, or the process ended in the background): the same screen and sheets.
         savedInstanceState?.let { saved ->
             detailPill = saved.getString(KEY_SESSION)
+            historySlot = DecisionSlot.read(saved.getString(KEY_HISTORY))
             closedApproval = saved.getString(KEY_CLOSED_APPROVAL)
             questionPill = saved.getString(KEY_QUESTION)
             screen = Nav.restore(saved.getString(KEY_SCREEN), detailPill, questionPending = questionPill?.let(::questionWaits) == true)
+            // The decision the detail was showing must still be in the log, or the list is what comes back (KN-24 S1).
+            screen = Nav.detailOrList(screen, decisionPresent = selectedDecision() != null)
             trail = Nav.restoreTrail(saved.getString(KEY_TRAIL), screen)
             if (screen != Screen.QUESTION) questionPill = null
+            if (screen != Screen.HISTORY_DETAIL) historySlot = null
         }
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -217,6 +230,9 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize()) {
                         // A screen's own sheet (Pairing's paste, Home's address) is held here and drawn in the sheet layer, over the bar.
                         var screenSheetOpen by rememberSaveable { mutableStateOf<ScreenSheet?>(null) }
+                        // History's list keeps the place the user was reading on the way back from a decision (KN-24 S4). It lives here,
+                        // above the branch that goes away, and it is a rememberSaveable inside, so a rotation keeps it too.
+                        val historyListState = rememberLazyListState()
                         val screenSheet = SheetLayer.shown(screenSheetOpen, screen, pairing = model.mode == Mode.NONE)
                         // Its screen went away (paired or unpaired meanwhile): it must not rise again later by itself.
                         LaunchedEffect(screenSheet) { if (screenSheet == null) screenSheetOpen = null }
@@ -264,7 +280,17 @@ class MainActivity : ComponentActivity() {
                                 )
                             } ?: LaunchedEffect(Unit) { leaveQuestion() }
                             Screen.DIAGNOSTICS -> DiagnosticsScreen(model, onBack = { screen = Screen.SETTINGS })
-                            Screen.HISTORY -> HistoryScreen(model, onBack = { screen = Screen.SETTINGS })
+                            Screen.HISTORY -> HistoryScreen(
+                                model, state = historyListState, onBack = { screen = Screen.SETTINGS },
+                                // A row opens the detail of its own decision (KN-24 S1): the row is the target, not a chevron. It hands
+                                // over its place in the log, so two decisions at the same millisecond still open their own (R3-001).
+                                onOpen = { d -> historySlot = DecisionSlot.of(model.decisions, d); screen = Screen.HISTORY_DETAIL },
+                            )
+                            // The detail of one decision, under the list. Back goes to the list, and the list to its own root.
+                            // The decision is read from the log again: if it is no longer there (cleared meanwhile), the list shows,
+                            // never a card of nothing.
+                            Screen.HISTORY_DETAIL -> selectedDecision()?.let { d -> HistoryDetailScreen(d, onBack = { screen = Screen.HISTORY }) }
+                                ?: LaunchedEffect(Unit) { historySlot = null; screen = Screen.HISTORY }
                             Screen.HOME -> if (model.mode == Mode.NONE) PairingScreen(
                                 model, onScan = { screen = Screen.SCAN }, onAbout = { screen = Screen.SETTINGS },
                                 onPaste = { screenSheetOpen = ScreenSheet.PASTE },
@@ -317,6 +343,7 @@ class MainActivity : ComponentActivity() {
         // Only names and fingerprints: nothing about a command or an answer is kept here.
         outState.putString(KEY_SCREEN, screen.name)
         outState.putString(KEY_SESSION, detailPill)
+        outState.putString(KEY_HISTORY, historySlot?.stored())
         outState.putString(KEY_CLOSED_APPROVAL, closedApproval)
         outState.putString(KEY_QUESTION, questionPill)
         outState.putString(KEY_TRAIL, Nav.trailOf(trail))
@@ -433,6 +460,13 @@ class MainActivity : ComponentActivity() {
         screen = Screen.HOME
     }
 
+    /**
+     * The decision whose detail is open, read from the log again by its own place (KN-24 S1, T4): null when it left meanwhile — the
+     * history was cleared, or newer rows pushed it out — so the detail is never drawn from a selection the phone no longer holds, and
+     * never from the decision next to it at the same millisecond (R3-001).
+     */
+    private fun selectedDecision(): Decision? = HistoryDetail.select(model.decisions, historySlot)
+
     /** The question still waits: here to answer, or its agent still asks (answered on the computer, without `answers`). */
     private fun questionWaits(pillId: String): Boolean =
         model.questionFor(pillId) != null || model.sessions.any { it.pillId == pillId && it.state == BotState.QUESTION }
@@ -495,6 +529,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val KEY_SCREEN = "screen"
         const val KEY_SESSION = "session"
+        const val KEY_HISTORY = "history"
         const val KEY_CLOSED_APPROVAL = "closedApproval"
         const val KEY_QUESTION = "question"
         const val KEY_TRAIL = "trail"

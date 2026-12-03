@@ -3,8 +3,11 @@ package com.kenai.android.core
 /** The four places the bottom bar leads to, in artboard 35's order: Inicio · Agents · Chat · Ajustes (KN-22). */
 enum class Tab { HOME, AGENTS, CHAT, SETTINGS }
 
-/** Every screen of the app. Tabs are the roots; the rest are one level down. QUESTION: an agent's question (kenai-0.1 S9, screen 4). */
-enum class Screen { HOME, AGENTS, CHAT, SETTINGS, HISTORY, GALLERY, DIAGNOSTICS, LICENCES, SESSION, SCAN, QUESTION }
+/**
+ * Every screen of the app. Tabs are the roots; the rest are one level down. QUESTION: an agent's question (kenai-0.1 S9,
+ * screen 4). HISTORY_DETAIL: one decision of the history, under the list (KN-24 S1).
+ */
+enum class Screen { HOME, AGENTS, CHAT, SETTINGS, HISTORY, HISTORY_DETAIL, GALLERY, DIAGNOSTICS, LICENCES, SESSION, SCAN, QUESTION }
 
 /**
  * Where the user is, and how they got there. Pure, so every rule is a unit test:
@@ -36,7 +39,7 @@ object Nav {
         Screen.HOME -> Tab.HOME
         Screen.AGENTS -> Tab.AGENTS
         Screen.CHAT -> Tab.CHAT
-        Screen.SETTINGS, Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES -> Tab.SETTINGS
+        Screen.SETTINGS, Screen.HISTORY, Screen.HISTORY_DETAIL, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES -> Tab.SETTINGS
         Screen.SESSION, Screen.SCAN, Screen.QUESTION -> null
     }
 
@@ -72,12 +75,14 @@ object Nav {
     /**
      * Where Back goes from [screen] with this [trail], or null when it should leave the app: a page below a tab returns
      * to its own root, and a tab root to the tab the user came from — never always Home (KN-22 S5). Without a recorded
-     * path the user came from Home, which is where the app opens.
+     * path the user came from Home, which is where the app opens. The history detail goes up to the list, not to Settings
+     * (KN-24 S1: the detail belongs to the list, and the list keeps its own way back).
      */
     fun back(screen: Screen, trail: List<Tab> = listOf(Tab.HOME)): Screen? = when {
         isRoot(screen) -> cameFrom(trail, tabOf(screen) ?: Tab.HOME)?.let(::screenOf)
         // A task that takes the whole screen (a session, the camera, an agent's question) is Home's business.
         screen == Screen.SESSION || screen == Screen.SCAN || screen == Screen.QUESTION -> Screen.HOME
+        screen == Screen.HISTORY_DETAIL -> Screen.HISTORY
         else -> tabOf(screen)?.let(::screenOf)
     }
 
@@ -102,4 +107,12 @@ object Nav {
             else -> screen
         }
     }
+
+    /**
+     * KN-24 S1: a history detail is only reachable while the decision it shows is still in the log — the reason
+     * [decisionPresent] is false is a list cleared meanwhile, a row pushed out by newer ones, or a selection that was never
+     * saved. Anything but a reachable detail goes back to the list, never to a card of nothing.
+     */
+    fun detailOrList(screen: Screen, decisionPresent: Boolean): Screen =
+        if (screen == Screen.HISTORY_DETAIL && !decisionPresent) Screen.HISTORY else screen
 }

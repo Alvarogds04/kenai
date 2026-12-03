@@ -19,6 +19,9 @@ class ScreenLayoutTest {
     private val settings get() = src("ui/SettingsScreens.kt")
     private val homePanel get() = src("ui/HomePanel.kt")
 
+    /** KN-24 T3: the history screens took a file of their own; the guards below follow them there. */
+    private val history get() = src("ui/HistoryScreen.kt")
+
     @Test fun settingsHoldsDisconnectGalleryOverlayAndTheRequiredNotice() {
         for (s in listOf(
             "R.string.action_unpair", "R.string.demo_leave", "R.string.gallery", "R.string.overlay_title",
@@ -40,9 +43,9 @@ class ScreenLayoutTest {
     }
 
     @Test fun activityShowsSentencesNeverTheCommand() {
-        val history = settings.substringAfter("fun HistoryScreen")
-        assertTrue(history.contains("HomeText.decision("))
-        assertFalse("no raw command or tool: command line", history.contains("d.command") || history.contains("Monospace"))
+        val activity = history.substringAfter("fun HistoryScreen")
+        assertTrue(activity.contains("HomeText.decision("))
+        assertFalse("no raw command or tool: command line", activity.contains("d.command") || activity.contains("Monospace"))
     }
 
     /** kenai-0.1 S9: the request hero, the strip and the sections say what agents do in sentences, never the raw status text. */

@@ -124,28 +124,56 @@ object StatusPolicy {
         s.soundOn && previous != null && previous != now && now == BotState.APPROVAL
 }
 
-/** One decision made on this phone. Kept only on this phone. */
-data class Decision(val agent: String, val tool: String, val command: String, val allowed: Boolean, val atMs: Long)
+/**
+ * One decision made on this phone. Kept only on this phone.
+ *
+ * [outcome] is what the detail says it became (KN-24 S2). A row written before that word existed has [DetailOutcome.UNKNOWN], and so
+ * does one this version cannot place: the phone never guesses what was decided (S3), not even from [allowed].
+ */
+data class Decision(
+    val agent: String,
+    val tool: String,
+    val command: String,
+    val allowed: Boolean,
+    val atMs: Long,
+    val outcome: DetailOutcome = DetailOutcome.UNKNOWN,
+)
 
-/** The phone's own list of decisions, newest first, at most 50. */
+/**
+ * The phone's own list of decisions, newest first, at most 50.
+ *
+ * A row is its fields joined by [COL], and rows are joined by [ROW]. KN-24 added the outcome word as the sixth and last field, which is
+ * an additive change the reader tolerates both ways: a row the previous version wrote has five fields and loads with
+ * [DetailOutcome.UNKNOWN], and a row this version writes reads back with its word. Nothing else changed, and a row that is corrupt or
+ * half written (an unknown number of fields, a time that is not one) is skipped while every other row stays.
+ */
 class DecisionLog(private val store: KeyValueStore, private val key: String = "decisions") {
     fun all(): List<Decision> {
         val raw = store.getString(key, "")
         if (raw.isEmpty()) return emptyList()
-        return raw.split(ROW).mapNotNull { row ->
-            val f = row.split(COL)
-            if (f.size != 5) return@mapNotNull null
-            val at = f[4].toLongOrNull() ?: return@mapNotNull null
-            Decision(f[0], f[1], f[2], f[3] == "1", at)
-        }
+        return raw.split(ROW).mapNotNull { decode(it) }
     }
 
     fun add(d: Decision) {
         val list = listOf(clean(d)) + all()
-        store.put(key, list.take(MAX).joinToString(ROW) { listOf(it.agent, it.tool, it.command, if (it.allowed) "1" else "0", it.atMs).joinToString(COL) })
+        store.put(key, list.take(MAX).joinToString(ROW) { encode(it) })
     }
 
     fun clear() = store.put(key, "")
+
+    /** One row, or null when it is not one: the number of fields is neither the old five nor today's six, or its time is not one. */
+    private fun decode(row: String): Decision? {
+        val f = row.split(COL)
+        if (f.size != FIELDS && f.size != FIELDS + 1) return null
+        val at = f[4].toLongOrNull() ?: return null
+        // Five fields: the previous version's row, whose outcome the phone does not know and does not invent (S3).
+        val outcome = if (f.size == FIELDS + 1) DetailOutcome.of(f[5]) else DetailOutcome.UNKNOWN
+        return Decision(f[0], f[1], f[2], f[3] == "1", at, outcome)
+    }
+
+    private fun encode(d: Decision) = listOf(
+        d.agent, d.tool, d.command, if (d.allowed) "1" else "0", d.atMs.toString(), d.outcome.stored,
+    ).joinToString(COL)
 
     private fun clean(d: Decision) = d.copy(
         agent = strip(d.agent).take(64), tool = strip(d.tool).take(64), command = strip(d.command).take(COMMAND_MAX),
@@ -157,6 +185,8 @@ class DecisionLog(private val store: KeyValueStore, private val key: String = "d
         const val MAX = 50
         /** Only the start of a command is kept: a long one could carry something private. */
         const val COMMAND_MAX = 120
+        /** The fields of a row before KN-24: agent, tool, command, the decision as 1 or 0, and the time. */
+        private const val FIELDS = 5
         private const val ROW = "\u001E"
         private const val COL = "\u001F"
     }

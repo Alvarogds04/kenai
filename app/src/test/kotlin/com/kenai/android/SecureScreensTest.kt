@@ -32,6 +32,15 @@ class SecureScreensTest {
         }
     }
 
+    /**
+     * KN-24 S5: the detail of a decision shows the request text the phone kept, so it hides like every screen that shows a
+     * request for permission. The list draws sentences and no command, so it stays visible, exactly as it was.
+     */
+    @Test fun theHistoryDetailIsHiddenBecauseItShowsTheRequest() {
+        assertTrue("the detail draws the request", needed(Screen.HISTORY_DETAIL))
+        assertFalse("the list draws sentences, never the command", needed(Screen.HISTORY))
+    }
+
     @Test fun otherScreensAreNotHidden() {
         for (s in listOf(Screen.HOME, Screen.SETTINGS, Screen.HISTORY, Screen.GALLERY, Screen.SESSION)) {
             assertFalse("$s", needed(s))
