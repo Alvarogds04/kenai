@@ -20,7 +20,7 @@ class WidgetPreviewTest {
             .associate { it.groupValues[1] to it.groupValues[2].replace("\\'", "'").replace("&amp;", "&") }
 
     /** Provider XML name to the name of its preview. */
-    private val providers = listOf("list", "big", "alert", "ring", "today", "mood", "glance")
+    private val providers = listOf("big", "ring", "glance")
 
     /** The provider file of a Widget: the summary widget keeps the name it has always had. */
     private fun infoName(name: String) = if (name == "glance") "kenai_widget_info" else "kenai_${name}_widget_info"
@@ -68,7 +68,7 @@ class WidgetPreviewTest {
             val d = strings.getValue(desc)
             assertTrue("$n label is empty", l.isNotBlank())
             assertTrue("$n description is empty", d.isNotBlank())
-            // Short enough for the picker; the four retired ones carry the " (retired)" suffix KN-13 L6 asks for.
+            // Short enough for the picker.
             assertTrue("$n label '$l' is long", l.length <= 28)
             assertTrue("$n description '$d' is long", d.length <= 60)
             assertFalse("$n description spans lines", d.contains("\n") || d.contains("\\n"))
@@ -82,9 +82,7 @@ class WidgetPreviewTest {
 
     @Test fun theNamesAreTheOnesInTheBrief() {
         val expected = mapOf(
-            "widget_list_label" to "All your agents (retired)", "widget_big_label" to "Big status",
-            "widget_alert_label" to "Approvals waiting (retired)", "widget_ring_label" to "Plan usage",
-            "widget_today_label" to "Finished today (retired)", "widget_mood_label" to "Agents' mood (retired)",
+            "widget_big_label" to "Big status", "widget_ring_label" to "Plan usage",
             "widget_activity_label" to "Sessions & activity",
         )
         for ((k, v) in expected) assertEquals(k, v, strings[k])
@@ -132,10 +130,7 @@ class WidgetPreviewTest {
 
     @Test fun theSampleDataIsTheOneInTheBrief() {
         fun text(n: String) = Regex("""@string/(\w+)""").findAll(preview(n)).map { strings.getValue(it.groupValues[1]) }.toList()
-        // «Sesiones y actividad» and the retired List show the same card, so they share one picture: header, rows with the engine's own
-        // counter (`3/8`, real data only) and the approximate finished-today line.
-        fun markup(x: String) = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL).replace(x, "").trim()
-        assertEquals("the retired List draws exactly the same card", markup(preview("glance")), markup(preview("list")))
+        // «Sesiones y actividad»: header, rows with the engine's own counter (`3/8`, real data only) and the approximate finished-today line.
         assertEquals(
             listOf("2 agents working", "Claude Code", "Working", "3/8", "Codex", "Thinking", "Gemini CLI", "Idle", "3 finished today · approx., this phone"),
             text("glance"),
@@ -147,45 +142,37 @@ class WidgetPreviewTest {
             text("big"),
         )
         assertEquals(listOf("68%", "Claude · 5 h"), text("ring"))
-        // The retired Today and Mood show the small retired card (KN-13 L6, S3): one line saying where their function went.
-        assertEquals(listOf("Retired widget · now in «Sessions & activity»"), text("today"))
-        assertEquals("the two retired cards are the same card", markup(preview("today")), markup(preview("mood")))
-        // The tones of the samples: working blue, resting muted.
+        // The tones of the samples: working blue.
         assertTrue(preview("big").contains("preview_char_working") && preview("big").contains("widget_tint_working"))
         assertEquals("six tiles", 6, Regex("""@drawable/widget_tile_bg"""").findAll(preview("big")).count())
         assertEquals("two thin bars", 2, Regex("""@drawable/preview_bar_calm"""").findAll(preview("big")).count())
         assertFalse("no speech bubble", preview("big").contains("bubble", ignoreCase = true))
         assertTrue(preview("glance").contains("preview_char_working") && preview("glance").contains("widget_tint_working"))
-        assertTrue(preview("today").contains("preview_char_idle") && preview("today").contains("widget_tint_muted"))
         assertTrue(preview("ring").contains("preview_ring_68"))
     }
 
-    @Test fun theAlertPreviewIsTheWaitingSampleOnTheNewCard() {
-        // The retired Approvals widget (KN-13 L6) shows «Sesiones y actividad»: the picker shows exactly what the WAITING sample plans, in
-        // the same order: the headline, the badge of what the phone holds, the rows, the pending rows, the button and the today line.
+    @Test fun theWaitingSampleHoldsTwoPendingRowsUnderOneBadge() {
+        // The alert preview left with its provider (KN-26), but what the waiting sample plans is what the surviving card draws: the same
+        // headline, badge, rows, pending rows (one dot each), the button and the today line, in the same order.
         val plan = com.kenai.android.core.ActivityPlan.of(
             com.kenai.android.core.WidgetData.sample(com.kenai.android.core.WidgetSample.WAITING),
             com.kenai.android.core.ActivityPlan.ROWS_LARGE,
             com.kenai.android.core.Words.EN,
         )
-        val shown = Regex("""@string/(\w+)""").findAll(preview("alert")).map { strings.getValue(it.groupValues[1]) }.toList()
-        val expected = listOf(plan.headline) + listOfNotNull(plan.badge?.toString()) +
+        val parts = listOfNotNull(plan.headline, plan.badge?.toString(), plan.button, plan.today) +
             plan.rows.flatMap { listOf(it.name, it.stateWord) } +
-            plan.pending.flatMap { listOf(it.name, it.word) } +
-            listOfNotNull(plan.button) + listOfNotNull(plan.today)
-        assertEquals(expected, shown)
+            plan.pending.flatMap { listOf(it.name, it.word) }
+        // Every part of the plan has a word to show: nothing is dropped on the way to the card.
+        for (part in parts) assertTrue("$part is planned", part.isNotBlank())
         // Two things wait, so two pending rows and a badge that says two (T18: the count and the rows agree).
         assertEquals(2, plan.badge)
         assertEquals(2, plan.pending.size)
         assertEquals(WidgetTone.ATTENTION, plan.tone)
-        assertTrue(preview("alert").contains("widget_card_attention") && preview("alert").contains("widget_tint_attention"))
-        // One dot per session row and one per pending row, and the button in the waiting tone with the badge's dark text.
-        val xml = preview("alert")
-        assertEquals(plan.rows.size + plan.pending.size, Regex("""@drawable/widget_dot""").findAll(xml).count())
-        assertTrue(xml.contains("""android:background="@drawable/widget_badge_bg"""") && xml.contains("""android:textColor="@color/widget_on_tone""""))
-        assertTrue(xml.contains("""android:minHeight="@dimen/widget_row_min""""))
-        // Nothing of the old alert's own sentences survives in the picture: the merged card says states and pending words only.
-        for (gone in listOf("2 wait for you", "Your PC")) assertFalse(gone, shown.contains(gone))
+        // The badge of what the phone holds sits in the header of the surviving card, in the shared waiting tone.
+        assertTrue(read(res + "layout/widget_glance.xml").contains("""android:background="@drawable/widget_badge_bg""""))
+        assertTrue(File(res + "drawable/widget_badge_bg.xml").readText().contains("@color/widget_tone_attention"))
+        // Nothing of the old alert's own sentences survives in the plan: states and pending words only.
+        for (gone in listOf("2 wait for you", "Your PC")) assertFalse(gone, parts.contains(gone))
     }
 
     @Test fun theBadgeFitsTheHeaderAtTheNarrowestTheCardCanBe() {
@@ -200,16 +187,6 @@ class WidgetPreviewTest {
         val header = read("${res}layout/widget_glance.xml").substringAfter("""@+id/glance_headline""").substringBefore("/>")
         assertTrue(header, header.contains("""android:ellipsize="end"""") && header.contains("""android:maxLines="1""""))
         assertTrue(header, header.contains("""android:layout_weight="1""""))
-    }
-
-    @Test fun theBadgeAndTheAlertAreOrange() {
-        // The merged card shows the badge in its header.
-        assertTrue(preview("alert").contains("@drawable/widget_badge_bg"))
-        // The badge is the waiting tone from the shared palette, not a literal of its own.
-        assertTrue(File(res + "drawable/widget_badge_bg.xml").readText().contains("@color/widget_tone_attention"))
-        // The count is a small badge with the dark text on the waiting tone, not the old 20sp sentence the alert drew.
-        assertTrue(preview("alert").contains("""android:text="@string/widget_sample_two""""))
-        assertFalse(preview("alert").contains("@color/widget_tone_attention_text"))
     }
 
     // ── The vector Koda ────────────────────────────────────────────────────────────────────────────
@@ -277,8 +254,8 @@ class WidgetPreviewTest {
     // ── The initial layout is never a blank box ────────────────────────────────────────────────────
 
     @Test fun everyInitialLayoutShowsCharacterOrAFaceAndAShortLineUntilTheFirstUpdate() {
-        // The three Widgets that still have a layout of their own; the four KN-13 retired draw «Sesiones y actividad»'s card or the retired
-        // card, and the test above already checks that their initial layout is the one their provider names (KN-34 S1).
+        // The three Widgets that still have a layout of their own (KN-26: the four KN-13 shells went with their provider files); the test
+        // above already checks that each provider's initial layout exists.
         val real = mapOf("big" to "big", "ring" to "ring", "glance" to "glance")
         for ((n, layout) in real) {
             val xml = read("${res}layout/widget_$layout.xml")

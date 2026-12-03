@@ -32,7 +32,8 @@ class WidgetResourcesCleanTest {
 
     @Test fun noWidgetLayoutHasCharacterDataOutsideAttributes() {
         val files = widgetFiles("layout", "widget_")
-        assertTrue("the widget layouts were found", files.size >= 10)
+        // KN-26: three cards and their three picker previews; the four retired shells went with their provider files.
+        assertTrue("the widget layouts were found", files.size >= 6)
         for (f in files) assertEquals("${f.name} has stray text", emptyList<String>(), strayText(f))
     }
 

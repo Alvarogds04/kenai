@@ -43,18 +43,16 @@ class WidgetButtonsTest {
         }
     }
 
-    @Test fun theButtonsAreLighterCirclesAndRoundedTilesInBothModes() {
+    @Test fun theButtonsAreLighterTilesInBothModes() {
         val dark = read(res + "values/colors.xml")
         val light = read(res + "values-notnight/colors.xml")
         assertTrue(dark.contains("""<color name="widget_button">#1FFFFFFF</color>"""))
         assertTrue(light.contains("""<color name="widget_button">#14000000</color>"""))
-        assertTrue(read(res + "drawable/widget_button_bg.xml").contains("""android:shape="oval""""))
         assertEquals(16.0, dimens.getValue("widget_tile_radius"), 0.0)
         assertTrue(read(res + "drawable/widget_tile_bg.xml").contains("@dimen/widget_tile_radius"))
         // Tinted orange while something waits.
         val waiting = read(res + "drawable/widget_tile_bg_attention.xml")
         assertTrue(waiting.contains("@color/widget_tint_attention") && waiting.contains("@color/widget_tone_attention"))
-        assertTrue("round buttons of 36 to 40dp", dimens.getValue("widget_button") in 36.0..40.0)
     }
 
     @Test fun everyButtonHasAShortLabelAndADescription() {
@@ -230,9 +228,9 @@ class WidgetButtonsTest {
         assertEquals("Review request", strings["action_review"])
         // Hidden until something waits, so the calm card is not a card with an empty button.
         assertEquals("gone", button.getAttribute("android:visibility"))
-        val src = read(main + "app/WaitingAlertWidget.kt")
+        val src = read(main + "app/GlanceWidget.kt")
         for (word in listOf("PendingLaunch", "launch.request", "ActionReceiver", "approve", "Allow", "Deny", "decide", "BiometricGate", "putExtra")) {
-            assertFalse("WaitingAlertWidget uses $word", src.contains(word, ignoreCase = word != "Allow" && word != "Deny"))
+            assertFalse("GlanceWidget uses $word", src.contains(word, ignoreCase = word != "Allow" && word != "Deny"))
         }
     }
 

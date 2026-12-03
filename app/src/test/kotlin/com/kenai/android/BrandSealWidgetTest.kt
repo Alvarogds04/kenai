@@ -120,7 +120,8 @@ class BrandSealWidgetTest {
             "brand_seal_codex" to "widget_sample_codex",
             "brand_seal_gemini" to "widget_sample_gemini",
         )
-        for (name in listOf("widget_preview_glance", "widget_preview_list")) {
+        // KN-26: the retired List's preview went with its provider; the surviving card's preview carries all three seals.
+        for (name in listOf("widget_preview_glance")) {
             val xml = read("${res}layout/$name.xml")
             val rows = Regex("""<LinearLayout\s+android:layout_width="match_parent"\s+android:layout_height="@dimen/widget_row_min".*?</LinearLayout>""", RegexOption.DOT_MATCHES_ALL).findAll(xml).toList()
             assertEquals("$name: the three sample rows", 3, rows.size)
