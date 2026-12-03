@@ -41,6 +41,24 @@ object Licences {
     /** The shape of a row of the notice's library list: "- coordinate version, SPDX id". */
     private val ROW = Regex("""^- (\S+:\S+) (\S+), (\S+)$""")
 
+    /** The blocks of a licence text as it is shown: [paragraphs], with the library list's own rows taken out of it (S4). */
+    fun readable(text: String): List<String> = paragraphs(text)
+        .map { block -> block.lines().filterNot { ROW.matches(it.trim()) }.joinToString("\n").trim() }
+        .filter { it.isNotBlank() }
+
+    /** A numbered heading of NOTICES.txt ("1. The code"): the shape its sections are cut at. */
+    private val HEADING = Regex("""^\d+\.\s+""")
+
+    /** The blocks of NOTICES.txt that belong to section [number], its heading included; empty when it has no such section. */
+    fun section(notice: String, number: Int): List<String> {
+        val sections = mutableListOf<MutableList<String>>()
+        for (block in paragraphs(notice)) {
+            if (HEADING.containsMatchIn(block.lineSequence().first())) sections.add(mutableListOf(block))
+            else sections.lastOrNull()?.add(block)
+        }
+        return sections.firstOrNull { it.first().startsWith("$number.") } ?: emptyList()
+    }
+
     /** The library rows NOTICES.txt carries, in the order it lists them. */
     fun listed(notice: String): List<Library> = notice.lines().mapNotNull { line ->
         ROW.find(line.trim())?.let { Library(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }
@@ -51,9 +69,16 @@ object Licences {
 
     /** Every way the table and the notice disagree, in the words a failing test prints; empty when they agree (S5, T3). */
     fun differences(notice: String): List<String> {
-        val fromFile = listed(notice).associateBy { it.coordinate }
+        val rows = listed(notice)
+        val fromFile = rows.associateBy { it.coordinate }
         val typed = LIBRARIES.associateBy { it.coordinate }
         return buildList {
+            // A coordinate listed twice collapses into one row when the maps are built, so an earlier conflicting row would hide
+            // behind a matching one. The duplicates are named before anything is compared, whatever the rest says.
+            rows.groupBy { it.coordinate }.filterValues { it.size > 1 }.keys.sorted()
+                .forEach { add("NOTICES.txt lists $it more than once") }
+            LIBRARIES.groupBy { it.coordinate }.filterValues { it.size > 1 }.keys.sorted()
+                .forEach { add("the table lists $it more than once") }
             (fromFile.keys - typed.keys).sorted().forEach { add("NOTICES.txt names $it and the table does not") }
             (typed.keys - fromFile.keys).sorted().forEach { add("the table lists $it and NOTICES.txt does not") }
             for ((coordinate, row) in typed) {

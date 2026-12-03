@@ -112,6 +112,23 @@ class LicencesTest {
         assertTrue(grown.toString(), grown.contains("NOTICES.txt names com.example:new and the table does not"))
     }
 
+    /**
+     * S5, the advisory of WU1's review: a coordinate listed twice would let the later row hide an earlier disagreement, because
+     * the comparison collapses both rows into one. The duplicate is named before anything is compared, so it fails either way.
+     */
+    @Test fun aDuplicateCoordinateIsNamedEvenWhenItsLastRowAgrees() {
+        val agrees = asset("NOTICES.txt") + "\n- androidx.activity:activity-compose 1.9.3, Apache-2.0"
+        assertEquals(
+            "a duplicate coordinate is named, not collapsed away",
+            listOf("NOTICES.txt lists androidx.activity:activity-compose more than once"), Licences.differences(agrees),
+        )
+        // an earlier conflicting row followed by a matching one is the case that used to pass silently
+        val hidden = asset("NOTICES.txt") +
+            "\n- androidx.activity:activity-compose 9.9.9, Apache-2.0\n- androidx.activity:activity-compose 1.9.3, Apache-2.0"
+        val said = Licences.differences(hidden)
+        assertTrue(said.toString(), said.contains("NOTICES.txt lists androidx.activity:activity-compose more than once"))
+    }
+
     /** S2: a library that declares no licence says so; no identifier is invented and there is no text to open. */
     @Test fun aLibraryThatDeclaresNoLicenceIsUnknownNotAGuess() {
         val row = Licences.listed("- com.example:undisclosed 1.0, unknown").single()
@@ -119,8 +136,35 @@ class LicencesTest {
         assertNull("unknown points at no licence text", row.text)
     }
 
-    @Test fun theScreenShowsTheThreeFilesInOrder() {
-        assertEquals(listOf("NOTICES.txt", "MIT.txt", "Apache-2.0.txt"), Licences.FILES)
+    /**
+     * S4 (KN-25 T2): the machine-readable library list of NOTICES.txt is not shown as raw text, because the «Bibliotecas · licencia»
+     * table is that list as data. Only its rows go; the sentence that introduces them and every other block of the notice stay.
+     */
+    @Test fun theLibraryListIsTheOnlyThingTheReadableTextLeavesOut() {
+        val notice = asset("NOTICES.txt")
+        assertTrue("the file still carries the list", Licences.paragraphs(notice).any { it.contains("- androidx.activity:activity-compose 1.9.3, Apache-2.0") })
+        val shown = Licences.readable(notice)
+        for (row in Licences.listed(notice)) assertFalse("${row.coordinate} is the table's, not raw text", shown.any { it.contains(row.coordinate) })
+        assertTrue("the sentence that introduces the list stays", shown.any { it.contains("The libraries this build depends on") })
+        assertTrue("the brand notice stays (KN-21)", shown.any { it.contains("NOT been done") })
+        assertTrue("nothing else is lost", Licences.paragraphs(notice).all { shown.any { s -> s.contains(it.lines().first()) } })
+    }
+
+    /** S1 (KN-25 T2): the notice's sections, so the screen can show the MIT notice in section 1 next to its full text. */
+    @Test fun theNoticeIsCutIntoItsNumberedSections() {
+        val notice = asset("NOTICES.txt")
+        val first = Licences.section(notice, 1)
+        assertEquals("1. The code", first.first())
+        assertTrue(first.toString(), first.any { it.contains("released under the MIT License") })
+        assertTrue("section 1 does not reach the next heading", first.none { it.startsWith("2.") })
+        assertTrue("the MIT code's holder is named", first.any { it.contains("Copyright (c) 2026 Rhytam Biswas") })
+        assertEquals("a heading of its own", "5. The agents' brand marks", Licences.section(notice, 5).first().substringBefore("\n"))
+        assertEquals(emptyList<String>(), Licences.section(notice, 9))
+        // the file's opening (its own title and the line under it) belongs to no numbered section
+        assertEquals(emptyList<String>(), Licences.section(notice, 0))
+    }
+
+    @Test fun theScreenShowsTheThreeFilesInOrder() {        assertEquals(listOf("NOTICES.txt", "MIT.txt", "Apache-2.0.txt"), Licences.FILES)
         for (f in Licences.FILES) assertTrue("$f is bundled", File("src/main/assets/licenses/$f").length() > 500)
         val text = Licences.FILES.joinToString("\n\n") { asset(it) }
         val p = Licences.paragraphs(text)

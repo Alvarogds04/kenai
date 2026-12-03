@@ -6,7 +6,13 @@
     <string name="about_unofficial">Kenai para Android. Parte de su código viene de Coucou for Android, de Rhytam Biswas (MIT License).</string>
     <string name="about_repo">github.com/Alvarogds04/kenai</string>
     <string name="licences_title">Licencias</string>
-    <string name="licences_intro">El código de Kenai tiene licencia MIT; parte viene de Coucou for Android (MIT). Las bibliotecas aparecen con su licencia.</string>
+    <string name="licences_mit_title">Kenai para Android es software libre</string>
+    <string name="licences_section_open">Código abierto</string>
+    <string name="licences_contribute">Cómo contribuir y cómo informar un problema</string>
+    <string name="licences_section_libraries">Bibliotecas · licencia</string>
+    <string name="licences_version">Versión %1$s</string>
+    <string name="licences_unknown">Sin licencia declarada</string>
+    <string name="licences_section_notices">Avisos legales</string>
     <string name="about_assets">Kenai no usa el nombre de Coucou, el personaje Mochi, el ícono de Coucou ni sus sonidos, que son © Louis Raillé. El código tomado de Coucou for Android es © Rhytam Biswas y se publica bajo la MIT License.</string>
     <string name="action_allow">Permitir</string>
     <string name="action_deny">Denegar</string>
