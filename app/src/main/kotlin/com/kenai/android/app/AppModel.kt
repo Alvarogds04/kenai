@@ -14,6 +14,7 @@ import com.kenai.android.core.ChatTab
 import com.kenai.android.core.ChatTabState
 import com.kenai.android.core.Decision
 import com.kenai.android.core.DecisionLog
+import com.kenai.android.core.DetailOutcome
 import com.kenai.android.core.KeyValueStore
 import com.kenai.android.core.IslandPlan
 import com.kenai.android.core.OverlayChoice
@@ -922,7 +923,14 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         val now = android.os.SystemClock.elapsedRealtime()
         if (ok && request != null) {
             // The phone's own history never keeps the command: a label and at most the program's name.
-            recordDecision(Decision(agentName(request.pillId), request.tool, com.kenai.android.core.SafeText.requestLabel(request.tool, request.command), allow, System.currentTimeMillis()))
+            // KN-24 T2: the row also says what was decided, so its detail can show it without guessing.
+            recordDecision(
+                Decision(
+                    agentName(request.pillId), request.tool,
+                    com.kenai.android.core.SafeText.requestLabel(request.tool, request.command),
+                    allow, System.currentTimeMillis(), DetailOutcome.sent(allow),
+                ),
+            )
             // Sending until the computer says it got it (onApprovalResolved); the buzz waits for that too.
             outcomes.decided(request, allow, now, System.currentTimeMillis(), expiresAtWall(fingerprint))
             showOutcome()

@@ -26,3 +26,41 @@ app/src/main/kotlin/com/kenai/android/core/HistoryDetail.kt (new), app/src/main/
 
 ## Log
 - L1 (human): «vamos en paralelo todo lo que necesites». Stories started in parallel on `release/0.2`: KN-19, KN-20, KN-21, KN-22, KN-24, KN-25, KN-26, KN-28, KN-34.
+- L2 (coordinador): decisiones de las cuatro preguntas abiertas, tomadas con un criterio conservador y **abiertas al veto del humano**:
+  1. Responder una pregunta **no** deja fila en Actividad en esta historia: solo se guardan las aprobaciones, como hoy. El tipo de
+     resultado puede reservar el caso «elegido» por si el detalle ya lo dibuja, pero no se guarda nada nuevo para él.
+  2. El texto guardado del pedido mantiene el tope de hoy, 120 caracteres, y no se guarda nada más (privacidad y espacio en el
+     teléfono); cuando falte, el detalle escribe «desconocido» (S3).
+  3. El detalle será una pantalla propia, que vuelve con el botón atrás del sistema (T3, unidad siguiente).
+  4. No hay filtro nuevo en esta historia: «la lista conserva la posición y el filtro» (S4) son los mismos grupos por día de
+     siempre (T4, unidad siguiente).
+- L3 (WU1, T1 y T2; S2 y S3): el núcleo puro, sin UI, sin ruta y sin posición de lista (T3 y T4 no se tocaron).
+  - `core/HistoryDetail.kt` (nuevo): `DetailOutcome` (allowed / denied / chosen / expired / unknown, con `stored` como palabra
+    estable en disco, no el ordinal) y `HistoryDetail.of(Decision, zona)` → `HistoryDetailPlan` (agente, hora «14:41», resultado y
+    el texto del pedido). Lo que falta sale `null` o `UNKNOWN`; la hora sin tiempo (`atMs <= 0`) también, para no decir «01:00».
+    Nada se rellena: S3 se cumple en el único punto donde se decide qué se muestra.
+  - `Decision` gana `outcome: DetailOutcome = DetailOutcome.UNKNOWN` al final (aditivo: las construcciones posicionales existentes
+    siguen compilando) y `DecisionLog` escribe una sexta palabra al final de la fila y la lee.
+  - Migración (riesgo alto, ítem 1), en una sola función `decode`, tolerante en ambos sentidos: **cinco** campos es la fila que
+    escribió la versión anterior y se lee entera, con `outcome = UNKNOWN` (nunca `allowed`/`denied`: el teléfono no adivina);
+    **seis** campos lee la palabra con `DetailOutcome.of`, y cualquier palabra que no sea exactamente una de las cuatro —vacía,
+    `sending`, `failed`, con espacio de más, de otro idioma— es `UNKNOWN`. Cualquier otro número de campos, o un tiempo que no es un
+    número, es una fila corrupta o a medio escribir: se descarta **esa** fila y las demás se leen igual. `add` sigue reescribiendo la
+    lista como hoy (necesario para anteponer), y las filas viejas se reescriben con sus cinco campos intactos más la palabra vacía:
+    no se pierde ni se cambia ningún dato, y al releer siguen en `UNKNOWN`.
+  - `app/AppModel.kt`: al guardar la fila escribe `DetailOutcome.sent(allow)`, el resultado que esa decisión sí tiene (permitido o
+    denegado según lo que se envió); nunca escribe `UNKNOWN` en una fila nueva. `CHOSEN` queda reservado y sin escritor (L2.1).
+  - Textos: la copy no va en esta unidad. La palabra que lee la persona («permitido», «denegado», «elegido», «vencido»,
+    «desconocido») se añade a `i18n/` en T3, cuando exista la pantalla que la dibuja; aquí solo el vocabulario, ya en español neutro
+    en el KDoc. `node scripts/gen-strings.mjs --check` pasa sin cambios.
+  - Pruebas: `HistoryDetailTest` (nuevo, 10) cubre cada palabra, la palabra inventada, texto y agente ausentes, el texto largo, la
+    hora sin tiempo, la fila vacía y la zona horaria. `UserSettingsTest` (+93 líneas) usa como fixture **la serialización exacta de
+    la versión anterior** copiada del `add` viejo (cinco campos, `1`/`0`, `\u001F` y `\u001E`): fila vieja leída entera con
+    `UNKNOWN`, fila vieja intacta tras añadir una nueva, ida y vuelta de las cinco palabras, fila corrupta / corta / con campos de
+    más / separador final, y el modelo escribiendo `DetailOutcome.sent(allow)`. 1349 pruebas, 0 fallos, 3 omitidas.
+  - Verificación: `node scripts/gen-strings.mjs --check` → 0; `./gradlew --offline -q :app:testDebugUnitTest` → 0 (1349/0/3);
+    `./gradlew --offline -q :app:assembleDebug` → 0. RED: la tarea de pruebas no compilaba (no existían `DetailOutcome` ni
+    `Decision.outcome`), que es el fallo esperado del API nuevo; GREEN: todo verde. Diff: 349 líneas en total (193 en archivos
+    existentes, de ellas 38 de este documento, y 156 en los dos nuevos), de las que 186 son pruebas.
+  - UNVERIFIED on a device: que una fila escrita por la versión anterior de verdad esté en el teléfono y se lea al actualizar; en
+    JVM solo se prueba con la cadena exacta que esa versión escribía.

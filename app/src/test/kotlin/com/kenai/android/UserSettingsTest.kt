@@ -5,6 +5,7 @@ import com.kenai.android.core.ChatTextSize
 import com.kenai.android.core.ChatTitles
 import com.kenai.android.core.Decision
 import com.kenai.android.core.DecisionLog
+import com.kenai.android.core.DetailOutcome
 import com.kenai.android.core.HistoryDays
 import com.kenai.android.core.KeyValueStore
 import com.kenai.android.core.QuietHours
@@ -26,6 +27,16 @@ class UserSettingsTest {
         override fun getString(key: String, default: String) = map[key] as? String ?: default
         override fun put(key: String, value: Any) { map[key] = value }
     }
+
+    //
+    // The exact row the previous app version wrote, copied from DecisionLog.add() as it was: five fields, the decision as 1 or 0,
+    // and the time, joined by the column separator; rows are joined by the row separator. Fixtures below use this and nothing else,
+    // so a format change has to keep reading what is already on the phone (KN-24 S3, high risk item 1).
+    private val COL = "\u001F"
+    private val ROW = "\u001E"
+
+    private fun previousRow(agent: String, tool: String, command: String, allowed: Boolean, atMs: Long) =
+        listOf(agent, tool, command, if (allowed) "1" else "0", atMs.toString()).joinToString(COL)
 
     private val noon = 12 * 60
     private val night = 23 * 60
@@ -188,6 +199,88 @@ class UserSettingsTest {
         assertEquals(DecisionLog.COMMAND_MAX, d.command.length)
         assertEquals("A b", d.agent)
         assertFalse(d.allowed)
+    }
+
+    @Test fun aRowThePreviousVersionWroteStillReadsAndItsOutcomeIsUnknown() {
+        val disk = Memory()
+        disk.put("decisions", listOf(
+            previousRow("Claude Code", "Bash", "Ejecutar un comando · npm", true, 1_759_490_460_000),
+            previousRow("Codex", "Edit", "Editando archivos", false, 1_759_404_060_000),
+        ).joinToString(ROW))
+        val all = DecisionLog(disk).all()
+        // Every field it had is still there, in order, and nothing is invented for the one it did not have: not even from «allowed».
+        assertEquals(
+            listOf(
+                Decision("Claude Code", "Bash", "Ejecutar un comando · npm", true, 1_759_490_460_000, DetailOutcome.UNKNOWN),
+                Decision("Codex", "Edit", "Editando archivos", false, 1_759_404_060_000, DetailOutcome.UNKNOWN),
+            ),
+            all,
+        )
+    }
+
+    @Test fun aNewDecisionLandsNextToTheOldRowsAndNeverRewritesWhatTheySaid() {
+        val disk = Memory()
+        disk.put("decisions", previousRow("Claude Code", "Bash", "npm test", true, 1_000))
+        DecisionLog(disk).add(Decision("Codex", "Edit", "Editando archivos", false, 2_000, DetailOutcome.DENIED))
+        // Read again from the store: what the phone holds now, not what the writer had in memory.
+        val all = DecisionLog(disk).all()
+        assertEquals(
+            listOf(
+                Decision("Codex", "Edit", "Editando archivos", false, 2_000, DetailOutcome.DENIED),
+                Decision("Claude Code", "Bash", "npm test", true, 1_000, DetailOutcome.UNKNOWN),
+            ),
+            all,
+        )
+    }
+
+    @Test fun everyOutcomeWordTheDetailCanSaySurvivesThePhone() {
+        for (outcome in DetailOutcome.entries) {
+            val disk = Memory()
+            DecisionLog(disk).add(Decision("A", "Bash", "ls", true, 1, outcome))
+            assertEquals(outcome, DecisionLog(disk).all().single().outcome)
+        }
+    }
+
+    @Test fun aCorruptOrHalfWrittenRowIsSkippedAndTheOthersStay() {
+        val disk = Memory()
+        disk.put("decisions", listOf(
+            "basura", // not a row at all
+            previousRow("A", "Bash", "ls", true, 1), // the previous version's row
+            "B${COL}Bash${COL}rm -rf${COL}1${COL}no-es-una-hora${COL}denied", // half written: the time is gone
+            "C${COL}Bash${COL}ls${COL}0${COL}2", // a new row cut short: no outcome
+            "D${COL}Bash${COL}ls${COL}0${COL}3${COL}denied${COL}extra", // more fields than the phone knows
+            "E${COL}Bash${COL}ls${COL}0${COL}4${COL}denied", // a whole new row
+            "", // a trailing separator
+        ).joinToString(ROW))
+        val all = DecisionLog(disk).all()
+        assertEquals(listOf("A", "C", "E"), all.map { it.agent })
+        assertEquals(listOf(DetailOutcome.UNKNOWN, DetailOutcome.UNKNOWN, DetailOutcome.DENIED), all.map { it.outcome })
+    }
+
+    @Test fun onlyTheFourWordsAreReadAndAnythingElseIsUnknown() {
+        val disk = Memory()
+        disk.put("decisions", listOf("allowed", "denied", "chosen", "expired", "sending", "failed", "").mapIndexed { i, word ->
+            "A${COL}Bash${COL}ls${COL}1${COL}${i + 1}${COL}$word"
+        }.joinToString(ROW))
+        assertEquals(
+            listOf(
+                DetailOutcome.ALLOWED, DetailOutcome.DENIED, DetailOutcome.CHOSEN, DetailOutcome.EXPIRED,
+                DetailOutcome.UNKNOWN, DetailOutcome.UNKNOWN, DetailOutcome.UNKNOWN,
+            ),
+            DecisionLog(disk).all().map { it.outcome },
+        )
+    }
+
+    /**
+     * KN-24 T2: the phone writes the outcome it has — the one its own decision produced — and never a word the detail would have to
+     * guess at. The model needs Android to exist, so it is read as a source, as the other guards here do.
+     */
+    @Test fun theModelRecordsTheOutcomeItsDecisionHas() {
+        val model = java.io.File("src/main/kotlin/com/kenai/android/app/AppModel.kt").readText()
+        val decided = model.substringAfter("if (ok && request != null) {").substringBefore("// Sending until")
+        assertTrue(decided.contains("recordDecision("))
+        assertTrue(decided.contains("DetailOutcome.sent(allow)"))
+        assertFalse("a row never starts out unknown", decided.contains("DetailOutcome.UNKNOWN"))
     }
 
     @Test fun clearingEmptiesTheHistory() {
