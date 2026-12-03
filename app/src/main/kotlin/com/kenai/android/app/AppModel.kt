@@ -96,7 +96,7 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     /** Set only by LaunchActivity (not exported), read by MainActivity: see [com.kenai.android.core.PendingLaunch]. */
     val launch = com.kenai.android.core.PendingLaunch()
 
-    /** Agent tasks finished today, for the Today widget. Kept on this phone only (see [TodayStore]). */
+    /** Agent tasks finished today, for the finished-today line of «Sesiones y actividad». Kept on this phone only (see [TodayStore]). */
     private val todayCounter = com.kenai.android.core.TodayCounter(TodayStore(context))
 
     var mode by mutableStateOf(Mode.NONE); private set

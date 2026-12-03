@@ -380,5 +380,6 @@
     <string name="widget_activity_label">Sesiones y actividad</string>
     <string name="widget_sample_progress">3/8</string>
     <string name="settings_section_widgets">Widgets</string>
-    <string name="settings_widgets_intro">En esta versión se retiraron cuatro widgets. Aquí está dónde vive ahora cada uno:</string>
+    <string name="settings_widgets_intro">En esta versión se retiraron seis widgets. Aquí está dónde vive ahora cada uno:</string>
+    <string name="settings_widgets_exist">Los widgets que puedes añadir ahora son «%1$s», «%2$s» y «%3$s».</string>
 </resources>

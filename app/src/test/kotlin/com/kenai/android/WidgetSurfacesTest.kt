@@ -84,6 +84,26 @@ class WidgetSurfacesTest {
         assertFalse("the retired card's layout is back", File("src/main/res/layout/widget_retired.xml").exists())
     }
 
+    /**
+     * KN-26 (S3, S4): the label the manifest gives each surviving provider is what the picker shows, and Ajustes → Widgets names those same
+     * three, by their own labels. One story, one list: the section cannot name a Widget nobody can add, and cannot forget one that is there.
+     */
+    @Test fun theWidgetsSectionNamesExactlyTheWidgetsThePickerOffers() {
+        val offered = widgets.map { (cls, _) ->
+            Regex("""android:name="\.app\.$cls"[^>]*android:label="@string/(\w+)""").find(manifest)!!.groupValues[1]
+        }.toSet()
+        assertEquals("two providers share a label", widgets.size, offered.size)
+        val section = read(main + "ui/SettingsScreens.kt")
+            .substringAfter("R.string.settings_section_widgets").substringBefore("R.string.settings_section_more")
+        val named = Regex("""R\.string\.(widget_\w+_label)""").findAll(section).map { it.groupValues[1] }.toSet()
+        assertEquals("Ajustes and the picker disagree on which Widgets exist", offered, named)
+        // The labels are real strings in both languages, so the section cannot show a name the system does not have.
+        for (locale in listOf("values", "values-es")) {
+            val table = read("src/main/res/$locale/strings.xml")
+            for (key in offered) assertTrue("$locale has no $key", table.contains("""name="$key""""))
+        }
+    }
+
     /** KN-26 (S1): no word of a withdrawn Widget survives in either language, so nothing can offer one again by its name. */
     @Test fun theWordsOfTheWithdrawnWidgetsAreGone() {
         val tables = File("../i18n/app-strings.json").readText() + File("../i18n/app-strings.es.json").readText()

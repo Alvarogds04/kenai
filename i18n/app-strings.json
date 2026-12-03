@@ -380,6 +380,7 @@
     "widget_activity_label": "Sessions & activity",
     "widget_sample_progress": "3/8",
     "settings_section_widgets": "Widgets",
-    "settings_widgets_intro": "Four widgets retired in this version. Here is where each one lives now:"
+    "settings_widgets_intro": "Six widgets retired in this version. Here is where each one lives now:",
+    "settings_widgets_exist": "The widgets you can add now are «%1$s», «%2$s» and «%3$s»."
   }
 }

@@ -29,7 +29,7 @@ class TodayCounter(private val storage: TodayStorage, private val day: () -> Str
     }
 }
 
-/** When the next local day starts, for the one alarm that redraws the Today widget at midnight. */
+/** When the next local day starts, for the one alarm that redraws «Sesiones y actividad» at local midnight. */
 object TodayMidnight {
     fun nextAfter(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
         java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()

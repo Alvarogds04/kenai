@@ -255,12 +255,22 @@ fun SettingsScreen(model: AppModel, onHistory: () -> Unit, onGallery: () -> Unit
             }
         }
 
-        // KN-13 S3: a user who had one of the retired Widgets reads where its function lives now, in a section that is always there and
-        // needs no prior state. The words come from core/RetiredWidgets, in the phone's language.
+        // KN-26 (S2, S3): a user who had one of the six retired Widgets reads where its function lives now, in a section that is always there
+        // and needs no prior state. The first line says which Widgets exist now, in the picker's own labels, so it cannot name a Widget that is
+        // gone; the retired ones come from core/RetiredWidgets, in the phone's language.
         item { SectionHeading(stringResource(R.string.settings_section_widgets)) }
         item {
             Panel {
                 Column(Modifier.padding(Spacing.INSIDE.dp), verticalArrangement = Arrangement.spacedBy(Spacing.GAP.dp)) {
+                    Text(
+                        stringResource(
+                            R.string.settings_widgets_exist,
+                            stringResource(R.string.widget_activity_label),
+                            stringResource(R.string.widget_big_label),
+                            stringResource(R.string.widget_ring_label),
+                        ),
+                        style = TypeScale.BODY.style(t.text.c()),
+                    )
                     Text(stringResource(R.string.settings_widgets_intro), style = TypeScale.SECONDARY.style(t.textDim.c()))
                     for (retired in RetiredWidgets.of(Words.current()).entries) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

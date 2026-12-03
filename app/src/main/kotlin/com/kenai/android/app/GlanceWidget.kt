@@ -26,8 +26,7 @@ import com.kenai.android.core.WidgetContent
  * KN-21 (S1, S5), as on artboard 01: a row also leads with the seal of its agent's product — the mark filled on its round tinted tile, the same one
  * the app's rows draw. The row already carries its pill id ([ActivityPlan]'s rows and WidgetTile both do), so the seal is looked up by it and nothing
  * new travels to the renderer. An agent whose mark no one has reviewed gets no seal at all: the slot is GONE — not INVISIBLE, which would leave 32dp
- * of empty space beside the dot — and nothing stands in for it: no tile, no initials and no stand-in character (S5). The retired List and Approvals
- * widgets draw this same card, so they show the seal too.
+ * of empty space beside the dot — and nothing stands in for it: no tile, no initials and no stand-in character (S5).
  *
  * A tap on a row opens that agent; a tap anywhere else opens the app. It only opens things: a request waits for you in the app, behind the
  * fingerprint. Nothing updates on a timer (updatePeriodMillis = 0): the app pushes a new picture when something changes, and this Widget
@@ -35,7 +34,7 @@ import com.kenai.android.core.WidgetContent
  */
 class GlanceWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        // A retired shell may be the only one left: drawing never throws out of here, and the alarm is set after it either way.
+        // Drawing never throws out of here, and the alarm is set after it either way: a card that fails to draw must not take the alarm with it.
         runCatching { WidgetHub.refresh(context, manager, ids) { c, w -> views(c, w) } }
         runCatching { WidgetHub.scheduleMidnight(context) }
     }
