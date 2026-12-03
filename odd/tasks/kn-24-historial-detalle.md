@@ -64,3 +64,41 @@ app/src/main/kotlin/com/kenai/android/core/HistoryDetail.kt (new), app/src/main/
     existentes, de ellas 38 de este documento, y 156 en los dos nuevos), de las que 186 son pruebas.
   - UNVERIFIED on a device: que una fila escrita por la versión anterior de verdad esté en el teléfono y se lea al actualizar; en
     JVM solo se prueba con la cadena exacta que esa versión escribía.
+- L4 (coordinador, decisión registrada): **el formato guardado baja de versión sin migración de vuelta**. El verificador independiente
+  encontró que un build **sin** KN-24 (el lector anterior acepta exactamente cinco campos) oculta el historial guardado por este build
+  —la fila de seis campos se descarta entera— y ese build lo borraría en su siguiente escritura. Se acepta: la app no está publicada,
+  `versionCode` sigue en 2, y la unidad de release que nombre la versión 0.2.3 sube `versionCode` a 3, de modo que Android se niega a
+  instalar un build viejo encima de uno nuevo. Esta unidad **no** cambia el formato guardado ni `versionCode`.
+- L5 (WU2, T3; S1, S4, S5): la lista y su detalle.
+  - `ui/SettingsScreens.kt` pierde `HistoryScreen` y `ui/HistoryScreen.kt` (nuevo) la recibe **sin cambiar su comportamiento ni su
+    copy**: mismo nombre, misma firma más `onOpen: (Decision) -> Unit`, mismo `HistoryDays.group`, mismo `history_empty`, misma
+    «Borrar el historial». La fila se factoriza en `HistoryRow` (privada) y pasa a ser un objetivo: el alto entero de la fila (56 dp,
+    por encima de `Spacing.MIN_TOUCH`) es `clickable(role = Role.Button)` y abre su decisión, con el chevron de 18 dp del artboard 27.
+    La fila «Reciente» de Inicio no se tocó: es otro composable (`RecentPanel`).
+  - `HistoryDetailScreen` (en el mismo archivo nuevo, artboard 27b): se dibuja **solo** desde `HistoryDetail.of`, con el panel de
+    quien/cuándo y la palabra del resultado en un chip, y «Qué te pidió» con el texto guardado del pedido. Lo que el teléfono ya no
+    tiene sale `null` en el plan y la pantalla escribe «desconocido» en su lugar (S3): no hay caja vacía, no hay `?: ""`, y el color
+    del resultado —verde permitido, rojo denegado, tinta tenue para lo que no se puede colocar— tampoco adivina. Nada se deriva de
+    `allowed`.
+  - `core/Navigation.kt`: `Screen.HISTORY_DETAIL` (hija de la lista, pestaña Ajustes, sin barra). `Nav.back` la sube **a la lista**,
+    no a Ajustes, y la lista conserva su propia vuelta. `Nav.detailOrList(screen, decisionPresent)` es la regla pura de que el detalle
+    solo existe mientras la decisión siga en el registro.
+  - `MainActivity`: `historyAtMs` recuerda **cuándo** fue la decisión abierta (nunca su texto), se guarda en el bundle y se **vuelve
+    a buscar en el registro** (`selectedDecision()`); si ya no está —historial borrado, fila empujada fuera— se dibuja la lista, nunca
+    una tarjeta de nada. `Nav.restore` no cambió: la llamada que `ConfigChangeTest` fija se dejó intacta y la regla nueva entra por la
+    línea siguiente.
+  - **Lista de seguridad (cambio deliberado, solo estrecha)**: `core/SecureScreens.kt` añade `Screen.HISTORY_DETAIL`, porque el
+    detalle muestra el texto del pedido; la lista del historial sigue **visible** en capturas (dibuja frases, no el comando). Con su
+    prueba en `SecureScreensTest`.
+  - Copy en español neutro por `i18n/`: `history_detail_title` («Detalle»), `history_detail_request` («Qué te pidió»),
+    `history_unknown` («Desconocido») y las cuatro palabras `history_outcome_allowed/denied/chosen/expired`
+    («Permitido/Denegado/Elegido/Vencido»); `node scripts/gen-strings.mjs` regeneró los dos `strings.xml`, sin editar a mano.
+  - Pruebas: `HistoryScreenTest` (nuevo, 7) fija el archivo propio, la fila tocable, el plan de core como única fuente, que ningún
+    campo se dibuja vacío y las cinco palabras; `NavigationTest` (+2, y `HISTORY_DETAIL` en las listas de pantallas hijas),
+    `SecureScreensTest` (+1, el detalle se oculta y la lista no). 1359 pruebas, 0 fallos, 3 omitidas.
+  - Verificación: `node scripts/gen-strings.mjs --check` → 0; `./gradlew --offline -q :app:testDebugUnitTest` → 0 (1359/0/3);
+    `./gradlew --offline -q :app:assembleDebug` → 0. RED: la tarea de pruebas no compilaba (`Screen.HISTORY_DETAIL`, la firma nueva de
+    `HistoryScreen` y las claves `history_*` no existían); GREEN: todo verde. Diff: 510 líneas (258 en archivos existentes, de las
+    que 120 son el movimiento íntegro de `HistoryScreen`, y 252 en los dos nuevos, 96 de ellas de pruebas) más estas líneas del
+    registro: el peso está en mover la pantalla (120) y en el archivo nuevo con la lista y el detalle (156), no en lógica nueva.
+  - UNVERIFIED on a device: un pedido largo en el detalle y la vuelta a la lista (T5).

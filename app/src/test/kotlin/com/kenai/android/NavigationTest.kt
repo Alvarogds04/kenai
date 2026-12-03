@@ -11,7 +11,7 @@ import org.junit.Test
 
 class NavigationTest {
     private val roots = listOf(Screen.HOME, Screen.AGENTS, Screen.CHAT, Screen.SETTINGS)
-    private val below = listOf(Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES, Screen.SESSION, Screen.SCAN, Screen.QUESTION)
+    private val below = listOf(Screen.HISTORY, Screen.HISTORY_DETAIL, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES, Screen.SESSION, Screen.SCAN, Screen.QUESTION)
 
     /** KN-22 S1: four tabs, the same order and the same shape as artboard 35. */
     @Test fun theBarHasFourTabsInTheArtboardsOrder() {
@@ -40,7 +40,7 @@ class NavigationTest {
     }
 
     @Test fun pagesBelowSettingsKeepSettingsHighlighted() {
-        for (s in listOf(Screen.SETTINGS, Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES)) assertEquals(Tab.SETTINGS, Nav.tabOf(s))
+        for (s in listOf(Screen.SETTINGS, Screen.HISTORY, Screen.HISTORY_DETAIL, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES)) assertEquals(Tab.SETTINGS, Nav.tabOf(s))
         assertNull(Nav.tabOf(Screen.SCAN))
         assertNull(Nav.tabOf(Screen.SESSION))
         assertNull(Nav.tabOf(Screen.QUESTION))
@@ -50,6 +50,18 @@ class NavigationTest {
         for (s in listOf(Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES)) {
             assertEquals("$s", Screen.SETTINGS, Nav.back(s, listOf(Tab.HOME, Tab.SETTINGS)))
         }
+    }
+
+    /**
+     * KN-24 S1/S4: the detail of a decision is the list's child, not Settings', so Back walks detail → list → its root, and
+     * the list keeps its own way back whatever route brought the user to it.
+     */
+    @Test fun theHistoryDetailBelongsToTheListAndTheListKeepsItsOwnBack() {
+        assertEquals(Screen.HISTORY, Nav.back(Screen.HISTORY_DETAIL, listOf(Tab.HOME, Tab.SETTINGS)))
+        assertEquals("the list still goes to its root", Screen.SETTINGS, Nav.back(Screen.HISTORY, listOf(Tab.HOME, Tab.SETTINGS)))
+        assertEquals("and that root to where the user came from", Screen.HOME, Nav.back(Screen.SETTINGS, listOf(Tab.HOME, Tab.SETTINGS)))
+        assertEquals(Tab.SETTINGS, Nav.tabOf(Screen.HISTORY_DETAIL))
+        assertFalse("the bar is not on the detail", Nav.barVisible(Screen.HISTORY_DETAIL, keyboardOpen = false))
     }
 
     /** S5: «vuelve a la pestaña de la que salí y no siempre a Inicio». */
@@ -100,6 +112,14 @@ class NavigationTest {
         // S4: a light/dark switch, a rotation or a language change must not send the user back to Home.
         assertEquals(Screen.SETTINGS, Nav.restore(Screen.SETTINGS.name, sessionPill = null))
         for (s in Screen.entries) assertEquals("$s", s, Nav.restore(s.name, sessionPill = "pill-1", questionPending = true))
+    }
+
+    /** KN-24 S1: the detail comes back after a rotation only while the decision it shows is still in the log. */
+    @Test fun aHistoryDetailComesBackOnlyWhileItsDecisionIsStillThere() {
+        assertEquals(Screen.HISTORY_DETAIL, Nav.detailOrList(Screen.HISTORY_DETAIL, decisionPresent = true))
+        assertEquals("the log changed meanwhile: the list", Screen.HISTORY, Nav.detailOrList(Screen.HISTORY_DETAIL, decisionPresent = false))
+        assertEquals("other screens do not care", Screen.SETTINGS, Nav.detailOrList(Screen.SETTINGS, decisionPresent = false))
+        assertEquals("nor is the list ever turned into a detail", Screen.HISTORY, Nav.detailOrList(Screen.HISTORY, decisionPresent = true))
     }
 
     @Test fun nothingOrSomethingUnknownSavedOpensHome() {

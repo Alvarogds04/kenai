@@ -182,6 +182,13 @@
     <string name="history_yesterday">Ayer</string>
     <string name="history_clear">Borrar el historial</string>
     <string name="history_note">Se guarda solo en este teléfono y nunca se envía a ningún lado.</string>
+    <string name="history_detail_title">Detalle</string>
+    <string name="history_detail_request">Qué te pidió</string>
+    <string name="history_unknown">Desconocido</string>
+    <string name="history_outcome_allowed">Permitido</string>
+    <string name="history_outcome_denied">Denegado</string>
+    <string name="history_outcome_chosen">Elegido</string>
+    <string name="history_outcome_expired">Vencido</string>
     <string name="action_back">Atrás</string>
     <string name="notif_finished">Terminó</string>
     <string name="notif_error">Se detuvo por un error</string>

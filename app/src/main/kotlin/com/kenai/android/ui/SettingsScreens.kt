@@ -49,16 +49,11 @@ import com.kenai.android.Attribution
 import com.kenai.android.R
 import com.kenai.android.app.AppModel
 import com.kenai.android.app.Mode
-import com.kenai.android.core.HistoryDays
-import com.kenai.android.core.HomeText
 import com.kenai.android.core.QuietHours
 import com.kenai.android.core.RetiredWidgets
 import com.kenai.android.core.Words
 import com.kenai.android.link.LinkState
 import com.kenai.android.sound.SoundVolume
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * The screen's title on one line; a long title is cut with "…". Sub-pages pass [onBack] and get a Back
@@ -306,61 +301,6 @@ fun SettingsScreen(model: AppModel, onHistory: () -> Unit, onGallery: () -> Unit
                 RowDivider()
                 LinkRow(stringResource(R.string.licences_title), onLicences)
             }
-        }
-        item { Spacer(Modifier.height(Gutter)) }
-    }
-}
-
-/**
- * What you allowed or denied, in sentences (never the command or a path), grouped by day. Kept only on the
- * phone. The same list as Home's "Recent", in full.
- */
-@Composable
-fun HistoryScreen(model: AppModel, onBack: () -> Unit) {
-    val zone = remember { ZoneId.systemDefault() }
-    val now = System.currentTimeMillis()
-    val groups = HistoryDays.group(model.decisions, now, zone)
-    val dateFormat = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
-    val timeFormat = remember { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) }
-    val t = tokens()
-    LazyColumn(Modifier.padding(horizontal = Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
-        item { ScreenTitle(stringResource(R.string.history_title), onBack) }
-        item { Text(stringResource(R.string.history_note), Modifier.padding(horizontal = 4.dp), style = TypeScale.SECONDARY.style(t.textDim.c())) }
-        if (groups.isEmpty()) {
-            item { Panel { Text(stringResource(R.string.history_empty), Modifier.padding(Gutter), style = TypeScale.BODY.style(t.textDim.c())) } }
-        }
-        for ((key, list) in groups) {
-            val (day, date) = key
-            item {
-                SectionHeading(
-                    when (day) {
-                        HistoryDays.Day.TODAY -> stringResource(R.string.history_today)
-                        HistoryDays.Day.YESTERDAY -> stringResource(R.string.history_yesterday)
-                        HistoryDays.Day.OTHER -> dateFormat.format(date)
-                    },
-                )
-            }
-            item {
-                Panel {
-                    list.forEachIndexed { i, d ->
-                        if (i > 0) RowDivider()
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Spacing.INSIDE.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.GAP.dp), verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            StateDot(if (d.allowed) StatusColors.online else t.danger.c())
-                            Text(HomeText.decision(d.allowed, d.agent, d.tool), Modifier.weight(1f), style = TypeScale.BODY.style(t.text.c()), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                timeFormat.format(java.time.Instant.ofEpochMilli(d.atMs).atZone(zone).toLocalTime()),
-                                style = TypeScale.SECONDARY.style(t.textDim.c()), maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (groups.isNotEmpty()) {
-            item { PillButton(stringResource(R.string.history_clear), { model.clearDecisions() }, Modifier.fillMaxWidth(), PillKind.DANGER) }
         }
         item { Spacer(Modifier.height(Gutter)) }
     }
