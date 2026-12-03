@@ -2,11 +2,14 @@ package com.kenai.android
 
 import com.kenai.android.core.Decision
 import com.kenai.android.core.DecisionLog
+import com.kenai.android.core.DecisionSlot
 import com.kenai.android.core.DetailOutcome
 import com.kenai.android.core.HistoryDetail
+import com.kenai.android.core.HistoryPlace
 import java.time.Instant
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -89,5 +92,55 @@ class HistoryDetailTest {
         val d = decision()
         assertEquals("14:41", HistoryDetail.of(d, utc).hour)
         assertEquals("16:41", HistoryDetail.of(d, ZoneOffset.ofHours(2)).hour)
+    }
+
+    // KN-24 T4, native review R1-001 / R2-001 / R3-001: a wall-clock millisecond is not unique. The detail is identified by the
+    // time plus which of the rows that share it, never by the time alone, which would open the first one's request and outcome.
+
+    @Test fun twoDecisionsInTheSameMillisecondOpenTheirOwnDetail() {
+        val allowed = decision(command = "Ejecutar un comando · npm", allowed = true, outcome = DetailOutcome.ALLOWED)
+        val denied = decision(command = "Leer un archivo · .env", allowed = false, outcome = DetailOutcome.DENIED)
+        val log = listOf(denied, allowed) // newest first, as the phone keeps them
+        assertEquals("the two rows do share the millisecond", 2, log.count { it.atMs == allowed.atMs })
+        assertEquals(DecisionSlot(allowed.atMs, 0), DecisionSlot.of(log, denied))
+        assertEquals(DecisionSlot(allowed.atMs, 1), DecisionSlot.of(log, allowed))
+        assertNotEquals("two decisions are two places", DecisionSlot.of(log, denied), DecisionSlot.of(log, allowed))
+        // The time alone would show the denied one's request as if it were the allowed one's: the misattribution this fixes.
+        assertEquals("the denied decision opens its own", DetailOutcome.DENIED, HistoryDetail.of(HistoryDetail.select(log, DecisionSlot.of(log, denied))!!, utc).outcome)
+        val plan = HistoryDetail.of(HistoryDetail.select(log, DecisionSlot.of(log, allowed))!!, utc)
+        assertEquals("Ejecutar un comando · npm", plan.request)
+        assertEquals(DetailOutcome.ALLOWED, plan.outcome)
+    }
+
+    @Test fun aSelectionWhoseRowLeftShowsNothingRatherThanItsNeighbour() {
+        val allowed = decision(command = "uno")
+        val denied = decision(command = "dos", allowed = false, outcome = DetailOutcome.DENIED)
+        val slot = DecisionSlot.of(listOf(denied, allowed), allowed)
+        // The row was pushed out of the log, or the history was cleared meanwhile: never the row that took its place.
+        assertNull(HistoryDetail.select(listOf(denied), slot))
+        assertNull(HistoryDetail.select(emptyList(), slot))
+        assertNull("no selection at all is the list", HistoryDetail.select(listOf(denied, allowed), null))
+    }
+
+    @Test fun aDecisionThatIsNotInTheLogHasNoPlaceInIt() {
+        assertNull(DecisionSlot.of(listOf(decision()), decision(command = "otra")))
+        assertNull(DecisionSlot.of(emptyList(), decision()))
+    }
+
+    @Test fun thePlaceOfADecisionCrossesTheSavedStateLikeTheTimeAloneUsedTo() {
+        val slot = DecisionSlot(at("2026-10-09T14:41:00Z"), 1)
+        assertEquals(slot, DecisionSlot.read(slot.stored()))
+        assertEquals(DecisionSlot(0, 0), DecisionSlot.read(DecisionSlot(0, 0).stored()))
+        // What an older build saved (the time alone), and anything broken, is not a place: the list shows, never a guess.
+        for (saved in listOf(null, "", " ", "1750", "1750:", ":0", "-1:0", "1750:-1", "1750:x", "x:0", "1750:0:1")) {
+            assertNull("«$saved»", DecisionSlot.read(saved))
+        }
+    }
+
+    @Test fun theListGoesBackToARowThatStillExists() {
+        assertEquals("a row that is still there keeps its place", 3, HistoryPlace.of(3, 5))
+        assertEquals("the log shrank: the last row that exists", 4, HistoryPlace.of(12, 5))
+        assertEquals(0, HistoryPlace.of(2, 0))
+        assertEquals(0, HistoryPlace.of(-4, 5))
     }
 }

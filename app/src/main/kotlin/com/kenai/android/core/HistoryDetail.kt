@@ -30,6 +30,48 @@ enum class DetailOutcome(val stored: String) {
 }
 
 /**
+ * Where one decision of the history sits (KN-24 T4): the millisecond it was written on, and which of the rows written in that very
+ * millisecond it is, newest first. [atMs] alone is not an identity — two decisions can be made in the same millisecond — and the time
+ * alone would open the first of them, showing the other one's request and outcome. Pure, so the same place is drawn as it is saved.
+ */
+data class DecisionSlot(val atMs: Long, val sameMs: Int) {
+    /** The place, as the saved state carries it: no other version wrote this shape, so nothing is read back as a place by mistake. */
+    fun stored(): String = "$atMs:$sameMs"
+
+    companion object {
+        /** The place of [d] in [decisions], or null when that log does not hold it (a caller passed a row from elsewhere). */
+        fun of(decisions: List<Decision>, d: Decision): DecisionSlot? {
+            val row = decisions.indexOfFirst { it == d }
+            if (row < 0) return null
+            // Rows written in the same millisecond stay in their own order: taking one out of the log never renumbers the others.
+            val sameMs = decisions.take(row).count { it.atMs == d.atMs }
+            return DecisionSlot(d.atMs, sameMs)
+        }
+
+        /**
+         * The place [stored] wrote, or null for anything else: null, an empty string, the time alone as an older build saved it, a
+         * negative or missing ordinal. A state this version cannot place shows the list, never a guess at a decision.
+         */
+        fun read(stored: String?): DecisionSlot? {
+            val parts = stored?.split(":") ?: return null
+            if (parts.size != 2) return null
+            val atMs = parts[0].toLongOrNull() ?: return null
+            val sameMs = parts[1].toIntOrNull() ?: return null
+            if (atMs < 0 || sameMs < 0) return null
+            return DecisionSlot(atMs, sameMs)
+        }
+    }
+}
+
+/**
+ * The place the history list goes back to (KN-24 S4): the row it was showing, clamped to the rows that exist now, so a decision made
+ * or the whole log cleared while the detail was open never asks the list for a row that is no longer there.
+ */
+object HistoryPlace {
+    fun of(row: Int, rows: Int): Int = if (rows <= 0) 0 else row.coerceIn(0, rows - 1)
+}
+
+/**
  * What the detail of one stored decision shows (KN-24 S2). Every field the phone may no longer hold is null, and the screen writes
  * «desconocido» there; no field is ever filled in with something that looks like a fact (S3).
  */
@@ -60,4 +102,14 @@ object HistoryDetail {
 
     /** The start of the request the phone kept, and never more than it stored. */
     private fun start(text: String) = text.trim().take(COMMAND_MAX)
+
+    /**
+     * The decision [slot] names, read from the log again (KN-24 S1, T4), or null when it is no longer there: the history was cleared,
+     * newer decisions pushed it out, or the saved state is not a place at all. The detail is never drawn from a selection the phone
+     * does not hold, and never from its neighbour at the same millisecond.
+     */
+    fun select(decisions: List<Decision>, slot: DecisionSlot?): Decision? {
+        val place = slot ?: return null
+        return decisions.filter { it.atMs == place.atMs }.getOrNull(place.sameMs)
+    }
 }

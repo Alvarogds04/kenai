@@ -89,8 +89,28 @@ class HistoryScreenTest {
     @Test fun theDetailHasItsRouteAndASelectionThatIsGoneShowsTheList() {
         assertTrue("the activity draws it", main.contains("Screen.HISTORY_DETAIL ->"))
         assertTrue("a row hands its decision over", main.contains("onOpen = {"))
-        assertTrue("the decision is looked up again, never taken on trust", main.contains("model.decisions.firstOrNull { it.atMs == at }"))
+        // KN-24 T4: by its own place in the log (time and which row of that time), looked up again, never taken on trust.
+        assertTrue("the decision is looked up again", main.contains("HistoryDetail.select(model.decisions, historySlot)"))
+        assertFalse("never by the time alone, which two decisions can share", main.contains("firstOrNull { it.atMs == at }"))
         assertTrue("and when it is gone the list is what shows", main.contains("screen = Screen.HISTORY }"))
         assertTrue("back from the detail goes to the list", main.contains("Screen.HISTORY_DETAIL") && main.contains("HistoryDetailScreen(d, onBack = { screen = Screen.HISTORY })"))
+    }
+
+    /**
+     * S4: the list keeps its place across the trip to the detail. Today the screen leaves composition while the detail shows, so a
+     * state remembered inside it is thrown away and the list comes back at the top (native review advisories R2-002, R3-002).
+     */
+    @Test fun thePlaceOfTheListOutlivesTheTripToTheDetail() {
+        assertFalse("the screen must not own the state that the detail takes away", history.contains("rememberLazyListState("))
+        assertTrue("the place is handed in", history.contains("state: LazyListState"))
+        assertTrue("and the list draws with it", history.contains("LazyColumn(state = state"))
+        assertTrue(
+            "it lives above the branch that goes away, and comes back after a configuration change",
+            main.indexOf("rememberLazyListState()") in 0 until main.indexOf("when (screen)"),
+        )
+        assertTrue("a log that changed meanwhile clamps the place to what exists", history.contains("HistoryPlace.of("))
+        // Saved and restored like the rest of the app's state: the same bundle key, carrying the decision's own place.
+        assertTrue("the place is saved", main.contains("outState.putString(KEY_HISTORY, historySlot?.stored())"))
+        assertTrue("and read back", main.contains("historySlot = DecisionSlot.read(saved.getString(KEY_HISTORY))"))
     }
 }

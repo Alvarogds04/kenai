@@ -102,3 +102,37 @@ app/src/main/kotlin/com/kenai/android/core/HistoryDetail.kt (new), app/src/main/
     que 120 son el movimiento íntegro de `HistoryScreen`, y 252 en los dos nuevos, 96 de ellas de pruebas) más estas líneas del
     registro: el peso está en mover la pantalla (120) y en el archivo nuevo con la lista y el detalle (156), no en lógica nueva.
   - UNVERIFIED on a device: un pedido largo en el detalle y la vuelta a la lista (T5).
+- L6 (WU3, T4; S4, más la advertencia de las revisiones nativas R1-001 / R2-001 / R3-001): la vuelta del detalle deja la lista donde
+  estaba, y el detalle deja de poder abrir la decisión de al lado.
+  - **La lista conserva el sitio.** `HistoryScreen` deja de recordar su propio `LazyListState` y lo **recibe** (`state: LazyListState`):
+    el estado vive en `setContent`, por encima del `when (screen)` cuya rama desaparece al abrir el detalle, y por dentro es un
+    `rememberSaveable`, así que también sobrevive a un cambio de configuración. Se conserva la fila **y** su desplazamiento dentro de
+    ella porque no se toca el `LazyColumn` mientras quepa; solo se recoloca cuando el registro cambió por debajo.
+  - **Si el registro cambió mientras tanto** (una decisión nueva, o el historial borrado) la lista nunca pide una fila que ya no está:
+    `HistoryPlace.of(fila, filas)` (core, pura) recorta el sitio a lo que existe y un `snapshotFlow` sobre `layoutInfo` lo aplica solo
+    cuando hace falta. El `LazyColumn` ya no puede quedar fuera de rango, y no se mueve cuando no hay nada que recortar.
+  - **No hay filtro** en esta historia (decisión L2.4): «la lista conserva la posición y el filtro» son los mismos grupos por día de
+    siempre (`HistoryDays.group`, sin tocar), no se añadió ningún filtro ni copy nueva.
+  - **La identidad de la decisión abierta** (advertencia, riesgo de atribución): `atMs` no es único y dos decisiones del mismo
+    milisegundo abrían las dos la primera —el detalle podía enseñar el pedido y el resultado de la otra—. `core/HistoryDetail.kt` gana
+    `DecisionSlot(atMs, sameMs)`: el milisegundo **más** cuál de las filas de ese milisegundo es, contada en el orden del registro
+    (más nueva primero, que es como `DecisionLog.add` antepone). `DecisionSlot.of(decisions, d)` la calcula al tocar la fila y
+    `HistoryDetail.select(decisions, slot)` la busca otra vez en el registro, como antes: si la fila ya no está —borrada, empujada
+    fuera— devuelve `null` y sale la lista, nunca la vecina. El ordinal es estable porque las filas del mismo milisegundo son
+    contiguas y lo que se cae es siempre el final del registro.
+  - **El formato guardado no se toca** (L4): ni `DecisionLog`, ni `Decision`, ni `versionCode`. Lo único que cambia de forma es el
+    **estado guardado de la actividad**: `KEY_HISTORY` lleva `historiaSlot?.stored()` (`«atMs:sameMs»`) en vez del tiempo solo. Ante
+    cualquier otra cosa —la cadena del build anterior, vacía, negativa, de tres partes— `DecisionSlot.read` devuelve `null` y se ve la
+    lista. La línea `Nav.restore(...)` que fija `ConfigChangeTest` quedó **verbatim**; `Nav` no se tocó.
+  - Pruebas: `HistoryDetailTest` +5 (dos decisiones del mismo milisegundo abren cada una lo suyo, una selección cuya fila se fue no
+    cae en la vecina, una decisión que no está en el registro no tiene sitio, ida y vuelta del sitio guardado y las cadenas rotas, y
+    el recorte del sitio de la lista); `HistoryScreenTest` +1 (el sitio se recibe, se recuerda por encima de la rama que desaparece, se
+    recorta y se guarda y restaura en la misma clave) y una guarda **actualizada, no debilitada**: la que fijaba `firstOrNull { it.atMs
+    == at }` ahora fija `HistoryDetail.select(model.decisions, historySlot)` *y* que la búsqueda por el tiempo solo ya no existe. 1365
+    pruebas, 0 fallos, 3 omitidas.
+  - Verificación: `node scripts/gen-strings.mjs --check` → 0; `./gradlew --offline -q :app:testDebugUnitTest` → 0 (1365/0/3);
+    `./gradlew --offline -q :app:assembleDebug` → 0. RED: la tarea de pruebas no compilaba (`DecisionSlot`, `HistoryPlace` y
+    `HistoryDetail.select` no existían); GREEN: todo verde. Diff: 180 líneas (165 añadidas, 15 quitadas) más estas del registro; el
+    peso está repartido: 52 en el núcleo (sitio e identidad), 34 en la actividad, 19 en la pantalla y 75 en las pruebas.
+  - UNVERIFIED on a device (T5): desplazar la lista, abrir una fila, volver y girar el teléfono; en JVM solo se prueba la regla pura,
+    el estado guardado y que el código está cableado así.

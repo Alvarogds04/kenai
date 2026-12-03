@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,6 +31,7 @@ import com.kenai.android.core.Decision
 import com.kenai.android.core.DetailOutcome
 import com.kenai.android.core.HistoryDays
 import com.kenai.android.core.HistoryDetail
+import com.kenai.android.core.HistoryPlace
 import com.kenai.android.core.HomeText
 import com.kenai.android.core.IconKind
 import com.kenai.android.core.Spacing
@@ -39,16 +43,27 @@ import java.time.format.FormatStyle
 /**
  * What you allowed or denied, in sentences (never the command or a path), grouped by day. Kept only on the
  * phone. The same list as Home's "Recent", in full; every row opens the detail of its decision (KN-24 S1).
+ *
+ * [state] is handed in, not remembered here (KN-24 S4): this screen leaves composition while the detail is on show, so a state it owned
+ * would be thrown away and the list would come back at the top. MainActivity keeps it, and with it the row the user was reading.
  */
 @Composable
-fun HistoryScreen(model: AppModel, onBack: () -> Unit, onOpen: (Decision) -> Unit) {
+fun HistoryScreen(model: AppModel, state: LazyListState, onBack: () -> Unit, onOpen: (Decision) -> Unit) {
     val zone = remember { ZoneId.systemDefault() }
     val now = System.currentTimeMillis()
     val groups = HistoryDays.group(model.decisions, now, zone)
     val dateFormat = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
     val timeFormat = remember { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) }
     val t = tokens()
-    LazyColumn(Modifier.padding(horizontal = Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
+    // The log may have changed while the detail was open (a decision made, or the history cleared): the place kept is clamped to the
+    // rows that exist now, so the list never asks for a row that is gone and never goes back to the wrong one (S4).
+    LaunchedEffect(state) {
+        snapshotFlow { state.layoutInfo.totalItemsCount }.collect { rows ->
+            val place = HistoryPlace.of(state.firstVisibleItemIndex, rows)
+            if (place != state.firstVisibleItemIndex) state.scrollToItem(place)
+        }
+    }
+    LazyColumn(state = state, modifier = Modifier.padding(horizontal = Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
         item { ScreenTitle(stringResource(R.string.history_title), onBack) }
         item { Text(stringResource(R.string.history_note), Modifier.padding(horizontal = 4.dp), style = TypeScale.SECONDARY.style(t.textDim.c())) }
         if (groups.isEmpty()) {
