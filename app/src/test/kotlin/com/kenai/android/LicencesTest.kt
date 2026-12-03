@@ -7,6 +7,7 @@ import com.kenai.android.core.Tab
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,6 +52,71 @@ class LicencesTest {
         val groups = Regex("""implementation\("([^":]+):""").findAll(File("build.gradle.kts").readText()).map { it.groupValues[1] }.toSet()
         val covered = setOf("androidx.activity", "androidx.lifecycle", "androidx.compose.material3", "androidx.compose.ui", "androidx.camera", "com.google.zxing")
         assertEquals("a new dependency needs a line in NOTICES.txt and in this list", covered, groups)
+    }
+
+    /**
+     * S1, S5, T3: the table is data in core/Licences.kt and NOTICES.txt is what ships, so both name the same libraries, versions
+     * and identifiers. NOTICES.txt wins: when it grows a row, the table has to grow it too, or this fails instead of drifting.
+     */
+    @Test fun theTableAndTheNoticeNameTheSameLibraries() {
+        assertEquals("NOTICES.txt wins: fix the table, never the file", emptyList<String>(), Licences.differences(asset("NOTICES.txt")))
+        assertEquals(Licences.listed(asset("NOTICES.txt")), Licences.table(asset("NOTICES.txt")))
+        assertTrue("the table has rows", Licences.LIBRARIES.size >= 7)
+    }
+
+    /** S2: every row carries an SPDX identifier (or says unknown) and the full text it points at really ships in the app. */
+    @Test fun everyRowHasAnSpdxIdentifierAndTheTextItPointsAtShips() {
+        for (row in Licences.LIBRARIES) {
+            assertTrue(row.coordinate, row.coordinate.contains(':'))
+            assertTrue(row.coordinate, Regex("""\d+\.\d+""").containsMatchIn(row.version))
+            assertTrue(row.coordinate, row.spdx == Licences.UNKNOWN || Regex("""^[A-Za-z0-9.+-]+$""").matches(row.spdx))
+            val text = row.text
+            if (row.spdx == Licences.UNKNOWN) assertNull("${row.coordinate}: unknown has nothing to open", text)
+            else assertTrue("${row.coordinate} has no full text to open", text != null && Licences.FILES.contains(text))
+        }
+    }
+
+    /** S2: the versions are the ones this checkout builds, read from Gradle's files, not numbers written from memory. */
+    @Test fun theTableCarriesTheVersionsTheBuildResolves() {
+        val app = File("build.gradle.kts").readText()
+        val root = File("../build.gradle.kts").readText()
+        val declared = mapOf(
+            "androidx.activity:activity-compose" to "1.9.3",
+            "androidx.lifecycle:lifecycle-runtime-compose" to "2.8.7",
+            "com.google.zxing:core" to "3.5.3",
+        )
+        for ((coordinate, version) in declared) {
+            assertTrue("build.gradle.kts declares $coordinate:$version", app.contains("$coordinate:$version"))
+            assertEquals(coordinate, version, Licences.LIBRARIES.single { it.coordinate == coordinate }.version)
+        }
+        // CameraX is one value used by the four camera artifacts, so the version is not spelled out after the coordinate.
+        assertTrue("the camera version is 1.3.4", app.contains("val cameraX = \"1.3.4\""))
+        assertTrue("the camera version reaches camera-core", app.contains("androidx.camera:camera-core:\$cameraX"))
+        assertEquals("1.3.4", Licences.LIBRARIES.single { it.coordinate == "androidx.camera:camera-core" }.version)
+        // Kotlin comes from the plugin version; Compose (material3, ui) from the BOM, which this build resolves to what it ships.
+        assertTrue("the Kotlin plugin is 2.0.21", root.contains("version \"2.0.21\""))
+        assertEquals("2.0.21", Licences.LIBRARIES.single { it.coordinate == "org.jetbrains.kotlin:kotlin-stdlib" }.version)
+        assertTrue("Compose is pinned by a BOM", app.contains("compose-bom:2024.10.01"))
+    }
+
+    /** S5: when the notice and the table disagree, the file wins and the difference is named, not dropped. */
+    @Test fun theNoticeWinsAndTheDisagreementIsNamed() {
+        val onlyOne = "- androidx.activity:activity-compose 9.9.9, Apache-2.0"
+        val file = listOf(Licences.Library("androidx.activity:activity-compose", "9.9.9", "Apache-2.0"))
+        assertEquals("the notice is the table", file, Licences.table(onlyOne))
+        val said = Licences.differences(onlyOne)
+        assertTrue(said.toString(), said.contains("androidx.activity:activity-compose is 1.9.3 in the table and 9.9.9 in NOTICES.txt"))
+        assertTrue(said.toString(), said.contains("the table lists androidx.camera:camera-core and NOTICES.txt does not"))
+        // and the other way round: a library the file grows is reported too, never silently dropped
+        val grown = Licences.differences(onlyOne + "\n- com.example:new 2.0, Apache-2.0")
+        assertTrue(grown.toString(), grown.contains("NOTICES.txt names com.example:new and the table does not"))
+    }
+
+    /** S2: a library that declares no licence says so; no identifier is invented and there is no text to open. */
+    @Test fun aLibraryThatDeclaresNoLicenceIsUnknownNotAGuess() {
+        val row = Licences.listed("- com.example:undisclosed 1.0, unknown").single()
+        assertEquals(Licences.UNKNOWN, row.spdx)
+        assertNull("unknown points at no licence text", row.text)
     }
 
     @Test fun theScreenShowsTheThreeFilesInOrder() {
