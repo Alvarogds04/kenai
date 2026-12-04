@@ -30,9 +30,9 @@ object FinanzasBody {
     const val TRANSPORT_READ_TIMEOUT_MS = 10_000L
 
     /**
-     * The worst case of reading one body: [MAX_TOTAL_MS] plus the one read timeout a read begun just before the deadline can
-     * still spend. [MAX_TOTAL_MS] is checked after a read returns and never interrupts one, so this — not [MAX_TOTAL_MS] —
-     * is the only honest bound.
+     * The figure this app documents for one body: [MAX_TOTAL_MS] plus one read timeout. It is no upper bound — the total is
+     * checked between completed reads, and one `InputStream.read` can itself consume several socket reads (chunk framing) —
+     * so the only guarantee is that the deadline is checked between reads: a figure to state, never a promise.
      */
     const val MAX_BODY_MS = MAX_TOTAL_MS + TRANSPORT_READ_TIMEOUT_MS
 
@@ -43,11 +43,12 @@ object FinanzasBody {
      * The body of a success, decoded as UTF-8, or null when the answer is longer than [MAX_BYTES]. A bigger answer is a
      * failure the client reads as [FinanzasResult.Unreadable] — never a body cut in the middle that might still parse.
      *
-     * [clock] and [deadlineNanos] bound the whole body only BETWEEN reads: the total is checked when a read returns, it
-     * interrupts none, and a stream that never returns is bounded by the transport's own `readTimeout` instead. So the worst
-     * case is the deadline plus one read timeout ([MAX_BODY_MS], WU1d) and never the deadline alone. Past the deadline this
-     * throws an [IOException] and the client says «sin conexión» (S4). The clock is injected so a JVM test can spend the
-     * deadline without waiting for it.
+     * [clock] and [deadlineNanos] bound the whole body only BETWEEN completed reads: the total is checked when a read
+     * returns, it interrupts none, and one `InputStream.read` can itself take several socket reads (chunk framing). So
+     * neither the deadline nor the deadline plus one read timeout ([MAX_BODY_MS]) is a hard bound of a body — the only
+     * guarantee is that the deadline is checked between completed reads — and a stream that never returns is bounded by the
+     * transport's own `readTimeout`. Past the deadline this throws an [IOException] and the client says «sin conexión» (S4).
+     * The clock is injected so a JVM test can spend the deadline without waiting for it.
      */
     fun read(
         input: InputStream,
@@ -71,42 +72,55 @@ object FinanzasBody {
     fun isOverCap(body: String): Boolean = body.toByteArray(Charsets.UTF_8).size > MAX_BYTES
 
     /**
-     * Whether [body] nests a `[` or a `{` deeper than [MAX_NESTING], scanned once and in order, outside strings: the oldest
-     * Android `org.json` and the JVM's own have no nesting limit, and a body of thousands of brackets would end in a
-     * `StackOverflowError` that no catch in this app covers (WU1c, D6; WU1d).
+     * Whether [body] is a body this scan refuses: a `[` or a `{` deeper than [MAX_NESTING] (WU1c, D6 — a body of thousands
+     * of brackets would otherwise end in the `StackOverflowError` that no catch in this app covers), a closer with nothing
+     * open, a body that ends inside a string or before its brackets close, and anything the scan cannot track.
      *
-     * The scan agrees with what the lenient parser accepts (`org.json` on Android), because a scan that disagrees loses the
-     * string state and misses the real nesting: both `"` and `'` delimit a string — either closes only the quote that opened
-     * it — and a backslash escapes the character after it. A `/` or a `#` outside a string is refused outright: the lenient
-     * parser reads those as comments, and finanzas never sends one, so a body carrying one is not this app's answer.
+     * The rule is a whitelist, and that is what makes it sound. Only `"` delimits a string and a backslash escapes the next
+     * character, so an unterminated string and a trailing lone backslash are refused; outside a string only `{ } [ ] , :`,
+     * JSON whitespace, digits, `-`, `+`, `.` and the letters of `true`, `false` and `null` are allowed, and a `"` only
+     * right after `{`, `[`, `,` or `:`. Everything else is refused: `'`, `/`, `#`, `;`, `=`, `\`, any other letter, and an
+     * unquoted word ending in a quote — the reported bypass. A lenient parser (`org.json` on Android) can only disagree with
+     * the scan about where strings and nesting are through unquoted text, a quote inside it, a comment or another string
+     * delimiter, and each of those is refused, so what is left outside strings is structure, number and literal text that no
+     * parser reads as a string or a nest. The grammar itself is not checked: `org.json` still parses, and a body it refuses
+     * becomes [FinanzasResult.Unreadable] there. One O(n) pass, no recursion, a handful of characters of state.
      */
     fun tooDeep(body: String): Boolean {
         var depth = 0
-        var quote: Char? = null
+        var inString = false
         var escaped = false
+        // The last non-whitespace character outside a string, or null at the start of the body: where a `"` may open one.
+        var previous: Char? = null
         for (ch in body) {
-            val open = quote
-            if (open != null) {
+            if (inString) {
                 when {
                     escaped -> escaped = false
                     ch == '\\' -> escaped = true
-                    ch == open -> quote = null
+                    ch == '"' -> {
+                        inString = false
+                        previous = ch
+                    }
                 }
                 continue
             }
             when (ch) {
-                '"', '\'' -> quote = ch
-                // A comment is what the parser would skip and this scan cannot follow, so it is not read at all.
-                '/', '#' -> return true
-                '[', '{' -> {
-                    depth += 1
-                    if (depth > MAX_NESTING) return true
-                }
-                ']', '}' -> if (depth > 0) depth -= 1
+                ' ', '\t', '\n', '\r' -> {}
+                ',', ':' -> previous = ch
+                '"' -> if (previous != null && previous !in OPENERS) return true else inString = true
+                '[', '{' -> { if (++depth > MAX_NESTING) return true; previous = ch }
+                ']', '}' -> { if (depth == 0) return true; depth -= 1; previous = ch }
+                else -> if (ch in TOKEN_CHARS) previous = ch else return true
             }
         }
-        return false
+        return inString || depth != 0
     }
+
+    /** Where JSON puts a string, and the start of a body: nowhere else may a `"` open one. */
+    private const val OPENERS = "{[,:"
+
+    /** What may sit outside a string: a number, or the letters `true`, `false` and `null` are spelled with. */
+    private const val TOKEN_CHARS = "-+.0123456789truefalsnE"
 
     private const val CHUNK_BYTES = 8 * 1024
     private const val NANOS_PER_MS = 1_000_000L

@@ -220,12 +220,11 @@ class FinanzasClientTest {
         assertEquals(SUCCESS, FinanzasBody.read(ByteArrayInputStream(SUCCESS.toByteArray()), clock = { fast.now }))
     }
 
-    @Test fun theBodyWorstCaseIsTheDeadlinePlusTheOneReadTimeoutThatIsNotInterrupted() {
-        // WU1d: the total is checked between reads, so a read begun just before the deadline still waits the transport's
-        // read timeout, and a stream that never returns is not interrupted by the deadline at all — the per-read bound is
-        // the transport's `readTimeout`. What a body can take is therefore 20 s + 10 s, and that is what is stated.
+    @Test fun theDocumentedFigureOfOneBodyIsTheDeadlinePlusOneReadTimeoutAndNoUpperBound() {
+        // The total is checked between completed reads and never interrupts one, and one `InputStream.read` can itself take
+        // several socket reads (chunk framing): not even 20 s + 10 s bounds a body, it is only the figure this app documents.
         assertEquals("the read timeout the phone's transport configures", 10_000L, FinanzasBody.TRANSPORT_READ_TIMEOUT_MS)
-        assertEquals("the worst case of one body: the deadline plus one read timeout", 30_000L, FinanzasBody.MAX_BODY_MS)
+        assertEquals("the documented figure of one body: the deadline plus one read timeout", 30_000L, FinanzasBody.MAX_BODY_MS)
         assertEquals(FinanzasBody.MAX_TOTAL_MS + FinanzasBody.TRANSPORT_READ_TIMEOUT_MS, FinanzasBody.MAX_BODY_MS)
         // The number is named twice by necessity (the transport is the other half and is not the tested one), so a drift
         // between them would turn the stated worst case into a lie: it is pinned here.
@@ -233,42 +232,64 @@ class FinanzasClientTest {
         assertTrue("the transport's read timeout is the one named above", transport.contains("READ_TIMEOUT_MS = 10_000"))
     }
 
-    @Test fun theNestingScanAgreesWithTheLenientParserAndRefusesWhatItCannotFollow() {
-        // Android's org.json is lenient: it takes single-quoted strings and skips `//`, `/* */` and `#` comments. A scan
-        // that knows only the double quote loses the string state on such a body, misses the real nesting and lets the
-        // parser recurse deep. So the scan agrees with the parser — both quotes delimit a string, a backslash escapes —
-        // and a body carrying a comment is refused outright: finanzas never sends one, so it is not its answer.
+    @Test fun theScanIsAWhitelistSoItCannotDisagreeWithTheLenientParser() {
+        // Android's org.json is lenient — a quote inside an unquoted literal, single-quoted strings, `//`, `/* */` and `#`
+        // comments — and a scan that guessed at that can always be walked around: the reported bypass ends an unquoted
+        // literal in a `"`, so the scan opened a string there, closed it at a field name's opening quote and reopened it at
+        // its closing quote, hiding 33 nested arrays the parser then recursed through. So what the scan cannot track is
+        // refused instead of guessed at, and no second string delimiter is left to disagree about.
         val deep = "[".repeat(FinanzasBody.MAX_NESTING + 1) + "]".repeat(FinanzasBody.MAX_NESTING + 1)
         assertTrue(
-            "a single-quoted string holding an odd double quote hides no nesting any more",
+            "a single-quoted string is refused, so its quote cannot open one",
             FinanzasBody.tooDeep("{\"ok\":true,\"note\":'a \" b',\"pad\":$deep}"),
         )
+        // The bypass in the shapes the review named: whatever ends an unquoted run, the quote after it is refused.
+        for (literal in listOf("x", "1", "e", "true ")) {
+            assertTrue(literal, FinanzasBody.tooDeep("{\"ok\":true,\"v\":$literal\",\"k\":$deep}"))
+        }
         assertTrue(
             "a comment is refused, so a quote inside it cannot open a string that hides the nesting",
             FinanzasBody.tooDeep("{\"ok\":true// \"\n,\"pad\":$deep}"),
         )
         assertTrue("`#` outside a string is refused too", FinanzasBody.tooDeep("{\"ok\":true # \" }"))
+        assertTrue("a block comment is refused with the quote it holds", FinanzasBody.tooDeep("{\"ok\":true/* \" */,\"pad\":$deep}"))
+        assertTrue("`;` outside a string is refused", FinanzasBody.tooDeep("{\"ok\":true;\"pad\":$deep}"))
+        assertTrue("`=` outside a string is refused", FinanzasBody.tooDeep("{\"ok\":true=\"pad\":$deep}"))
         val singleQuoted = "{\"ok\":true,\"data\":{\"contract\":\"1\",\"note\":'[[[ \"'}}"
-        assertFalse("a single-quoted string holding brackets and a quote is text", FinanzasBody.tooDeep(singleQuoted))
-        assertEquals("and it is a body this app reads", FinanzasResult.Connected("1"), resultOf(FinanzasResponse(200, singleQuoted)))
+        assertTrue("a single-quoted string is not a body this scan reads", FinanzasBody.tooDeep(singleQuoted))
+        assertEquals("and it is no answer either", FinanzasResult.Unreadable, resultOf(FinanzasResponse(200, singleQuoted)))
         val mixed = "{\"ok\":true,\"data\":{\"contract\":\"1\",\"note\":\"it's a / #\"}}"
         assertFalse("a double-quoted string holding `'`, `/` and `#` is not a refusal", FinanzasBody.tooDeep(mixed))
         assertEquals("and it is a body this app reads", FinanzasResult.Connected("1"), resultOf(FinanzasResponse(200, mixed)))
         assertFalse("the body the contract sends is not refused", FinanzasBody.tooDeep(SUCCESS))
-        // Reading past the end of a hostile body would be another way to lose a thread: neither an unterminated string nor
-        // an escaped quote at the very end may end in anything but a plain answer.
-        assertFalse("an unterminated string is only a string", FinanzasBody.tooDeep("{\"ok\":true,\"note\":\"never closed"))
-        assertFalse("an escaped quote at the end stays inside the string", FinanzasBody.tooDeep("{\"ok\":true,\"note\":\"x\\\""))
+        // An unterminated string, a body that stops short and a trailing lone backslash are refused before anything parses
+        // them, so a hostile body cannot leave the scan somewhere the parser reads differently.
+        assertTrue("an unterminated string is refused", FinanzasBody.tooDeep("{\"ok\":true,\"note\":\"never closed"))
+        assertTrue("an escaped quote at the end leaves the object open", FinanzasBody.tooDeep("{\"ok\":true,\"note\":\"x\\\""))
+        assertTrue("a trailing lone backslash is refused", FinanzasBody.tooDeep("{\"ok\":true,\"note\":\"x\\"))
+        assertEquals(
+            "every JSON type in one body is a body this app reads",
+            FinanzasResult.Connected("1"),
+            resultOf(FinanzasResponse(200, """{"ok":true,"data":{"contract":"1","s":"a\"b","n":-0.5e+3,"z":0,"t":true,"f":false,"x":null}}""")),
+        )
+        assertEquals("an empty body is no answer at all", FinanzasResult.Unreadable, resultOf(FinanzasResponse(200, "")))
     }
 
     @Test fun aBodyNestedDeeperThanTheLimitIsUnreadableAndBracketsInAStringAreNotNesting() {
         // Android's and the JVM's org.json have no nesting limit: a hostile 200 body of deeply nested brackets could end in
         // a StackOverflowError nothing catches, so the body is scanned before it is parsed (WU1c, D6).
         assertEquals(32, FinanzasBody.MAX_NESTING)
-        assertFalse("32 levels is a body", FinanzasBody.tooDeep("[".repeat(FinanzasBody.MAX_NESTING)))
-        assertTrue("33 is not", FinanzasBody.tooDeep("[".repeat(FinanzasBody.MAX_NESTING + 1)))
-        assertTrue("braces count as nesting too", FinanzasBody.tooDeep("{".repeat(FinanzasBody.MAX_NESTING + 1)))
-        assertTrue("an unterminated nest is refused before anything parses it", FinanzasBody.tooDeep("[".repeat(10_000)))
+        val arrays = "[".repeat(FinanzasBody.MAX_NESTING) + "]".repeat(FinanzasBody.MAX_NESTING)
+        val braces = "{".repeat(FinanzasBody.MAX_NESTING) + "}".repeat(FinanzasBody.MAX_NESTING)
+        val mixed = "[" + "{".repeat(FinanzasBody.MAX_NESTING - 2) + "}".repeat(FinanzasBody.MAX_NESTING - 2) + "]"
+        assertFalse("32 levels is a body", FinanzasBody.tooDeep(arrays))
+        assertTrue("33 is not", FinanzasBody.tooDeep("[".repeat(FinanzasBody.MAX_NESTING + 1) + "]".repeat(FinanzasBody.MAX_NESTING + 1)))
+        assertFalse("32 braces too", FinanzasBody.tooDeep(braces))
+        assertTrue("33 braces are not", FinanzasBody.tooDeep("{".repeat(FinanzasBody.MAX_NESTING + 1) + "}".repeat(FinanzasBody.MAX_NESTING + 1)))
+        assertFalse("a mix of the two nests just as deep", FinanzasBody.tooDeep(mixed))
+        assertTrue("and one level more of it is refused", FinanzasBody.tooDeep("[" + braces + "]"))
+        assertTrue("a closer with nothing open is refused", FinanzasBody.tooDeep("]"))
+        assertTrue("100000 brackets are refused, not an overflow of this app's own stack", FinanzasBody.tooDeep("[".repeat(100_000)))
         assertFalse("nothing at all is not deep", FinanzasBody.tooDeep(""))
         val atLimit = """{"ok":true,"data":{"contract":"1","pad":${"[".repeat(30)}${"]".repeat(30)}}}"""
         assertEquals("a deep but printable body is still read", FinanzasResult.Connected("1"), resultOf(FinanzasResponse(200, atLimit)))
