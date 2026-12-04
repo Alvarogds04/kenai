@@ -9,10 +9,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kenai.android.core.BrandMarks
+import com.kenai.android.core.SealPaint
 import com.kenai.android.core.SealSize
 
 /**
@@ -41,14 +44,18 @@ fun AgentSeal(
 ) {
     val mark = BrandMarks.markOf(pillId) ?: return
     val path: Path = remember(mark) { PathParser().parsePathString(mark.path).toPath() }
-    val ink = tint ?: Color(BrandMarks.inkOf(mark))
+    // What a seal paints is core/SealFrame.kt's, so a test can read it without a screen (KN-36 S1): the tile, its hairline and the
+    // box the glyph is scaled into, all worked out in the seat's own units. This draws that frame and picks no number of its own.
+    val density = LocalDensity.current
+    val ringWidth = with(density) { SealSize.RING.dp.toPx() }
     Canvas(modifier.size(size)) {
-        val side = this.size.minDimension
-        if (plate) {
-            drawCircle(Color(BrandMarks.plateOf(mark)))
-            drawCircle(Color(BrandMarks.ringOf(mark)), style = Stroke(width = SealSize.RING.dp.toPx()))
+        // KN-36 R3-001: the side is the one the canvas measured, not the one the seat asked for, so a parent that hands it less
+        // or more still gets a centred glyph inside the tile. Nil per draw: the recipe is pure numbers.
+        val seal = SealPaint.of(mark, this.size.minDimension, ringWidth, plate, tint?.toArgb()?.toLong())
+        if (seal.plate != 0L) {
+            drawCircle(Color(seal.plate))
+            drawCircle(Color(seal.ring), style = Stroke(width = seal.ringWidth))
         }
-        val glyph = if (plate) side * SealSize.MARK_RATIO else side
-        translate((side - glyph) / 2, (side - glyph) / 2) { drawBrandMark(path, ink, glyph) }
+        translate(seal.left, seal.top) { drawBrandMark(path, Color(seal.ink), seal.glyphSide) }
     }
 }

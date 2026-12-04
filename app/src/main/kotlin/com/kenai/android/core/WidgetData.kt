@@ -76,8 +76,9 @@ data class WidgetTile(
 }
 
 /**
- * One row of «Aprobaciones pendientes» (kenai-0.1 S9, screen 5): an agent that waits for you, its own colour for the dot, its name and
- * a short word («Espera tu sí», «Tiene una pregunta»). Names and words only, like every Widget.
+ * One row of the pending list of «Sesiones y actividad» (kenai-0.1 S9, screen 5, where the retired «Aprobaciones pendientes» went):
+ * an agent that waits for you, its own colour for the dot, its name and a short word («Espera tu sí», «Tiene una pregunta»). Names
+ * and words only, like every Widget.
  */
 data class AlertRow(val pillId: String, val name: String, val word: String, val argb: Int)
 
@@ -196,8 +197,8 @@ data class WidgetContent(
     val waitingQuestions: List<String> = emptyList(),
 ) {
     /**
-     * What «Aprobaciones pendientes» counts: the phone's requests and questions, one per row, so «2 te esperan» always has two rows
-     * (kenai-0.1 T18). It can differ from [waiting], which counts the questions from the agents' states.
+     * What the pending list of «Sesiones y actividad» counts: the phone's requests and questions, one per row, so «2 te esperan»
+     * always has two rows (kenai-0.1 T18). It can differ from [waiting], which counts the questions from the agents' states.
      */
     val alertCount: Int get() = waitingRequests.size + waitingQuestions.size
 
@@ -316,7 +317,7 @@ object WidgetData {
     /** Rows on the List widget. */
     const val MAX_ROWS = 5
 
-    /** Rows on «Aprobaciones pendientes». */
+    /** Rows in the pending list of «Sesiones y actividad». */
     const val ALERT_ROWS = 3
     private val FALLBACK = GlanceTone.CALM.argb
 

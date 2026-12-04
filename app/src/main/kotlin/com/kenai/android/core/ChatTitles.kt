@@ -49,7 +49,9 @@ data class ChatTitles(private val byPairing: Map<String, Map<String, String>> = 
     fun renamed(pairing: String?, id: String, raw: String, shown: String): ChatTitles {
         if (pairing == null) return this
         val clean = clean(raw) ?: return without(pairing, id)
-        if (clean == shown.trim()) return this
+        // [shown] goes through the same rule as the draft (KN-36 S4): the field opens with the capped title, so an engine title
+        // longer than [MAX_TITLE] is confirmed as the draft it was opened with — no change at all, and never a truncated override.
+        if (clean == clean(shown)) return this
         val mine = LinkedHashMap(byPairing[pairing].orEmpty())
         mine.remove(id)
         mine[id] = clean

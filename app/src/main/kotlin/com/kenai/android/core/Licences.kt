@@ -49,15 +49,30 @@ object Licences {
     /** A numbered heading of NOTICES.txt ("1. The code"): the shape its sections are cut at. */
     private val HEADING = Regex("""^\d+\.\s+""")
 
-    /** The blocks of NOTICES.txt that belong to section [number], its heading included; empty when it has no such section. */
-    fun section(notice: String, number: Int): List<String> {
-        val sections = mutableListOf<MutableList<String>>()
-        for (block in paragraphs(notice)) {
-            if (HEADING.containsMatchIn(block.lineSequence().first())) sections.add(mutableListOf(block))
-            else sections.lastOrNull()?.add(block)
+    /**
+     * Every block of [notice] with the number of the section its heading names, and 0 for the text before the first heading. The
+     * section is decided by the block's **position** under a heading, never by comparing its words with anything else.
+     */
+    private fun numbered(notice: String): List<Pair<Int, String>> {
+        var current = 0
+        return paragraphs(notice).map { block ->
+            val head = block.lineSequence().first()
+            if (HEADING.containsMatchIn(head)) current = head.substringBefore('.').toIntOrNull() ?: current
+            current to block
         }
-        return sections.firstOrNull { it.first().startsWith("$number.") } ?: emptyList()
     }
+
+    /** The blocks of NOTICES.txt that belong to section [number], its heading included; empty when it has no such section. */
+    fun section(notice: String, number: Int): List<String> =
+        if (number <= 0) emptyList() else numbered(notice).filter { it.first == number }.map { it.second }
+
+    /**
+     * NOTICES.txt without section [number], cut by position (KN-36 S2): the screen shows the rest of the file, and no word of it
+     * decides what goes. Removing the section by comparing its blocks with the ones shown elsewhere dropped every block that
+     * happened to say the same thing twice, wherever it stood.
+     */
+    fun withoutSection(notice: String, number: Int): String =
+        if (number <= 0) notice else numbered(notice).filterNot { it.first == number }.joinToString("\n\n") { it.second }
 
     /** The library rows NOTICES.txt carries, in the order it lists them. */
     fun listed(notice: String): List<Library> = notice.lines().mapNotNull { line ->

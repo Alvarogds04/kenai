@@ -6,6 +6,7 @@ import com.kenai.android.core.ChatTitles
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -201,6 +202,48 @@ class ChatTitlesTest {
         assertEquals("committing the same name again is no change", named, again)
         assertEquals("the name it already had stays, it is not removed", "Mía", again.of(computerA, "c0", "motor"))
         assertEquals("and a blank draft still removes it", "motor", named.renamed(computerA, "c0", "  ", shown = "Mía").of(computerA, "c0", "motor"))
+    }
+
+    /**
+     * KN-36 S4 (the advisory of the WU3b-1 review): the field opens with the **capped** draft
+     * ([ChatDrawer.State.renamingFrom]), while `shown` is the engine's title as it is. Confirming an engine title longer than
+     * the cap therefore compared a 60-character draft with a longer title, the two never matched, and a truncated name of this
+     * phone's was stored in place of nothing.
+     */
+    @Test fun confirmingAnEngineTitleLongerThanTheCapStoresNothing() {
+        val engine = "La entrega del motor " + "y".repeat(ChatTitles.MAX_TITLE)
+        assertTrue(engine.codePointCount(0, engine.length) > ChatTitles.MAX_TITLE)
+        val draft = ChatDrawer.State(open = true).renamingFrom("c0", engine).draft
+        assertEquals("the field opens capped, as the store caps", ChatTitles.MAX_TITLE, draft.codePointCount(0, draft.length))
+        assertEquals("no edit is no override", ChatTitles.NONE, ChatTitles.NONE.renamed(computerA, "c0", draft, shown = engine))
+        // An edit still is one, and it is kept as typed (one line, trimmed).
+        val edited = ChatTitles.NONE.renamed(computerA, "c0", "  Mi entrega  ", shown = engine)
+        assertEquals("Mi entrega", edited.of(computerA, "c0", engine))
+        assertFalse("and it is the phone's own name", edited.isEmpty())
+    }
+
+    /**
+     * KN-36 S4 (R3-001 of the WU3b-2 review), the part a JVM test can observe: the rename flow behaves as the drawer and the
+     * screen order it — the row becomes the field with the title on screen, typing fills the draft, ✓ hands **that** draft to the
+     * store and the row is a row again. The touch itself and the field's rendering need a Compose test rule, which this project
+     * does not carry; the flow's effect on the store is here.
+     */
+    @Test fun theRenameFlowKeepsWhatWasTypedAndNothingWhenTheFieldWasNotEdited() {
+        val engine = "La entrega del motor"
+        val field = ChatDrawer.State(open = true).menuOn("c0").renamingFrom("c0", engine)
+        assertEquals("the row became its own field", "c0", field.renaming)
+        assertEquals("with the title the user was reading", engine, field.draft)
+        assertNull("and no menu is left open behind it", field.menuFor)
+        // ✓ without typing: the store is untouched, and the row is a row again.
+        assertEquals(ChatTitles.NONE, ChatTitles.NONE.renamed(computerA, "c0", field.draft, shown = engine))
+        val typed = field.drafted("Mi entrega")
+        val titles = ChatTitles.NONE.renamed(computerA, "c0", typed.draft, shown = engine)
+        val done = typed.doneRenaming()
+        assertNull("the field is over", done.renaming)
+        assertEquals("and forgotten", "", done.draft)
+        assertEquals("the name typed is the one drawn", "Mi entrega", titles.of(computerA, "c0", engine))
+        // A blank field hands the conversation back the engine's own title.
+        assertEquals(engine, titles.renamed(computerA, "c0", "   ", shown = "Mi entrega").of(computerA, "c0", engine))
     }
 
     @Test fun aTitleIsCappedByCharactersAndNeverCutsAnEmojiInHalf() {
