@@ -24,14 +24,24 @@ class LicencesScreenTest {
         return ui.substringAfter(signature).substringBefore("@Composable")
     }
 
+    /**
+     * The source around a rule, so a guard reads what the code says and not how the file happens to be laid out (KN-36 S2): an
+     * indentation or a line break is not a behaviour, and a guard pinned to one fails when the file is merely reformatted.
+     */
+    private fun around(needle: String, before: Int = 160, after: Int = 260): String {
+        val at = ui.indexOf(needle)
+        assertTrue("$needle is gone", at >= 0)
+        return ui.substring((at - before).coerceAtLeast(0), (at + after).coerceAtMost(ui.length))
+    }
+
     /** S1: the table is the core's data — the notice's rows, which the file wins — never rows typed in the screen. */
     @Test fun theTableIsTheCoreRulesAndNotARowTypedInTheScreen() {
         assertTrue("the rows come from Licences.table", ui.contains("Licences.table(notice)"))
         for (row in Licences.LIBRARIES) assertFalse("${row.coordinate} is typed in the screen", ui.contains(row.coordinate))
         // one panel, one row per library of that table, a divider between them and never one more row than the data
-        val table = body("item {\n            Panel {\n                val rows")
-        assertTrue(table.contains("withIndex()"))
-        assertTrue(table.contains("RowDivider()"))
+        val table = around("Licences.table(notice)")
+        assertTrue(table, table.contains("withIndex()"))
+        assertTrue(table, table.contains("RowDivider()"))
     }
 
     /** S2, artboard 31: a row shows the identifier it declares, and one that declares none says so through i18n. */
@@ -62,13 +72,14 @@ class LicencesScreenTest {
 
     /** S4: the whole file stays readable; only the machine-readable list is left out, because the table is that list. */
     @Test fun theRawLibraryListIsSkippedAndTheWholeFileStaysReadable() {
-        assertTrue("the notice is shown through the readable rule", ui.contains("Licences.readable(notice)"))
+        // KN-36 S2: section 1 goes by its position in the file, not by comparing its blocks with the ones shown above.
+        assertTrue("the notice is shown through the readable rule", ui.contains("Licences.readable(Licences.withoutSection(notice, 1))"))
         assertTrue("its library list's rows are the table's", ui.contains("Licences.table(notice)"))
         assertFalse("the old dump of the three files in mono is gone", ui.contains("joinToString"))
         assertFalse("no licence text is still drawn as code", ui.contains("FontFamily.Monospace"))
         assertTrue("the MIT text still ships in the app", ui.contains("\"MIT.txt\""))
         assertTrue("the Apache text still ships in the app", ui.contains("\"Apache-2.0.txt\""))
-        assertTrue("the rest of the notice is still shown", body("fun LicencesScreen(").contains("rest"))
+        assertTrue("the rest of the notice is still shown", body("fun LicencesScreen(").contains("rest + apache"))
     }
 
     /** S1: the MIT notice carries the holder NOTICES.txt names, and both texts are read from the assets. */

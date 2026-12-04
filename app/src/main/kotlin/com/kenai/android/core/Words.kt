@@ -75,7 +75,7 @@ interface Words {
     fun waitsForYourYes(agent: String): String
     /** The approval notification's title: "Claude Code needs your approval" (kenai-0.1 S9, screen 5). */
     fun needsYourApproval(agent: String): String
-    /** A waiting agent's row on «Aprobaciones pendientes»: "Waiting for your OK" (the same words as the app's state label). */
+    /** A waiting agent's row in the pending list of «Sesiones y actividad»: "Waiting for your OK" (the app's state label). */
     val waitingForYourOk: String
     /** The alert's button while a request waits: the same words as the notification's action, "Review request". */
     val reviewTheRequest: String

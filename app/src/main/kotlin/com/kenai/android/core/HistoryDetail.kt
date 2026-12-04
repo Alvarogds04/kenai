@@ -68,7 +68,13 @@ data class DecisionSlot(val atMs: Long, val sameMs: Int) {
  * or the whole log cleared while the detail was open never asks the list for a row that is no longer there.
  */
 object HistoryPlace {
-    fun of(row: Int, rows: Int): Int = if (rows <= 0) 0 else row.coerceIn(0, rows - 1)
+    /**
+     * The place to go back to, or **null when there is nothing to go back to yet**: [rows] is what the list has measured, and until
+     * it has measured itself that count is 0. Answering «row 0» then asked the list to scroll to the top on its first frame, which
+     * threw away the place it had been handed — the list came back at the top on every return, from a decision or from Settings
+     * (KN-36 S3). Null says «leave the list alone», and the next measurement answers properly.
+     */
+    fun of(row: Int, rows: Int): Int? = if (rows <= 0) null else row.coerceIn(0, rows - 1)
 }
 
 /**

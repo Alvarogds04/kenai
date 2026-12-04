@@ -59,7 +59,9 @@ fun HistoryScreen(model: AppModel, state: LazyListState, onBack: () -> Unit, onO
     // rows that exist now, so the list never asks for a row that is gone and never goes back to the wrong one (S4).
     LaunchedEffect(state) {
         snapshotFlow { state.layoutInfo.totalItemsCount }.collect { rows ->
-            val place = HistoryPlace.of(state.firstVisibleItemIndex, rows)
+            // A list that has not measured itself yet counts no rows, and that is not «the first row»: it keeps the place it was
+            // handed instead of scrolling to the top of a list that has nothing laid out yet (KN-36 S3).
+            val place = HistoryPlace.of(state.firstVisibleItemIndex, rows) ?: return@collect
             if (place != state.firstVisibleItemIndex) state.scrollToItem(place)
         }
     }

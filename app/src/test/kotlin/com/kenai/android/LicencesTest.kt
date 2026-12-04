@@ -164,6 +164,50 @@ class LicencesTest {
         assertEquals(emptyList<String>(), Licences.section(notice, 0))
     }
 
+    /**
+     * KN-36 S2: the rest of the file is the file **minus section 1 by position**, not minus every block that happens to read like
+     * one of the blocks shown above. The same paragraph in two sections used to disappear from both places at once.
+     */
+    @Test fun sectionOneLeavesTheRestOfTheFileByItsPositionAndNotByItsWords() {
+        val repeated = "The same sentence stands in two sections."
+        val notice = listOf(
+            "NOTICES", "1. The code", repeated, "2. The libraries", repeated, "3. The artwork", "- androidx.compose.ui:ui 1.7.5, Apache-2.0",
+        ).joinToString("\n\n")
+        assertEquals("section 1 by its heading", listOf("1. The code", repeated), Licences.section(notice, 1))
+        // S2: the second copy is section 2's and stays there, in its own place in the file.
+        val rest = Licences.readable(Licences.withoutSection(notice, 1))
+        assertEquals(listOf("NOTICES", "2. The libraries", repeated, "3. The artwork"), rest)
+        assertEquals("nothing to remove leaves the file alone", notice, Licences.withoutSection(notice, 9))
+        // And the file that ships: the MIT notice is above the rest, and the rest still carries every other section.
+        val shipped = asset("NOTICES.txt")
+        val without = Licences.readable(Licences.withoutSection(shipped, 1))
+        for (block in Licences.section(shipped, 1)) assertFalse("«${block.take(40)}» is shown twice", without.contains(block))
+        for (number in 2..5) {
+            for (block in Licences.section(shipped, number)) {
+                assertTrue("section $number loses «${block.take(40)}»", without.any { it.lines().first() == block.lines().first() })
+            }
+        }
+    }
+
+    /**
+     * KN-36 S2: what tapping a row of the table opens — the full text of the licence that row declares, read from the bundle. The
+     * touch itself is a device matter, but the file behind it is not: a row that pointed at a text the app does not ship would open
+     * an empty sheet, and this fails instead.
+     */
+    @Test fun everyRowOfTheTableOpensATextThatShipsInTheApp() {
+        val rows = Licences.table(asset("NOTICES.txt"))
+        assertTrue("the table is not empty", rows.size >= 6)
+        for (row in rows) {
+            assertEquals("a row declares a licence or says unknown", row.spdx == Licences.UNKNOWN, row.text == null)
+            val name = row.text ?: continue
+            val file = File("src/main/assets/licenses/$name")
+            assertTrue("${row.coordinate} opens $name, which does not ship", file.exists() && file.length() > 500)
+            assertTrue("${row.coordinate}: $name has a text to read", Licences.paragraphs(file.readText()).isNotEmpty())
+        }
+        // Every identifier of the table has its file among the three the screen reads: no row reaches outside them.
+        for (row in rows) row.text?.let { assertTrue(it, Licences.FILES.contains(it) || File("src/main/assets/licenses/$it").exists()) }
+    }
+
     @Test fun theScreenShowsTheThreeFilesInOrder() {        assertEquals(listOf("NOTICES.txt", "MIT.txt", "Apache-2.0.txt"), Licences.FILES)
         for (f in Licences.FILES) assertTrue("$f is bundled", File("src/main/assets/licenses/$f").length() > 500)
         val text = Licences.FILES.joinToString("\n\n") { asset(it) }

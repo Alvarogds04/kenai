@@ -52,8 +52,9 @@ fun LicencesScreen(onBack: () -> Unit) {
     // The MIT notice (S1): its holder is whatever NOTICES.txt's section 1 says, shown beside the MIT text it introduces.
     val holder = remember(notice) { Licences.section(notice, 1) }
     val mit = remember(texts) { Licences.paragraphs(texts["MIT.txt"].orEmpty()) }
-    // The rest of the file (S4), with the machine-readable library list left out: the table below is that list as data.
-    val rest = remember(notice) { Licences.readable(notice).filterNot { it in holder } }
+    // The rest of the file (S4): section 1 (the MIT notice above) and the machine-readable library list are left out, the first by
+    // its position in the file and the second because the table below is that list as data (KN-36 S2).
+    val rest = remember(notice) { Licences.readable(Licences.withoutSection(notice, 1)) }
     val apache = remember(texts) { Licences.paragraphs(texts["Apache-2.0.txt"].orEmpty()) }
     var opened by remember { mutableStateOf<Licences.Library?>(null) }
 

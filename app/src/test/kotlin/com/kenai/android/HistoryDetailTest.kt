@@ -140,7 +140,11 @@ class HistoryDetailTest {
     @Test fun theListGoesBackToARowThatStillExists() {
         assertEquals("a row that is still there keeps its place", 3, HistoryPlace.of(3, 5))
         assertEquals("the log shrank: the last row that exists", 4, HistoryPlace.of(12, 5))
-        assertEquals(0, HistoryPlace.of(2, 0))
-        assertEquals(0, HistoryPlace.of(-4, 5))
+        assertEquals("and never before the first row", 0, HistoryPlace.of(-4, 5))
+        // KN-36 S3: a list that has not measured itself yet (0 rows counted) has no place to go back to, so nothing moves it.
+        // Clamping that to row 0 threw the row away and the list came back at the top on every return, from the detail or from
+        // Settings — which is also why the place it had been handed was never really kept.
+        assertNull("nothing measured yet is not the first row", HistoryPlace.of(12, 0))
+        assertNull(HistoryPlace.of(0, 0))
     }
 }
