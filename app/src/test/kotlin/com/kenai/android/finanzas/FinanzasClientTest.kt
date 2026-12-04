@@ -1,9 +1,11 @@
 package com.kenai.android.finanzas
 
 import com.kenai.android.core.BaseUrlParse
+import com.kenai.android.core.FinanzasAccess
 import com.kenai.android.core.FinanzasBaseUrl
 import com.kenai.android.core.FinanzasBody
 import com.kenai.android.core.FinanzasClient
+import com.kenai.android.core.FinanzasCredentials
 import com.kenai.android.core.FinanzasRequest
 import com.kenai.android.core.FinanzasResponse
 import com.kenai.android.core.FinanzasResult
@@ -30,6 +32,9 @@ class FinanzasClientTest {
     /** Obviously fake: `fnz_` and 43 `A`. No real token is anywhere in this repository. */
     private val pasted = "fnz_" + "A".repeat(43)
     private val base = accepted("https://finanzas.example")
+    /** The two Access values, also fake: what a call to the tunnel carries besides the device token (WU1d). */
+    private val access = FinanzasAccess.parse("a1b2c3d4e5f60718.access", "cfast_" + "b".repeat(48))!!
+    private val credentials = FinanzasCredentials.of(access, FinanzasToken.parse(pasted)!!)
 
     private fun accepted(typed: String): FinanzasBaseUrl = (FinanzasBaseUrl.parse(typed) as BaseUrlParse.Accepted).url
 
@@ -37,26 +42,92 @@ class FinanzasClientTest {
     private class Fake(private val answer: () -> FinanzasResponse) : FinanzasTransport {
         var calls = 0
         var base: FinanzasBaseUrl? = null
-        var token: FinanzasToken? = null
-        override fun version(base: FinanzasBaseUrl, token: FinanzasToken): FinanzasResponse {
+        var credentials: FinanzasCredentials? = null
+        override fun version(base: FinanzasBaseUrl, credentials: FinanzasCredentials): FinanzasResponse {
             calls++
             this.base = base
-            this.token = token
+            this.credentials = credentials
             return answer()
         }
     }
 
-    private fun resultOf(response: FinanzasResponse) = FinanzasClient(Fake { response }).version(base, pasted)
+    private fun resultOf(response: FinanzasResponse) = FinanzasClient(Fake { response }).version(base, credentials)
 
     @Test fun aContractOfOneIsConnectedAndTheRequestIsTheContracts() {
         val transport = Fake { FinanzasResponse(200, SUCCESS) }
-        assertEquals(FinanzasResult.Connected("1"), FinanzasClient(transport).version(base, pasted))
+        assertEquals(FinanzasResult.Connected("1"), FinanzasClient(transport).version(base, credentials))
         assertEquals(1, transport.calls)
         assertEquals("https://finanzas.example", transport.base?.value)
-        assertEquals(pasted, transport.token?.value())
-        // S5: the path is the contract's and the token is nowhere in the URL.
+        // WU1d: all three credentials reach the transport, and the Access pair is the one the owner pasted.
+        assertEquals(pasted, transport.credentials?.token()?.value())
+        assertEquals("a1b2c3d4e5f60718.access", transport.credentials?.access()?.clientId())
+        assertEquals("cfast_" + "b".repeat(48), transport.credentials?.access()?.clientSecret())
+        // What the transport would send, built from exactly what it received: the three headers and nothing else.
+        assertEquals(
+            setOf("Authorization", "CF-Access-Client-Id", "CF-Access-Client-Secret"),
+            FinanzasRequest.headers(transport.credentials!!).keys,
+        )
+        // S5: the path is the contract's and no credential is anywhere in the URL.
         assertEquals("https://finanzas.example/api/v1/version", FinanzasRequest.url(base))
-        assertFalse(FinanzasRequest.url(base).contains(pasted))
+        for (value in listOf(pasted, "a1b2c3d4e5f60718.access", "cfast_")) assertFalse(FinanzasRequest.url(base).contains(value))
+    }
+
+    @Test fun theAccessAnswersOfTheTunnelAreToldApartFromADeviceTokenFinanzasDoesNotKnow() {
+        // WU1d, item 5: the coordinator's rule, with no case left ambiguous and no body needed. Access refuses this client
+        // (a 302 of any shape, a 401 whose scheme is not Bearer, any 403); finanzas refuses the device token (a 401 whose
+        // WWW-Authenticate scheme is Bearer). The owner is told one of two different things, so the two results differ (S3).
+        val unauthorized = """{"ok":false,"error":"unauthorized"}"""
+        val edge = "Cloudflare-Access resource_metadata=\"urn:cf:access\""
+        val once = "<html><body>Redirecting to the access login page</body></html>"
+        val table = listOf(
+            // Any 302. A `Location` is a header the transport never hands on and the rule reads nothing but the status, so a
+            // 302 with one and a 302 without one cannot answer differently: the status is the whole rule.
+            "302 without a Location" to (FinanzasResponse(302, "") to FinanzasResult.AccessNotAuthorised),
+            "302 with a redirect page" to (FinanzasResponse(302, once) to FinanzasResult.AccessNotAuthorised),
+            "302 carrying an Access header" to (FinanzasResponse(302, once, 60, edge) to FinanzasResult.AccessNotAuthorised),
+            // A 401 whose scheme (the first whitespace-delimited token, case-insensitively) is Bearer: finanzas does not
+            // know this device token, JSON body or not.
+            "401 Bearer" to (FinanzasResponse(401, unauthorized, 60, "Bearer") to FinanzasResult.NotRecognised),
+            "401 bearer with a realm" to (FinanzasResponse(401, "", 60, "bearer realm=\"finanzas\"") to FinanzasResult.NotRecognised),
+            "401 BEARER in another case" to (FinanzasResponse(401, unauthorized, 60, "BEARER realm=x") to FinanzasResult.NotRecognised),
+            "401 Bearer, trimmed" to (FinanzasResponse(401, unauthorized, 60, "  Bearer  ") to FinanzasResult.NotRecognised),
+            // Every other 401 is Access refusing the service token: its own scheme, none at all, an empty one, an HTML edge.
+            "401 Cloudflare-Access" to (FinanzasResponse(401, "", 60, edge) to FinanzasResult.AccessNotAuthorised),
+            "401 with no header" to (FinanzasResponse(401, unauthorized) to FinanzasResult.AccessNotAuthorised),
+            "401 with an empty header" to (FinanzasResponse(401, "", 60, "   ") to FinanzasResult.AccessNotAuthorised),
+            "401 HTML and no header" to (FinanzasResponse(401, "<html>Access denied</html>") to FinanzasResult.AccessNotAuthorised),
+            "401 Basic" to (FinanzasResponse(401, "", 60, "Basic realm=\"x\"") to FinanzasResult.AccessNotAuthorised),
+            // Any 403, whatever it carries: Access refused the service token itself.
+            "403 with no header" to (FinanzasResponse(403, "Forbidden") to FinanzasResult.AccessNotAuthorised),
+            "403 Bearer" to (FinanzasResponse(403, "", 60, "Bearer") to FinanzasResult.AccessNotAuthorised),
+            "403 Cloudflare-Access" to (FinanzasResponse(403, "", 60, edge) to FinanzasResult.AccessNotAuthorised),
+            // And every mapping this unit already had keeps it.
+            "200" to (FinanzasResponse(200, SUCCESS) to FinanzasResult.Connected("1")),
+            "429" to (FinanzasResponse(429, "", 60) to FinanzasResult.RateLimited(60)),
+            "429 without a usable wait" to (FinanzasResponse(429, "") to FinanzasResult.RateLimited(60)),
+            "503" to (FinanzasResponse(503, "") to FinanzasResult.Busy),
+            "502" to (FinanzasResponse(502, "") to FinanzasResult.Offline),
+            "500" to (FinanzasResponse(500, "") to FinanzasResult.Unreadable),
+        )
+        // Every row at once, so one failing shape cannot hide the others.
+        val wrong = table.mapNotNull { (name, row) ->
+            val (response, expected) = row
+            resultOf(response).takeIf { it != expected }?.let { "$name: expected $expected, got $it" }
+        }
+        assertEquals("no case left ambiguous", emptyList<String>(), wrong)
+        assertTrue("Access and the device token are two different results, never one sentence", FinanzasResult.AccessNotAuthorised != FinanzasResult.NotRecognised)
+    }
+
+    @Test fun aResponseThatPrintsCarriesNoBodyAndNoAccessHeaderValue() {
+        // The server, or the edge in front of it, could echo a credential into its answer: a formatted response carries the
+        // status, the body's length and the wait, and not one character of either (WU1d, item 4).
+        val response = FinanzasResponse(401, """{"ok":false,"echo":"$pasted"}""", 60, "Cloudflare-Access resource_metadata=\"$pasted\"")
+        val printed = response.toString()
+        assertFalse(printed, printed.contains(pasted))
+        assertFalse(printed, printed.contains("Cloudflare-Access"))
+        assertTrue("the status is shown: $printed", printed.contains("401"))
+        assertTrue("the body's length is shown: $printed", printed.contains(response.body.length.toString()))
+        assertTrue("the wait is shown: $printed", printed.contains("60"))
     }
 
     @Test fun aContractThatIsNotTheStringOneIsSaidAndNothingElse() {
@@ -64,12 +135,6 @@ class FinanzasClientTest {
         assertEquals(FinanzasResult.WrongContract(null), resultOf(FinanzasResponse(200, """{"ok":true,"data":{"app":"9.9.9"}}""")))
         // A number 1 is not the string "1": the contract's fact, taken literally.
         assertEquals(FinanzasResult.WrongContract(null), resultOf(FinanzasResponse(200, """{"ok":true,"data":{"contract":1}}""")))
-    }
-
-    @Test fun a401IsNotRecognisedWhetherItIsJsonOrAPlainRefusal() {
-        for (body in listOf("""{"ok":false,"error":"unauthorized"}""", "Unauthorized")) {
-            assertEquals(body, FinanzasResult.NotRecognised, resultOf(FinanzasResponse(401, body)))
-        }
     }
 
     @Test fun a429SaysHowLongToWaitAndSaysSixtyWithoutAUsableHeader() {
@@ -98,7 +163,7 @@ class FinanzasClientTest {
 
     @Test fun noAnswerIsOfflineAndTheCallIsNotRepeated() {
         val transport = Fake { throw IOException("timeout") }
-        assertEquals(FinanzasResult.Offline, FinanzasClient(transport).version(base, pasted))
+        assertEquals(FinanzasResult.Offline, FinanzasClient(transport).version(base, credentials))
         assertEquals("one call, no retry loop (S4)", 1, transport.calls)
     }
 
@@ -109,7 +174,7 @@ class FinanzasClientTest {
         )
         for (value in values) {
             val transport = Fake { FinanzasResponse(200, SUCCESS) }
-            assertEquals(value, FinanzasResult.BadToken(), FinanzasClient(transport).version(base, value))
+            assertEquals(value, FinanzasResult.BadToken(), FinanzasClient(transport).version(base, access, value))
             assertEquals("never sent: $value", 0, transport.calls)
         }
     }
@@ -118,11 +183,11 @@ class FinanzasClientTest {
         val other = "fnz_" + "B".repeat(43)
         val one = Fake { FinanzasResponse(200, SUCCESS) }
         val two = Fake { FinanzasResponse(200, SUCCESS) }
-        FinanzasClient(one).version(base, pasted)
-        FinanzasClient(two).version(base, other)
-        assertEquals(pasted, one.token?.value())
-        assertEquals(other, two.token?.value())
-        assertTrue(one.token != two.token)
+        FinanzasClient(one).version(base, credentials)
+        FinanzasClient(two).version(base, FinanzasCredentials.of(access, FinanzasToken.parse(other)!!))
+        assertEquals(pasted, one.credentials?.token()?.value())
+        assertEquals(other, two.credentials?.token()?.value())
+        assertTrue(one.credentials?.token() != two.credentials?.token())
     }
 
     @Test fun aBodyThatEchoesSomethingSecretShapedIsNeverEchoedBack() {
@@ -184,9 +249,10 @@ class FinanzasClientTest {
             assertEquals("$status is «sin conexión»", FinanzasResult.Offline, resultOf(FinanzasResponse(status, "")))
             assertEquals("$status with a boundary's plain text too", FinanzasResult.Offline, resultOf(FinanzasResponse(status, "Bad gateway")))
         }
-        // 503 is finanzas' own retryable answer and stays Busy; everything else is Unreadable, 403 included: no guessing.
+        // 503 is finanzas' own retryable answer and stays Busy; everything else is Unreadable. 302 and 403 left this list in
+        // WU1d, where they became the tunnel's own refusal, and 301 stays: only a 302 is Access's redirect.
         assertEquals(FinanzasResult.Busy, resultOf(FinanzasResponse(503, "")))
-        for (status in listOf(500, 501, 403, 302, 301, 404, 405, 204)) {
+        for (status in listOf(500, 501, 301, 307, 404, 405, 204)) {
             assertEquals("$status is not an answer this unit can use", FinanzasResult.Unreadable, resultOf(FinanzasResponse(status, "")))
         }
     }
@@ -347,8 +413,8 @@ class FinanzasClientTest {
 
     @Test fun anAddressThatCannotBeOpenedIsOfflineNotACrash() {
         // Advisory G: building the connection must never end the app on an unchecked exception.
-        assertEquals(FinanzasResult.Offline, FinanzasClient(Fake { throw IllegalArgumentException("port out of range") }).version(base, pasted))
-        assertEquals(FinanzasResult.Offline, FinanzasClient(Fake { throw MalformedURLException("no host") }).version(base, pasted))
+        assertEquals(FinanzasResult.Offline, FinanzasClient(Fake { throw IllegalArgumentException("port out of range") }).version(base, credentials))
+        assertEquals(FinanzasResult.Offline, FinanzasClient(Fake { throw MalformedURLException("no host") }).version(base, credentials))
     }
 
     private companion object {

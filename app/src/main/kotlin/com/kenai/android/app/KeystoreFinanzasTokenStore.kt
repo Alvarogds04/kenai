@@ -12,9 +12,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * The finanzas token at rest (KN-37 S1): AES-GCM with a 256-bit key the Android Keystore generates and never exports, the
- * random IV stored in front of the ciphertext, both in a preference file of this app's own. Nothing of it leaves the
- * phone: `allowBackup="false"` and `res/xml/backup_rules.xml` / `res/xml/data_extraction_rules.xml` exclude every domain.
+ * The finanzas credentials at rest (KN-37 S1, WU1d): the Access client id, the Access client secret and the device token,
+ * sealed together as ONE value with AES-GCM and a 256-bit key the Android Keystore generates and never exports, the random IV
+ * stored in front of the ciphertext, all of it in a preference file of this app's own. Nothing of it leaves the phone:
+ * `allowBackup="false"` and `res/xml/backup_rules.xml` / `res/xml/data_extraction_rules.xml` exclude every domain.
  *
  * Deliberately thin: the logic a JVM test can run is [SealedTokenStore]; this class is the Keystore and the file, and the
  * Keystore cannot run in a unit test — UNVERIFIED on a device.

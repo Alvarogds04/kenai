@@ -45,9 +45,9 @@ object FinanzasBody {
      *
      * [clock] and [deadlineNanos] bound the whole body only BETWEEN completed reads: the total is checked when a read
      * returns, it interrupts none, and one `InputStream.read` can itself take several socket reads (chunk framing). So
-     * neither the deadline nor the deadline plus one read timeout ([MAX_BODY_MS]) is a hard bound of a body — the only
-     * guarantee is that the deadline is checked between completed reads — and a stream that never returns is bounded by the
-     * transport's own `readTimeout`. Past the deadline this throws an [IOException] and the client says «sin conexión» (S4).
+     * neither the deadline nor the deadline plus one read timeout ([MAX_BODY_MS]) is a hard bound of a body: the one thing
+     * promised here is that the deadline is checked between completed reads, and nothing in this function bounds a single
+     * read. Past the deadline this throws an [IOException] and the client says «sin conexión» (S4).
      * The clock is injected so a JVM test can spend the deadline without waiting for it.
      */
     fun read(

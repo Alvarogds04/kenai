@@ -1,23 +1,24 @@
 package com.kenai.android.core
 
-/** The one credential this app keeps (KN-37 S1): save it, read it back, ask whether it is there, delete it. */
+/** The three credentials this app keeps (KN-37 S1): save them, read them back, ask whether they are there, delete them. */
 interface FinanzasTokenStore {
     /**
-     * Saves the token. True only when it is now on the disk. A Keystore that could not encrypt it, a write that reported
-     * false and a write that threw are all a false, and after one this process [read]s what it read before the save — the
-     * token that was there, or none — because the store puts the previous value back; whether the disk really holds those
-     * previous bytes instead is something only a device can show, so a caller never shows «conectado» over a token a restart
-     * could lose (advisory C).
+     * Saves all three credentials as one value. True only when they are now on the disk. A Keystore that could not encrypt
+     * them, a write that reported false and a write that threw are all a false, and after one this process [read]s what it
+     * read before the save — the credentials that were there, or none — because the store puts the previous value back;
+     * whether the disk really holds those previous bytes instead is something only a device can show, so a caller never
+     * shows «conectado» over credentials a restart could lose (advisory C).
      */
-    fun save(token: FinanzasToken): Boolean
+    fun save(credentials: FinanzasCredentials): Boolean
 
     /**
-     * The token, or null when there is none and null when it cannot be opened just now. A read NEVER changes what is
-     * stored: a value nothing can open is left exactly as it is and reads as absent, because without its key the
-     * ciphertext is only opaque text and a read that removed it would turn every [exists] into a chance to lose the token.
-     * The next [save] overwrites it; [delete] is the only call that removes anything.
+     * The credentials, or null when there are none and null when they cannot be opened just now. A read NEVER changes what
+     * is stored: a value nothing can open, or one that is not this app's encoding, is left exactly as it is and reads as
+     * absent, because without its key the ciphertext is only opaque text and a read that removed it would turn every
+     * [exists] into a chance to lose the credentials. The next [save] overwrites it; [delete] is the only call that removes
+     * anything.
      */
-    fun read(): FinanzasToken?
+    fun read(): FinanzasCredentials?
 
     /** Irreversible, T2's «desconectar»: true when the stored bytes are gone AND the Keystore accepted the deletion of the key, so the caller can say it could not disconnect and offer a retry. The alias' real absence is not provable from the app: a delete on an absent alias is a no-op, and a lookup cannot tell that apart from a failed one. */
     fun delete(): Boolean
@@ -42,8 +43,11 @@ interface FinanzasTokenStore {
  * Every operation holds [lock], so two of them never run at once: two first saves cannot generate two keys under one alias,
  * which would leave ciphertext nobody can open. And a failed [save] undoes itself: [restore] puts the displaced value back
  * when the write reports false or throws, because Android's `commit()` edits memory before writing it and does not roll
- * back, so a read would answer the new token — a restart, the old. A [delete] that could not remove the bytes puts them
- * back the same way, so this process keeps reading the token that is still on the disk.
+ * back, so a read would answer the new credentials — a restart, the old. A [delete] that could not remove the bytes puts
+ * them back the same way, so this process keeps reading what is still on the disk.
+ *
+ * What is sealed is [FinanzasCredentials.blob] — the three secrets as one value (WU1d) — so the atomicity of a save, a
+ * rollback and a delete covers all of them at once, and a stored value that is not that encoding reads as absent.
  */
 abstract class SealedTokenStore : FinanzasTokenStore {
     /**
@@ -76,10 +80,10 @@ abstract class SealedTokenStore : FinanzasTokenStore {
     /** Remove the stored bytes and then the key: true when the bytes are gone AND the keystore accepted the deletion, false when either removal failed. */
     protected abstract fun wipe(): Boolean
 
-    final override fun save(token: FinanzasToken): Boolean = synchronized(lock) {
+    final override fun save(credentials: FinanzasCredentials): Boolean = synchronized(lock) {
         val previous = blob()
         val sealed = try {
-            seal(token.value())
+            seal(credentials.blob())
         } catch (_: Exception) {
             // Could not encrypt it just now: nothing was written, so what was stored before is untouched.
             return@synchronized false
@@ -94,7 +98,7 @@ abstract class SealedTokenStore : FinanzasTokenStore {
         written
     }
 
-    final override fun read(): FinanzasToken? = synchronized(lock) {
+    final override fun read(): FinanzasCredentials? = synchronized(lock) {
         val stored = blob() ?: return@synchronized null
         val plain = (try {
             open(stored)
@@ -102,8 +106,8 @@ abstract class SealedTokenStore : FinanzasTokenStore {
             // Any failure, whichever wrapper it arrives in: absent for this read, and not one byte is touched (S1).
             null
         }) ?: return@synchronized null
-        // Bytes that decode but are not a token read as absent too — and they are kept like everything else.
-        FinanzasToken.parse(plain)
+        // Bytes that decode but are not this app's encoding read as absent too — and they are kept like everything else.
+        FinanzasCredentials.fromBlob(plain)
     }
 
     final override fun delete(): Boolean = synchronized(lock) { wipe() }

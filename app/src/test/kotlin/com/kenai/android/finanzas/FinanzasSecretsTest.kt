@@ -2,7 +2,9 @@ package com.kenai.android.finanzas
 
 import com.kenai.android.core.BaseUrlParse
 import com.kenai.android.core.BaseUrlProblem
+import com.kenai.android.core.FinanzasAccess
 import com.kenai.android.core.FinanzasBaseUrl
+import com.kenai.android.core.FinanzasCredentials
 import com.kenai.android.core.FinanzasRequest
 import com.kenai.android.core.FinanzasResult
 import com.kenai.android.core.FinanzasToken
@@ -31,6 +33,12 @@ class FinanzasSecretsTest {
     private val secret = "fnz_" + "A".repeat(43)
     private val token = FinanzasToken.parse(secret)!!
 
+    /** The two Access values, equally fake: a Client Id that ends in `.access` and the shape a new Client Secret has. */
+    private val clientId = "a1b2c3d4e5f60718.access"
+    private val clientSecret = "cfast_" + "b".repeat(48)
+    private val access = FinanzasAccess.parse(clientId, clientSecret)!!
+    private val credentials = FinanzasCredentials.of(access, token)
+
     private fun xml(path: String): Document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(path))
 
     /** The domains [section] excludes, read from the `<exclude>` elements under it and from nowhere else. */
@@ -58,11 +66,77 @@ class FinanzasSecretsTest {
         assertEquals(0, token.hashCode())
     }
 
+    @Test fun theThreeSecretsPrintOnlyAMaskAndNeverOneCharacterOfThemselves() {
+        // WU1d, item 1: the two Access values follow the token's discipline — a fixed mask, a constant hash, and the value
+        // readable only through the methods the request builder and the store call.
+        assertEquals(FinanzasAccess.MASK, access.toString())
+        assertEquals(0, access.hashCode())
+        assertEquals("two different Access values print the same thing", access.toString(), FinanzasAccess.parse("z.access", "c".repeat(64))!!.toString())
+        assertEquals(clientId, access.clientId())
+        assertEquals(clientSecret, access.clientSecret())
+        // The bundle masks all three, and a result printed by a test leaks nothing either.
+        assertEquals(FinanzasCredentials.MASK, credentials.toString())
+        assertEquals(0, credentials.hashCode())
+        val other = FinanzasCredentials.of(FinanzasAccess.parse("q.access", "d".repeat(64))!!, FinanzasToken.parse("fnz_" + "B".repeat(43))!!)
+        assertEquals("and every bundle prints the same", credentials.toString(), other.toString())
+        for (leak in listOf(clientId, clientSecret, secret, clientSecret.removePrefix("cfast_"))) {
+            assertFalse(credentials.toString(), credentials.toString().contains(leak))
+        }
+        assertEquals(credentials, FinanzasCredentials.of(access, token))
+        assertTrue(FinanzasResult.AccessNotAuthorised.toString().let { it.isNotEmpty() && !it.contains(secret) })
+    }
+
+    @Test fun anAccessValueIsRefusedUnlessItIsPrintableAsciiWithNoWhitespaceAtAll() {
+        val longest = "a".repeat(FinanzasAccess.MAX_CHARS)
+        assertEquals("the bound the human set", 256, FinanzasAccess.MAX_CHARS)
+        assertEquals("the longest accepted value", longest, FinanzasAccess.parse(longest, longest)!!.clientId())
+        assertEquals(clientId, FinanzasAccess.parse(clientId, clientSecret)!!.clientId())
+        assertEquals("the old 64-hex secrets are still accepted", "e".repeat(64), FinanzasAccess.parse(clientId, "e".repeat(64))!!.clientSecret())
+        // Refused on either value, and the format is not guessed at beyond that: non-empty, no whitespace of any kind, at
+        // most FinanzasAccess.MAX_CHARS, printable ASCII, because Cloudflare may change the shape (the human, L13).
+        for (bad in listOf("", " ", "\t", "\n", "a b", "a\tb", "a\nb", "a\rb", "ñ", "café", "a\u007f", "a".repeat(FinanzasAccess.MAX_CHARS + 1))) {
+            assertNull("«$bad» is not an Access value", FinanzasAccess.parse(bad, clientSecret))
+            assertNull("«$bad» is not an Access value on the secret either", FinanzasAccess.parse(clientId, bad))
+        }
+    }
+
+    @Test fun theThreeSecretsAreOneBlobAndAnythingElseIsNoCredentials() {
+        // WU1d, item 2: one sealed value, so a save, a rollback and a delete are each atomic. The three values cannot hold a
+        // line break by construction, so the encoding is exactly four lines.
+        val blob = credentials.blob()
+        assertEquals("the encoding carries a version marker", FinanzasCredentials.VERSION, blob.lines().first())
+        assertEquals("four lines: the marker and the three secrets", 4, blob.lines().size)
+        assertEquals("and it reads back", credentials, FinanzasCredentials.fromBlob(blob))
+        val broken = listOf(
+            "",
+            "v1",
+            "v2\n$clientId\n$clientSecret\n$secret",
+            "v1\n$clientId\n$clientSecret",
+            "v1\n$clientId\n$clientSecret\n$secret\n",
+            "v1\n$clientId\n$clientSecret\n$secret\nextra",
+            "v1\n$clientId\n\n$secret",
+            "v1\n$clientId $clientSecret\n$secret",
+            "v1\n$clientId\n$clientSecret\nnot-a-token",
+            "$clientId\n$clientSecret\n$secret",
+        )
+        for (value in broken) assertNull("«$value» is not something this app wrote", FinanzasCredentials.fromBlob(value))
+    }
+
+    @Test fun theTwoAccessHeaderNamesAreWrittenInOneFileOnly() {
+        // WU1d, item 3: core/FinanzasRequest.kt is the one place that names a header of this call, so a header cannot be
+        // spelled twice in the tree and drift from the one the request builds.
+        val names = listOf("CF-Access-Client-Id", "CF-Access-Client-Secret")
+        val holders = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }
+            .filter { file -> names.any { name -> file.readText().contains(name, ignoreCase = true) } }
+            .map { it.path.removePrefix("src/main/kotlin/") }.sorted().toList()
+        assertEquals("the Access header names are written in one file only", listOf("com/kenai/android/core/FinanzasRequest.kt"), holders)
+    }
+
     @Test fun noResultOrFailureCarriesTheTokenInItsMessage() {
         val results = listOf(
             FinanzasResult.Connected("1"), FinanzasResult.NotRecognised, FinanzasResult.RateLimited(60),
             FinanzasResult.Busy, FinanzasResult.Offline, FinanzasResult.WrongContract("2"),
-            FinanzasResult.BadToken(), FinanzasResult.Unreadable,
+            FinanzasResult.BadToken(), FinanzasResult.Unreadable, FinanzasResult.AccessNotAuthorised,
         )
         for (result in results) {
             assertFalse(result.toString(), result.toString().contains(secret))
@@ -94,15 +168,23 @@ class FinanzasSecretsTest {
         }
     }
 
-    @Test fun aTrailingSlashIsNormalisedAndTheTokenRidesInTheHeaderOnly() {
+    @Test fun aTrailingSlashIsNormalisedAndTheThreeCredentialsRideInTheHeadersOnly() {
         assertEquals(accepted("https://finanzas.example").value, accepted("https://finanzas.example/").value)
         assertEquals("https://finanzas.example/base/api/v1/version", FinanzasRequest.url(accepted("https://finanzas.example/base/")))
         assertEquals("Authorization", FinanzasRequest.AUTHORIZATION)
+        assertEquals("CF-Access-Client-Id", FinanzasRequest.CF_ACCESS_CLIENT_ID)
+        assertEquals("CF-Access-Client-Secret", FinanzasRequest.CF_ACCESS_CLIENT_SECRET)
         assertEquals("Bearer $secret", FinanzasRequest.authorization(token))
-        assertEquals(setOf("Authorization"), FinanzasRequest.headers(token).keys)
-        assertEquals("Bearer $secret", FinanzasRequest.headers(token).getValue("Authorization"))
+        // WU1d, item 3: exactly the three headers, each with its own value, and the client's http path stays the contract's.
+        val headers = FinanzasRequest.headers(credentials)
+        assertEquals(setOf("Authorization", "CF-Access-Client-Id", "CF-Access-Client-Secret"), headers.keys)
+        assertEquals("Bearer $secret", headers.getValue("Authorization"))
+        assertEquals(clientId, headers.getValue("CF-Access-Client-Id"))
+        assertEquals(clientSecret, headers.getValue("CF-Access-Client-Secret"))
         for (url in listOf(FinanzasRequest.url(accepted("https://finanzas.example")), FinanzasRequest.url(accepted("https://h/b/")))) {
             assertFalse(url, url.contains(secret) || url.contains("Bearer"))
+            assertFalse(url, url.contains(clientId) || url.contains(clientSecret))
+            assertFalse(url, url.contains("?") || url.contains("CF-Access"))
         }
     }
 
@@ -168,14 +250,15 @@ class FinanzasSecretsTest {
         }
     }
 
-    @Test fun theStoreSavesReadsAndDeletesAndWhatItKeepsIsNotTheToken() {
+    @Test fun theStoreSavesReadsAndDeletesAndWhatItKeepsIsNotAnyOfTheSecrets() {
         val store: FinanzasTokenStore = TestStore()
         assertFalse(store.exists())
         assertNull(store.read())
-        assertTrue("a saved token is on the disk", store.save(token))
+        assertTrue("all three secrets are saved as one value", store.save(credentials))
         assertTrue(store.exists())
-        assertEquals(token, store.read())
-        assertFalse("the bytes on the disk are sealed, never the token", (store as TestStore).saved!!.contains(secret))
+        assertEquals(credentials, store.read())
+        val kept = (store as TestStore).saved!!
+        for (plain in listOf(secret, clientId, clientSecret)) assertFalse("the bytes on the disk are sealed, never $plain", kept.contains(plain))
         assertTrue("both the bytes and the key went", store.delete())
         assertFalse(store.exists())
         assertNull(store.read())
@@ -184,7 +267,7 @@ class FinanzasSecretsTest {
 
     @Test fun aDeletionSucceedsOnlyWhenTheBytesAndTheKeyAreBothGone() {
         val store = TestStore()
-        assertTrue(store.save(token))
+        assertTrue(store.save(credentials))
         assertTrue(store.delete())
         assertNull("the bytes went", store.saved)
         assertTrue("the key went with them", store.keyGone)
@@ -195,11 +278,11 @@ class FinanzasSecretsTest {
         // now models Android, whose commit() edits memory before writing, so only the store's rollback makes the assertion
         // below true — and the disk refuses during that rollback too, which is the «restore that cannot write» case.
         val store = TestStore()
-        assertTrue(store.save(token))
-        val other = FinanzasToken.parse("fnz_" + "B".repeat(43))!!
+        assertTrue(store.save(credentials))
+        val other = FinanzasCredentials.of(access, FinanzasToken.parse("fnz_" + "B".repeat(43))!!)
         store.writeFails = true
         assertFalse("a write that did not persist is a failure, never a silent success", store.save(other))
-        assertEquals("the token that was there is still the one it reads", token, store.read())
+        assertEquals("the credentials that were there are still the ones it reads", credentials, store.read())
         store.writeFails = false
         assertTrue(store.save(other))
         assertEquals(other, store.read())
@@ -208,16 +291,16 @@ class FinanzasSecretsTest {
 
     @Test fun aFailedFirstSaveLeavesNothingAndAWriteThatThrewPutsThePreviousValueBack() {
         val store = TestStore()
-        val other = FinanzasToken.parse("fnz_" + "B".repeat(43))!!
+        val other = FinanzasCredentials.of(access, FinanzasToken.parse("fnz_" + "B".repeat(43))!!)
         store.writeFails = true
-        assertFalse("nothing was stored before, so a failed save is still a failure", store.save(token))
+        assertFalse("nothing was stored before, so a failed save is still a failure", store.save(credentials))
         assertNull("and this process has none: the rollback removed what the commit had put in memory", store.read())
         assertFalse(store.exists())
         store.writeFails = false
         assertTrue(store.save(other))
         store.writeThrows = true
-        assertFalse("a write that threw is a failed write, never a crash", store.save(token))
-        assertEquals("the previous token, not the one the throwing write had already put in memory", other, store.read())
+        assertFalse("a write that threw is a failed write, never a crash", store.save(credentials))
+        assertEquals("the previous credentials, not the ones the throwing write had already put in memory", other, store.read())
     }
 
     @Test fun theKeystoreStorePutsThePreviousValueBackAndQueuesNothing() {
@@ -233,7 +316,7 @@ class FinanzasSecretsTest {
 
     @Test fun aKeyThatWillNotBeDeletedIsAFailureWhoseBytesAreAlreadyGoneSoARetryCanSucceed() {
         val store = TestStore()
-        assertTrue(store.save(token))
+        assertTrue(store.save(credentials))
         store.deleteThrows = true
         assertFalse("a Keystore that refuses the deletion is a failure, never success", store.delete())
         assertNull("the bytes went first, so the key alone opens nothing", store.saved)
@@ -244,12 +327,12 @@ class FinanzasSecretsTest {
 
     @Test fun bytesThatWillNotBeRemovedAreAFailureWhoseTokenThisProcessStillReads() {
         val stuck = TestStore()
-        assertTrue(stuck.save(token))
+        assertTrue(stuck.save(credentials))
         val sealed = stuck.saved
         stuck.fileStuck = true
         assertFalse("the caller can say it could not disconnect", stuck.delete())
         assertEquals("the store put the bytes back after the refused removal", sealed, stuck.saved)
-        assertEquals("so this process still reads the token a false delete left on the disk", token, stuck.read())
+        assertEquals("so this process still reads the credentials a false delete left on the disk", credentials, stuck.read())
         assertFalse("and nothing of it was lost", stuck.keyGone)
         assertTrue("nothing was ever saved, so nothing is left to delete", TestStore().delete())
     }
@@ -280,27 +363,36 @@ class FinanzasSecretsTest {
         // No read wipes anything any more (WU1c, D1): without its key the ciphertext is opaque text, and a read that wiped
         // turned every exists() into a chance to lose the token. Only the owner's delete() removes what is stored.
         val store = TestStore()
-        assertTrue(store.save(token))
+        assertTrue(store.save(credentials))
         val sealed = store.saved
         store.keyGone = true
         assertNull("a value nothing can open reads as absent", store.read())
         assertFalse("and nothing was wiped", store.wiped)
         assertEquals("the bytes are exactly the ones that were stored", sealed, store.saved)
         store.keyGone = false
-        assertEquals("so a later read opens them again", token, store.read())
+        assertEquals("so a later read opens them again", credentials, store.read())
     }
 
-    @Test fun aStoredValueThatIsNotATokenReadsAsAbsentAndStays() {
+    @Test fun aBlobThatIsNotThisAppsBlobReadsAsAbsentAndStays() {
+        // WU1d, item 2: a wrong marker, a missing line and a value that no longer parses are all absent — and kept, like
+        // every other unreadable value, so a read is still never a way to lose what the owner saved.
         val store = TestStore()
-        store.saved = "v1:not-a-token"
-        assertNull(store.read())
-        assertEquals("what is not a token is not a token, and it is not wiped either", "v1:not-a-token", store.saved)
-        assertFalse(store.wiped)
+        for (broken in listOf("v1:not-a-token", "neko-ton:t1v", "v1:anaid:atnes:nekot-ton")) {
+            store.saved = broken
+            assertNull("«$broken» is no credentials", store.read())
+            assertEquals("and it is kept exactly as it was", broken, store.saved)
+            assertFalse(store.wiped)
+        }
+        // A blob sealed for the OLD single-token format has no marker line: it reads as absent and the next save overwrites it.
+        store.saved = "v1:" + secret.reversed()
+        assertNull("a value of the old single-value format is no credentials", store.read())
+        assertTrue("the next save overwrites it", store.save(credentials))
+        assertEquals(credentials, store.read())
     }
 
-    @Test fun askingWhetherATokenExistsChangesNothing() {
+    @Test fun askingWhetherCredentialsExistChangesNothing() {
         val store = TestStore()
-        assertTrue(store.save(token))
+        assertTrue(store.save(credentials))
         val sealed = store.saved
         store.keyGone = true
         assertFalse("a value nothing can open is not there", store.exists())
@@ -308,36 +400,38 @@ class FinanzasSecretsTest {
         assertEquals(sealed, store.saved)
         store.keyGone = false
         assertTrue(store.exists())
-        assertEquals(token, store.read())
+        assertEquals(credentials, store.read())
     }
 
-    @Test fun aNewTokenSavesAndReadsBackAfterAnUnreadableValue() {
+    @Test fun newCredentialsSaveAndReadBackAfterAnUnreadableValue() {
         val store = TestStore()
-        assertTrue(store.save(token))
+        assertTrue(store.save(credentials))
         store.keyGone = true
         assertNull(store.read())
         store.keyGone = false
-        val other = FinanzasToken.parse("fnz_" + "B".repeat(43))!!
-        assertTrue("the token the owner pastes next overwrites what is there", store.save(other))
+        val other = FinanzasCredentials.of(FinanzasAccess.parse("other.access", "f".repeat(64))!!, FinanzasToken.parse("fnz_" + "B".repeat(43))!!)
+        assertTrue("the three values the owner pastes next overwrite what is there", store.save(other))
         assertEquals(other, store.read())
+        assertEquals("and the client id is the new one, not the old one", "other.access", store.read()!!.access().clientId())
         assertFalse("and overwriting it wiped nothing", store.wiped)
     }
 
     @Test fun aSealThatThrowsIsAFailedSaveWithWhatWasStoredUntouched() {
         val store = TestStore()
-        assertTrue(store.save(token))
+        assertTrue(store.save(credentials))
         val sealed = store.saved
         store.sealThrows = true
-        assertFalse("a key that would not encrypt it is a failed save", store.save(FinanzasToken.parse("fnz_" + "B".repeat(43))!!))
+        val other = FinanzasCredentials.of(access, FinanzasToken.parse("fnz_" + "B".repeat(43))!!)
+        assertFalse("a key that would not encrypt it is a failed save", store.save(other))
         assertEquals("nothing was written, so nothing had to be put back", sealed, store.saved)
-        assertEquals("and the token that was there still reads", token, store.read())
+        assertEquals("and the credentials that were there still read", credentials, store.read())
         assertEquals("no rollback either: there was no write to undo", 0, store.restores)
     }
 
     @Test fun aKeystoreThatFailsThisTimeKeepsTheTokenForALaterRead() {
         // Advisory B: a transient failure wiped the key and the bytes and disconnected the owner for good.
         val store = TestStore()
-        assertTrue(store.save(token))
+        assertTrue(store.save(credentials))
         store.keystoreUnavailable = true
         assertNull("an unreadable right now reads as absent", store.read())
         assertFalse("nothing was wiped on a transient failure", store.wiped)
@@ -346,16 +440,16 @@ class FinanzasSecretsTest {
         assertFalse(store.wiped)
         assertNotNull(store.saved)
         store.keystoreUnavailable = false
-        assertEquals("the next read recovers the same token", token, store.read())
+        assertEquals("the next read recovers the same credentials", credentials, store.read())
     }
 
     @Test fun aSaveAndAReadNeverRunOverEachOther() {
         // Advisory D: two concurrent operations could seal with two different keys under one alias, and the ciphertext of
         // the displaced key could never be opened again.
         val store = TestStore()
-        assertTrue(store.save(token))
+        assertTrue(store.save(credentials))
         var other: Thread? = null
-        var read: FinanzasToken? = null
+        var read: FinanzasCredentials? = null
         store.onSeal = {
             val started = CountDownLatch(1)
             val reader = Thread { started.countDown(); read = store.read() }
@@ -365,10 +459,10 @@ class FinanzasSecretsTest {
             assertTrue("a read cannot run inside a save: it waits for the one lock", reader.isAlive)
             other = reader
         }
-        assertTrue(store.save(token))
+        assertTrue(store.save(credentials))
         other?.join(2_000)
         assertFalse("the read finished once the save released the lock", other?.isAlive ?: true)
-        assertEquals("and it read what the save left", token, read)
+        assertEquals("and it read what the save left", credentials, read)
     }
 
     @Test fun onlyTheOwnersDeleteRemovesAnythingAndTheReadPathClassifiesNothing() {
@@ -376,7 +470,7 @@ class FinanzasSecretsTest {
         // Keystore does not really make (`getKey` is null on a binder failure, Keystore2 wraps a lookup error, a failure
         // during Cipher.init is a plain InvalidKeyException). Nothing on the read path tells causes apart any more.
         val base = source("core/FinanzasTokenStore.kt")
-        val read = Regex("""final override fun read\(\): FinanzasToken\? = synchronized\(lock\) \{(.*?)\n    \}""", RegexOption.DOT_MATCHES_ALL)
+        val read = Regex("""final override fun read\(\): FinanzasCredentials\? = synchronized\(lock\) \{(.*?)\n    \}""", RegexOption.DOT_MATCHES_ALL)
             .find(base)!!.groupValues[1]
         assertFalse("a read wipes nothing: $read", read.contains("wipe("))
         assertFalse("and it names no marker type to classify with", read.contains("Unrecoverable"))
@@ -445,7 +539,7 @@ class FinanzasSecretsTest {
         val source = source("app/FinanzasHttpsTransport.kt")
         assertTrue(source.contains("instanceFollowRedirects = false"))
         assertTrue(source.contains("connectTimeout") && source.contains("readTimeout"))
-        assertTrue(source.contains("FinanzasRequest.headers(token)"))
+        assertTrue(source.contains("FinanzasRequest.headers(credentials)"))
         assertEquals("exactly one request property, the contract's header", 1, Regex("setRequestProperty\\(").findAll(source).count())
         assertFalse("no cookie, no second header", source.contains("\"Cookie\"") || source.contains("\"X-"))
         assertFalse("no log of any kind", source.contains("Log.") || Regex("""\bprintln\(""").containsMatchIn(source))
@@ -482,10 +576,12 @@ class FinanzasSecretsTest {
         })
     }
 
-    @Test fun theClientNeverBuildsAUrlWithACredentialAndNeverHardcodesTheAddress() {
+    @Test fun theClientNeverBuildsAUrlWithACredentialAndNamesNoHeader() {
         val client = source("core/FinanzasClient.kt")
         assertFalse(client.contains("http://") || client.contains("https://"))
-        assertFalse(client.contains("Bearer") || client.contains("Authorization"))
+        // The client reads a scheme and writes no header: the three names live in the request builder (WU1d).
+        assertFalse(client.contains("Authorization") || client.contains("CF-Access"))
+        assertTrue("the scheme of a 401 is the one word of it the client must read", client.contains("BEARER"))
     }
 
     private companion object {
