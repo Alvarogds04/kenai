@@ -30,9 +30,6 @@ sealed interface FinanzasConnectOutcome {
     /** A body this app cannot read, or a contract this app does not speak: nothing was saved. */
     data object Unreadable : FinanzasConnectOutcome
 
-    /** The address is not one this app may use ([problem] is why): the client was not called and nothing was saved. */
-    data class BadBaseUrl(val problem: BaseUrlProblem) : FinanzasConnectOutcome
-
     /** A pasted value the unit's own parsers refuse: one generic sentence per field, and nothing left the phone. */
     data class Refused(val fields: List<FinanzasField>) : FinanzasConnectOutcome
 
@@ -50,8 +47,9 @@ sealed interface FinanzasConnectOutcome {
 enum class FinanzasStatus { UNKNOWN, CONNECTED, ABSENT }
 
 /**
- * Everything the page draws. [base] is the address a connection uses: not a secret, so the app keeps it with its own
- * settings; no field of this class is ever one of the three pasted values.
+ * Everything the page draws. [base] is the address a connection uses and it is always [FinanzasConnect.DEFAULT_BASE]: not a
+ * secret, and not a setting either — nothing writes it, so nothing can disagree with the credentials (R1-001, L16). No field
+ * of this class is ever one of the three pasted values.
  */
 data class FinanzasConnectState(
     val status: FinanzasStatus = FinanzasStatus.UNKNOWN,
@@ -70,6 +68,10 @@ data class FinanzasConnectState(
  * `version` call and ONLY on [FinanzasResult.Connected] does it write them, so a wrong paste can never replace a working
  * connection.
  *
+ * The address is not part of the connection any more: it is the constant [DEFAULT_BASE] and nothing stores a second address
+ * beside the credentials, so the two can never disagree (R1-001, L16). The constant still goes through the https-only parser
+ * before the client is called, as the safety net for whoever edits it later.
+ *
  * Nothing here keeps a pasted value: they are parameters of [connect], they reach the parsers and the client, and they are
  * gone when the call returns. What survives is [FinanzasConnectState], which holds none of them (S1).
  */
@@ -78,12 +80,11 @@ class FinanzasConnect(
     private val client: FinanzasClient,
     private val io: Executor,
     private val ui: Executor,
-    private val base: String = DEFAULT_BASE,
     private val parse: (String) -> BaseUrlParse = FinanzasBaseUrl::parse,
     private val publish: (FinanzasConnectState) -> Unit,
 ) {
     @Volatile
-    private var current = FinanzasConnectState(base = base)
+    private var current = FinanzasConnectState()
     private val working = AtomicBoolean(false)
 
     /** The state the page draws: [publish] was given it too, on [ui]. */
@@ -93,12 +94,15 @@ class FinanzasConnect(
     fun start() = begin { now: FinanzasConnectState -> now.copy(status = if (exists()) FinanzasStatus.CONNECTED else FinanzasStatus.ABSENT) }
 
     /**
-     * The three pasted values and the address. Parsed here, then CHECKED against finanzas with the client's own call, and
-     * saved only on `Connected` (S1, S5): the store is never touched before that, so a wrong paste changes nothing.
+     * The three pasted values, and no address: there is only one, [DEFAULT_BASE]. Parsed here as the safety net for the
+     * constant, then CHECKED against finanzas with the client's own call, and saved only on `Connected` (S1, S5): the store
+     * is never touched before that, so a wrong paste changes nothing.
      */
-    fun connect(base: String, clientId: String, clientSecret: String, token: String) = begin { now ->
-        when (val parsed = parse(base)) {
-            is BaseUrlParse.Rejected -> now.copy(outcome = FinanzasConnectOutcome.BadBaseUrl(parsed.problem))
+    fun connect(clientId: String, clientSecret: String, token: String) = begin { now ->
+        when (val parsed = parse(DEFAULT_BASE)) {
+            // Only reachable by editing the constant: a build this app cannot reach anything from, so nothing was sent and
+            // nothing was saved, which is what «sin conexión» means (S4). There is no address for the owner to fix.
+            is BaseUrlParse.Rejected -> now.copy(outcome = FinanzasConnectOutcome.Offline)
             is BaseUrlParse.Accepted -> check(now, parsed.url, clientId, clientSecret, token)
         }
     }
@@ -200,8 +204,9 @@ class FinanzasConnect(
 
     companion object {
         /**
-         * Where finanzas lives by default (KN-37 L13, decision A): the tunnel with Cloudflare Access in front, https on 443.
-         * This is the one place in the app that writes this literal, and it is an address and never a credential.
+         * Where finanzas lives, and the only address the app has (KN-37 L13 decision A, fixed by L16): the tunnel with
+         * Cloudflare Access in front, https on 443. This is the one place in the app that writes this literal, and it is an
+         * address and never a credential. Nothing stores it beside the credentials: changing it would be a new unit.
          */
         const val DEFAULT_BASE = "https://finanzas.abitog.com"
 

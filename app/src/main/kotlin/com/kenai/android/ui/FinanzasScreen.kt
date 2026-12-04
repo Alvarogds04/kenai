@@ -38,7 +38,8 @@ import com.kenai.android.core.TypeScale
 /**
  * Ajustes › Finanzas (KN-37 S1, S3, S4; T2): the owner pastes the Cloudflare Access Client-Id and Client-Secret and the device
  * token, the app asks finanzas who it is and ONLY then saves the three sealed in the Keystore. The page says whether a
- * connection exists and what it is connected to, and «Desconectar» removes all three.
+ * connection exists and what it is connected to, and «Desconectar» removes all three. There is no address field: the address
+ * is the constant `FinanzasConnect.DEFAULT_BASE` and no second piece of state can disagree with the credentials (R1-001, L16).
  *
  * Nothing here keeps a secret. The three fields are plain `remember`, so a rotation or the process dying takes them with them
  * ON PURPOSE: they are never put in a saved state, a Bundle, a navigation argument, a log, a message, a description or the
@@ -50,7 +51,6 @@ fun FinanzasScreen(model: AppModel, onBack: () -> Unit) {
     val t = tokens()
     val state = model.finanzasState
     // Not secrets, but close to them: the three pasted values live in plain remembers and go with the screen (S1).
-    var base by remember { mutableStateOf(state.base) }
     var clientId by remember { mutableStateOf("") }
     var clientSecret by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
@@ -91,10 +91,6 @@ fun FinanzasScreen(model: AppModel, onBack: () -> Unit) {
                 } else {
                     Column(Modifier.padding(bottom = Spacing.INSIDE.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Field(
-                            stringResource(R.string.finanzas_base_label), base, { base = it },
-                            KeyboardType.Uri, outcome is FinanzasConnectOutcome.BadBaseUrl, secret = false,
-                        )
-                        Field(
                             stringResource(R.string.finanzas_client_id), clientId, { clientId = it },
                             KeyboardType.Password, FinanzasField.CLIENT_ID in refused, secret = true,
                         )
@@ -108,7 +104,7 @@ fun FinanzasScreen(model: AppModel, onBack: () -> Unit) {
                         )
                         PillButton(
                             stringResource(R.string.finanzas_connect),
-                            { model.finanzas.connect(base, clientId, clientSecret, token) },
+                            { model.finanzas.connect(clientId, clientSecret, token) },
                             Modifier.fillMaxWidth().padding(horizontal = Spacing.INSIDE.dp), PillKind.PRIMARY, enabled = !state.busy,
                         )
                     }
@@ -151,7 +147,6 @@ private fun resultText(outcome: FinanzasConnectOutcome): String = when (outcome)
     FinanzasConnectOutcome.Offline -> stringResource(R.string.finanzas_result_offline)
     is FinanzasConnectOutcome.Busy -> stringResource(R.string.finanzas_result_busy, outcome.waitSeconds)
     FinanzasConnectOutcome.Unreadable -> stringResource(R.string.finanzas_result_unreadable)
-    is FinanzasConnectOutcome.BadBaseUrl -> stringResource(R.string.finanzas_base_invalid)
     is FinanzasConnectOutcome.Refused -> stringResource(R.string.finanzas_check_field)
     FinanzasConnectOutcome.NotSaved -> stringResource(R.string.finanzas_result_not_saved)
     FinanzasConnectOutcome.Disconnected -> stringResource(R.string.finanzas_result_disconnected)

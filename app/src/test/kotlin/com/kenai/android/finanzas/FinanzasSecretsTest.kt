@@ -4,6 +4,7 @@ import com.kenai.android.core.BaseUrlParse
 import com.kenai.android.core.BaseUrlProblem
 import com.kenai.android.core.FinanzasAccess
 import com.kenai.android.core.FinanzasBaseUrl
+import com.kenai.android.core.FinanzasConnect
 import com.kenai.android.core.FinanzasCredentials
 import com.kenai.android.core.FinanzasRequest
 import com.kenai.android.core.FinanzasResult
@@ -601,6 +602,26 @@ class FinanzasSecretsTest {
         assertEquals("no line anywhere in the app logs anything it names a credential with: $found", emptyList<String>(), found)
     }
 
+    @Test fun theAddressIsAFixedConstantWithNoSecondPieceOfStateToDisagreeWithIt() {
+        // R1-001 (L16): the finding was that the verified address and its credentials were recorded in two writes, so a
+        // process killed between them reopened «conectado» to an address the credentials were never verified against. The
+        // cure is that only one write exists: the address is a constant and no source holds, reads or writes one.
+        assertEquals("no source writes or reads an address key", emptyList<String>(), holders("finanzas_base"))
+        assertEquals("nor names the removed setting", emptyList<String>(), holders("KEY_FINANZAS_BASE"))
+        val screen = source("ui/FinanzasScreen.kt")
+        assertFalse("the page draws no field for an address", screen.contains("KeyboardType.Uri"))
+        assertTrue("it connects with the three pasted values only", screen.contains("finanzas.connect(clientId, clientSecret, token)"))
+        val model = source("core/FinanzasConnect.kt")
+        assertTrue("the model takes no address", model.contains("fun connect(clientId: String, clientSecret: String, token: String)"))
+        assertTrue("and still checks the constant through the https-only parser", model.contains("parse(DEFAULT_BASE)"))
+        // The one literal is still guarded by that rule, so editing the constant later cannot slip through (L16).
+        assertEquals(FinanzasConnect.DEFAULT_BASE, accepted(FinanzasConnect.DEFAULT_BASE).value)
+        assertEquals(
+            BaseUrlParse.Rejected(BaseUrlProblem.CLEARTEXT),
+            FinanzasBaseUrl.parse("http://" + FinanzasConnect.DEFAULT_BASE.removePrefix("https://")),
+        )
+    }
+
     @Test fun theFinanzasPageNeverLogsAndNeverKeepsThePastedValues() {
         for (path in listOf("ui/FinanzasScreen.kt", "core/FinanzasConnect.kt")) {
             val text = source(path)
@@ -618,7 +639,7 @@ class FinanzasSecretsTest {
         assertTrue("a password transformation is drawn", screen.contains("PasswordVisualTransformation()"))
         assertTrue("the password keyboard is the one they get", screen.contains("KeyboardType.Password"))
         assertTrue("and no autocorrect or suggestion", screen.contains("autoCorrectEnabled = false"))
-        assertEquals("exactly three of the four fields are secret", 3, Regex("secret = true").findAll(screen).count())
+        assertEquals("exactly the three pasted fields are secret", 3, Regex("secret = true").findAll(screen).count())
         // Plain remembers, on purpose: a rotation or the process dying takes the three values with it (S1).
         for (field in listOf("clientId by remember", "clientSecret by remember", "token by remember")) {
             assertTrue("$field is a plain remember", screen.contains(field))
@@ -635,7 +656,8 @@ class FinanzasSecretsTest {
         for (file in listOf("../i18n/app-strings.json", "../i18n/app-strings.es.json")) {
             val strings = JSONObject(File(file).readText()).getJSONObject("strings")
             val keys = strings.keys().asSequence().filter { it.startsWith("finanzas_") }.toList()
-            assertTrue("$file has the page's sentences", keys.size >= 20)
+            // 21 keys became 19: the address label and its invalid-address sentence went with the field (R1-001, L16).
+            assertTrue("$file has the page's sentences", keys.size >= 19)
             for (key in keys) {
                 val text = strings.getString(key)
                 assertFalse("$file: $key holds something token-shaped", Regex("""fnz_[A-Za-z0-9_-]{20,}""").containsMatchIn(text))

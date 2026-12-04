@@ -385,14 +385,12 @@
     <string name="finanzas_title">Finanzas</string>
     <string name="finanzas_status_connected">Conectado a %1$s</string>
     <string name="finanzas_status_absent">Sin conexión configurada</string>
-    <string name="finanzas_base_label">Dirección de finanzas</string>
     <string name="finanzas_client_id">Client-Id de Access</string>
     <string name="finanzas_client_secret">Client-Secret de Access</string>
     <string name="finanzas_token">Token de dispositivo</string>
     <string name="finanzas_connect">Conectar</string>
     <string name="finanzas_disconnect">Desconectar</string>
     <string name="finanzas_check_field">Revisa este valor.</string>
-    <string name="finanzas_base_invalid">Esa dirección no sirve: usa una dirección https sin credenciales ni parámetros.</string>
     <string name="finanzas_result_connected">Conectado: finanzas respondió.</string>
     <string name="finanzas_result_access">El acceso externo no está autorizado. Comprueba el Client-Id y el Client-Secret de Cloudflare Access.</string>
     <string name="finanzas_result_token">Token de dispositivo no reconocido. Comprueba el token de finanzas.</string>

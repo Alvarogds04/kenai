@@ -95,9 +95,13 @@ class FinanzasConnectTest {
         var onCall: (() -> Unit)? = null
         val threads = CopyOnWriteArrayList<Thread>()
 
+        /** Every address the client asked the transport for: the one the app may use is the only value this may ever hold. */
+        val bases = CopyOnWriteArrayList<String>()
+
         override fun version(base: FinanzasBaseUrl, credentials: FinanzasCredentials): FinanzasResponse {
             calls += 1
             seen = credentials
+            bases += base.value
             threads += Thread.currentThread()
             onCall?.invoke()
             return answer()
@@ -108,7 +112,7 @@ class FinanzasConnectTest {
         val store = FakeStore()
         val transport = FakeTransport({ ok })
         val page = page(store, transport)
-        page.connect(FinanzasConnect.DEFAULT_BASE, clientId, clientSecret, token)
+        page.connect(clientId, clientSecret, token)
         assertEquals(Outcome.Connected(FinanzasConnect.DEFAULT_BASE), page.state().outcome)
         assertEquals(FinanzasStatus.CONNECTED, page.state().status)
         assertEquals(FinanzasConnect.DEFAULT_BASE, page.state().base)
@@ -135,7 +139,7 @@ class FinanzasConnectTest {
         for ((answer, expected) in rows) {
             val store = FakeStore()
             val page = page(store, FakeTransport(answer))
-            page.connect(FinanzasConnect.DEFAULT_BASE, clientId, clientSecret, token)
+            page.connect(clientId, clientSecret, token)
             assertEquals("$expected", expected, page.state().outcome)
             assertEquals("$expected saves nothing", 0, store.saves)
             assertFalse("$expected is not a connection", page.state().status == FinanzasStatus.CONNECTED)
@@ -146,21 +150,21 @@ class FinanzasConnectTest {
         val store = FakeStore()
         val transport = FakeTransport({ ok })
         val page = page(store, transport)
-        page.connect(FinanzasConnect.DEFAULT_BASE, "", clientSecret, "nope")
+        page.connect("", clientSecret, "nope")
         // One generic sentence per bad field, and never a character, a length or which character it was.
         assertEquals(Outcome.Refused(listOf(FinanzasField.CLIENT_ID, FinanzasField.TOKEN)), page.state().outcome)
         assertEquals("nothing was sent", 0, transport.calls)
         assertEquals("and nothing was saved", 0, store.saves)
         assertFalse("no fragment of a refused value is echoed", page.state().toString().contains("nope"))
         val all = page(FakeStore(), FakeTransport({ ok }))
-        all.connect(FinanzasConnect.DEFAULT_BASE, " ", " ", " ")
+        all.connect(" ", " ", " ")
         assertEquals("all three at once when all three are wrong", 3, (all.state().outcome as Outcome.Refused).fields.size)
     }
 
     @Test fun aSaveThatReportsFalseSaysSoAndOffersTheRemedyButNeverSaysConnected() {
         val store = FakeStore().apply { saveAnswer = false }
         val page = page(store, FakeTransport({ ok }))
-        page.connect(FinanzasConnect.DEFAULT_BASE, clientId, clientSecret, token)
+        page.connect(clientId, clientSecret, token)
         assertEquals(Outcome.NotSaved, page.state().outcome)
         assertNull("the store kept nothing, so the status says so rather than assuming", store.read())
         assertEquals(FinanzasStatus.ABSENT, page.state().status)
@@ -209,10 +213,10 @@ class FinanzasConnectTest {
         val transport = FakeTransport({ ok }).apply { onCall = { started.countDown(); gate.await(2, TimeUnit.SECONDS) } }
         val threads = Executor { task -> Thread(task, "finanzas-test-io").start() }
         val page = page(store, transport, threads)
-        page.connect(FinanzasConnect.DEFAULT_BASE, clientId, clientSecret, token)
+        page.connect(clientId, clientSecret, token)
         assertTrue("the call is running", started.await(2, TimeUnit.SECONDS))
         assertTrue("the page shows it is busy", page.state().busy)
-        page.connect(FinanzasConnect.DEFAULT_BASE, clientId, clientSecret, token)
+        page.connect(clientId, clientSecret, token)
         page.disconnect()
         gate.countDown()
         await(page) { !it.busy && it.outcome != null }
@@ -229,7 +233,7 @@ class FinanzasConnectTest {
         val caller = Thread.currentThread()
         page.start()
         await(page) { it.status != FinanzasStatus.UNKNOWN }
-        page.connect(FinanzasConnect.DEFAULT_BASE, clientId, clientSecret, token)
+        page.connect(clientId, clientSecret, token)
         await(page) { it.outcome != null }
         assertEquals(FinanzasStatus.CONNECTED, page.state().status)
         assertNotSame("the HTTPS call does not block the caller", caller, transport.threads.single())
@@ -242,10 +246,10 @@ class FinanzasConnectTest {
         val store = FakeStore()
         val page = FinanzasConnect(store, FinanzasClient(FakeTransport({ ok })), direct, direct, publish = { seen += it })
         page.start()
-        page.connect(FinanzasConnect.DEFAULT_BASE, clientId, clientSecret, token)
+        page.connect(clientId, clientSecret, token)
         page.disconnect()
         val refused = page(FakeStore(), FakeTransport({ ok }))
-        refused.connect(FinanzasConnect.DEFAULT_BASE, "id", clientSecret, "nope")
+        refused.connect("id", clientSecret, "nope")
         seen += refused.state()
         val printed = seen.joinToString("\n") { state -> "${state.outcome} | $state" }
         for (value in listOf(clientId, clientSecret, token)) {
@@ -254,12 +258,43 @@ class FinanzasConnectTest {
         }
     }
 
-    @Test fun theDefaultAddressIsHttpsAndCleartextIsRefusedWithoutACall() {
-        assertTrue(FinanzasBaseUrl.parse(FinanzasConnect.DEFAULT_BASE) is BaseUrlParse.Accepted)
+    @Test fun theTransportIsOnlyEverAskedForTheFixedAddressWhateverTheOwnerPastes() {
+        // Replaces `theDefaultAddressIsHttpsAndCleartextIsRefusedWithoutACall`, whose subject — an address the owner types —
+        // no longer exists (R1-001, L16). What is left to prove is the other side of it: the one address of the app is the
+        // only address that ever reaches the network, whatever the owner pastes where.
         val transport = FakeTransport({ ok })
         val page = page(transport = transport)
-        page.connect("http://finanzas.example", clientId, clientSecret, token)
-        assertEquals(Outcome.BadBaseUrl(BaseUrlProblem.CLEARTEXT), page.state().outcome)
-        assertEquals("nothing was sent, and nothing was saved", 0, transport.calls)
+        page.connect(clientId, clientSecret, token)
+        assertEquals("the one address of the app", listOf(FinanzasConnect.DEFAULT_BASE), transport.bases.toList())
+        assertEquals("and the state draws that same one", FinanzasConnect.DEFAULT_BASE, page.state().base)
+
+        // An address pasted into one of the three fields is a credential value and not an address: whatever the parsers make
+        // of it (the Access pair takes any printable ASCII on purpose, L13), the transport is asked for the one address of
+        // the app and the page never draws another.
+        val other = FakeTransport({ ok })
+        val pasted = page(FakeStore(), other)
+        pasted.connect("https://evil.example", clientSecret, token)
+        pasted.connect(clientId, "https://evil.example", token)
+        pasted.connect(clientId, clientSecret, "https://evil.example")
+        assertTrue("what the owner pasted did reach the client, so what follows is real", other.calls > 0)
+        assertEquals("every call went to the one address", List(other.calls) { FinanzasConnect.DEFAULT_BASE }, other.bases.toList())
+        assertEquals("and it never changed the address the page draws", FinanzasConnect.DEFAULT_BASE, pasted.state().base)
+    }
+
+    @Test fun theFixedAddressIsStillCheckedByTheParserBeforeTheClientIsCalled() {
+        // R1-001 (L16): no field to fix, so the parser is only a safety net for whoever edits the constant later — and it
+        // is one: a model whose parse refuses the constant never reaches the network and never says «conectado».
+        assertTrue(FinanzasBaseUrl.parse(FinanzasConnect.DEFAULT_BASE) is BaseUrlParse.Accepted)
+        val transport = FakeTransport({ ok })
+        val store = FakeStore()
+        val page = FinanzasConnect(
+            store, FinanzasClient(transport), direct, direct,
+            parse = { BaseUrlParse.Rejected(BaseUrlProblem.CLEARTEXT) }, publish = {},
+        )
+        page.connect(clientId, clientSecret, token)
+        assertEquals("nothing was sent", 0, transport.calls)
+        assertEquals("nothing was saved", 0, store.saves)
+        assertEquals("and no answer at all reads as no connection", Outcome.Offline, page.state().outcome)
+        assertFalse("never «conectado»", page.state().status == FinanzasStatus.CONNECTED)
     }
 }

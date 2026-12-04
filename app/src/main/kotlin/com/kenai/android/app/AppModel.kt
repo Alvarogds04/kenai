@@ -14,7 +14,6 @@ import com.kenai.android.core.ChatTab
 import com.kenai.android.core.FinanzasClient
 import com.kenai.android.core.FinanzasConnect
 import com.kenai.android.core.FinanzasConnectState
-import com.kenai.android.core.FinanzasStatus
 import com.kenai.android.core.ChatTabState
 import com.kenai.android.core.Decision
 import com.kenai.android.core.DecisionLog
@@ -830,25 +829,22 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     }
 
     // ── Finanzas (KN-37 T2): the owner's three credentials, and the page that checks and saves them ──
-    /** Where finanzas lives, as the owner last connected: an address, so it is kept with the ordinary settings and never sealed. */
-    private fun finanzasBase() = prefs.getString(KEY_FINANZAS_BASE, null) ?: FinanzasConnect.DEFAULT_BASE
 
     /** The finanzas page's own thread: the Keystore and the HTTPS call block, so neither ever runs on the main thread. */
     private val finanzasIo = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kenai-finanzas").apply { isDaemon = true } }
 
     /** What the finanzas page draws. [finanzas] is the only writer, and it publishes on the main thread. */
-    var finanzasState by mutableStateOf(FinanzasConnectState(base = finanzasBase())); private set
+    var finanzasState by mutableStateOf(FinanzasConnectState()); private set
 
-    /** The page's state machine, wired to this phone: the Keystore store, the HTTPS transport and the app's own settings for the address. */
+    /**
+     * The page's state machine, wired to this phone: the Keystore store and the HTTPS transport. No address is passed or
+     * kept — there is one, `FinanzasConnect.DEFAULT_BASE`, and storing it beside the credentials is what R1-001 was (L16).
+     */
     val finanzas: FinanzasConnect by lazy {
         FinanzasConnect(
             store = KeystoreFinanzasTokenStore(context), client = FinanzasClient(FinanzasHttpsTransport()),
             io = finanzasIo, ui = { task -> main.post(task) },
-            base = finanzasBase(),
-            publish = { next ->
-                if (next.status == FinanzasStatus.CONNECTED) kv.put(KEY_FINANZAS_BASE, next.base)
-                finanzasState = next
-            },
+            publish = { next -> finanzasState = next },
         )
     }
 
@@ -1365,8 +1361,6 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     private companion object {
         /** How long the sheet waits for the lines of a file before saying it could not load them. */
         const val DIFF_WAIT_MS = 10_000L
-        /** The address the finanzas page last connected to (KN-37 T2): not a secret, so it is an ordinary setting. */
-        const val KEY_FINANZAS_BASE = "finanzas_base"
         val NEWSWORTHY = setOf(BotState.QUESTION, BotState.ERROR, BotState.FINISHED, BotState.RATELIMIT)
     }
 }
