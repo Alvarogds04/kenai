@@ -80,11 +80,16 @@ object FinanzasBody {
      * character, so an unterminated string and a trailing lone backslash are refused; outside a string only `{ } [ ] , :`,
      * JSON whitespace, digits, `-`, `+`, `.` and the letters of `true`, `false` and `null` are allowed, and a `"` only
      * right after `{`, `[`, `,` or `:`. Everything else is refused: `'`, `/`, `#`, `;`, `=`, `\`, any other letter, and an
-     * unquoted word ending in a quote — the reported bypass. A lenient parser (`org.json` on Android) can only disagree with
-     * the scan about where strings and nesting are through unquoted text, a quote inside it, a comment or another string
-     * delimiter, and each of those is refused, so what is left outside strings is structure, number and literal text that no
-     * parser reads as a string or a nest. The grammar itself is not checked: `org.json` still parses, and a body it refuses
-     * becomes [FinanzasResult.Unreadable] there. One O(n) pass, no recursion, a handful of characters of state.
+     * unquoted word ending in a quote — the reported bypass.
+     *
+     * A `'` is refused on purpose (REG-001): a single quote is not standard JSON, and `org.json`'s tolerance of it is
+     * exactly what lets a quote inside unquoted text desynchronise any scan from the parser; finanzas writes its bodies
+     * with a standard JSON encoder, so refusing it loses no legitimate answer. A lenient parser (`org.json` on Android) can
+     * only disagree with the scan about where strings and nesting are through unquoted text, a quote inside it, a comment
+     * or another string delimiter, and each of those is refused, so what is left outside strings is structure, number and
+     * literal text that no parser reads as a string or a nest. The grammar itself is not checked: `org.json` still parses,
+     * and a body it refuses becomes [FinanzasResult.Unreadable] there. One O(n) pass, no recursion, a handful of
+     * characters of state.
      */
     fun tooDeep(body: String): Boolean {
         var depth = 0

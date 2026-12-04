@@ -232,7 +232,7 @@ class FinanzasClientTest {
         assertTrue("the transport's read timeout is the one named above", transport.contains("READ_TIMEOUT_MS = 10_000"))
     }
 
-    @Test fun theScanIsAWhitelistSoItCannotDisagreeWithTheLenientParser() {
+    @Test fun theScanIsAWhitelistThatRefusesNonStandardJsonOnPurposeSoItCannotDisagreeWithTheLenientParser() {
         // Android's org.json is lenient — a quote inside an unquoted literal, single-quoted strings, `//`, `/* */` and `#`
         // comments — and a scan that guessed at that can always be walked around: the reported bypass ends an unquoted
         // literal in a `"`, so the scan opened a string there, closed it at a field name's opening quote and reopened it at
@@ -255,9 +255,17 @@ class FinanzasClientTest {
         assertTrue("a block comment is refused with the quote it holds", FinanzasBody.tooDeep("{\"ok\":true/* \" */,\"pad\":$deep}"))
         assertTrue("`;` outside a string is refused", FinanzasBody.tooDeep("{\"ok\":true;\"pad\":$deep}"))
         assertTrue("`=` outside a string is refused", FinanzasBody.tooDeep("{\"ok\":true=\"pad\":$deep}"))
+        // REG-001, deliberately and not a leniency lost by accident: a single quote is not standard JSON, and org.json's
+        // tolerance of it is exactly what lets a quote inside unquoted text desynchronise any scan from the parser. Finanzas
+        // writes its bodies with a standard JSON encoder, so refusing this body loses no legitimate answer — the client used
+        // to read it as Connected("1") and now refuses it on purpose.
         val singleQuoted = "{\"ok\":true,\"data\":{\"contract\":\"1\",\"note\":'[[[ \"'}}"
-        assertTrue("a single-quoted string is not a body this scan reads", FinanzasBody.tooDeep(singleQuoted))
-        assertEquals("and it is no answer either", FinanzasResult.Unreadable, resultOf(FinanzasResponse(200, singleQuoted)))
+        assertTrue("a single-quoted string is refused on purpose: it is not standard JSON", FinanzasBody.tooDeep(singleQuoted))
+        assertEquals(
+            "and it is no answer either, on purpose",
+            FinanzasResult.Unreadable,
+            resultOf(FinanzasResponse(200, singleQuoted)),
+        )
         val mixed = "{\"ok\":true,\"data\":{\"contract\":\"1\",\"note\":\"it's a / #\"}}"
         assertFalse("a double-quoted string holding `'`, `/` and `#` is not a refusal", FinanzasBody.tooDeep(mixed))
         assertEquals("and it is a body this app reads", FinanzasResult.Connected("1"), resultOf(FinanzasResponse(200, mixed)))
@@ -273,6 +281,44 @@ class FinanzasClientTest {
             resultOf(FinanzasResponse(200, """{"ok":true,"data":{"contract":"1","s":"a\"b","n":-0.5e+3,"z":0,"t":true,"f":false,"x":null}}""")),
         )
         assertEquals("an empty body is no answer at all", FinanzasResult.Unreadable, resultOf(FinanzasResponse(200, "")))
+    }
+
+    @Test fun everyBodyTheWhitelistRefusesIsUnreadableThroughThePublicClientAndNothingIsThrown() {
+        // R3-001: the bypass is closed only when the answer the phone gets is Unreadable, not merely when the scan says so.
+        // Each body also carries the contract's own `data`, so a body that reached org.json would answer Connected("1"):
+        // this asserts the gate is what refuses it, and that nothing a deep body can do — a StackOverflowError included,
+        // which no catch here covers — escapes to the caller.
+        val deep = "[".repeat(FinanzasBody.MAX_NESTING + 1) + "]".repeat(FinanzasBody.MAX_NESTING + 1)
+        val data = ",\"data\":{\"contract\":\"1\"}"
+        val bypasses = listOf(
+            "an unquoted x ending in a quote" to "{\"ok\":true$data,\"v\":x\",\"k\":$deep}",
+            "an unquoted 1 ending in a quote" to "{\"ok\":true$data,\"v\":1\",\"k\":$deep}",
+            "an unquoted e ending in a quote" to "{\"ok\":true$data,\"v\":e\",\"k\":$deep}",
+            "an unquoted true ending in a quote" to "{\"ok\":true$data,\"v\":true \",\"k\":$deep}",
+            "a bare word" to "{\"ok\":true$data,\"v\":palabra,\"k\":$deep}",
+            "a single-quoted string" to "{\"ok\":true$data,\"note\":'a \" b',\"pad\":$deep}",
+            "a // comment holding a quote" to "{\"ok\":true// \"\n$data,\"pad\":$deep}",
+            "a /* */ comment holding a quote" to "{\"ok\":true/* \" */$data,\"pad\":$deep}",
+            "a # outside a string" to "{\"ok\":true$data # \" }",
+            "a ; outside a string" to "{\"ok\":true$data;\"pad\":$deep}",
+            "a = outside a string" to "{\"ok\":true$data=\"pad\":$deep}",
+        )
+        // Client first, and every body at once: a body the scan refuses but the client reads is a bypass still open.
+        val answered = bypasses.map { (name, body) -> name to runCatching { resultOf(FinanzasResponse(200, body)) } }
+        assertEquals(
+            "every bypass body is Unreadable through the public client, and nothing is thrown on the way",
+            emptyList<String>(),
+            answered.filter { (_, r) -> r.getOrNull() != FinanzasResult.Unreadable || r.exceptionOrNull() != null }
+                .map { (name, r) -> "$name: ${r.exceptionOrNull() ?: r.getOrNull()}" },
+        )
+        for ((name, body) in bypasses) assertTrue("$name is refused by the scan", FinanzasBody.tooDeep(body))
+        // And the answers a real finanzas writes are still read: the whitelist refuses nothing legitimate.
+        assertEquals("the contract's own success body", FinanzasResult.Connected("1"), resultOf(FinanzasResponse(200, SUCCESS)))
+        assertEquals(
+            "every JSON type in one body is still read",
+            FinanzasResult.Connected("1"),
+            resultOf(FinanzasResponse(200, """{"ok":true,"data":{"contract":"1","s":"a\"b","n":-0.5e+3,"z":0,"t":true,"f":false,"x":null}}""")),
+        )
     }
 
     @Test fun aBodyNestedDeeperThanTheLimitIsUnreadableAndBracketsInAStringAreNotNesting() {
