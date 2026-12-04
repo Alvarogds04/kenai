@@ -5,11 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.kenai.android.core.SealedTokenStore
-import com.kenai.android.core.TokenUnrecoverableException
-import java.security.InvalidKeyException
 import java.security.KeyStore
-import java.security.UnrecoverableKeyException
-import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -23,13 +19,13 @@ import javax.crypto.spec.GCMParameterSpec
  * Deliberately thin: the logic a JVM test can run is [SealedTokenStore]; this class is the Keystore and the file, and the
  * Keystore cannot run in a unit test — UNVERIFIED on a device.
  *
- * [open] raises [TokenUnrecoverableException] for the causes that are permanent and only those, so the store wipes the
- * bytes only when nothing could ever open them again (advisory B): a value that is not the base64 this app writes or that
- * has no IV and no ciphertext at all, an authentication tag that does not verify ([AEADBadTagException]: altered bytes, or
- * a key that is not the one that made them), an alias that is absent or whose key is [UnrecoverableKeyException], and a key
- * the Keystore refuses ([InvalidKeyException], which is what a
- * `android.security.keystore.KeyPermanentlyInvalidatedException` is). Everything the Keystore can fail at *this time* —
- * loading it, reading the key — is left to propagate as it is, so the store keeps the bytes and a later read recovers.
+ * A value this class cannot open is never removed here, and no cause is called permanent: [open] answers null where it can
+ * tell without asking the Keystore (the blob is not even base64, or has no IV and no ciphertext), and every other failure —
+ * loading the Keystore, reading the key, a tag that does not verify, a key the Keystore refuses — is left to propagate so the
+ * store reads it as absent and keeps the bytes. On Android 11 a `getKey` answers null when a binder call fails, Keystore2
+ * wraps every error that is not `KEY_NOT_FOUND` in `UnrecoverableKeyException`, and a failure during `Cipher.init` arrives as
+ * a plain `InvalidKeyException`: none of those can be told apart from a permanent one reliably, so none is classified and
+ * nothing is wiped on a read. Only [wipe], which is [SealedTokenStore.delete], removes anything.
  *
  * Every operation of the store holds one lock ([lock]), and it is the same object for the whole process: the alias and the
  * file are, so two first saves cannot generate two keys under one alias and leave ciphertext nobody can open (advisory D).
@@ -47,21 +43,19 @@ class KeystoreFinanzasTokenStore(context: Context) : SealedTokenStore() {
         return Base64.encodeToString(cipher.iv + ciphertext, Base64.NO_WRAP)
     }
 
-    override fun open(blob: String): String {
-        val raw = raw(blob)
-        if (raw.size <= IV_BYTES) throw TokenUnrecoverableException()
-        val key = existingKey()
-        return try {
-            val cipher = Cipher.getInstance(TRANSFORM).apply {
-                init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, raw, 0, IV_BYTES))
-            }
-            String(cipher.doFinal(raw, IV_BYTES, raw.size - IV_BYTES), Charsets.UTF_8)
-        } catch (_: AEADBadTagException) {
-            throw TokenUnrecoverableException()
-        } catch (_: InvalidKeyException) {
-            // A key that is gone, invalidated or unusable: those bytes can never be opened with what is there now.
-            throw TokenUnrecoverableException()
+    /**
+     * Null when these bytes cannot be opened and nothing had to be asked: they are not the base64 [seal] writes, or they
+     * have no IV and no ciphertext. Everything else — the Keystore, the key, the tag — propagates, and the store reads it as
+     * absent with the bytes untouched.
+     */
+    override fun open(blob: String): String? {
+        val raw = base64(blob) ?: return null
+        if (raw.size <= IV_BYTES) return null
+        val key = existingKey() ?: return null
+        val cipher = Cipher.getInstance(TRANSFORM).apply {
+            init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, raw, 0, IV_BYTES))
         }
+        return String(cipher.doFinal(raw, IV_BYTES, raw.size - IV_BYTES), Charsets.UTF_8)
     }
 
     override fun blob(): String? = prefs.getString(PREF, null)
@@ -87,30 +81,34 @@ class KeystoreFinanzasTokenStore(context: Context) : SealedTokenStore() {
      * does not claim — is that the alias is really absent: deleting an absent alias is a no-op on Android, and
      * `containsAlias` reports null metadata for a lookup failure as well as for a missing alias, so it gates nothing and
      * proves nothing here. Any failure is reported as false, never logged, never carrying the value.
+     *
+     * A removal the disk refuses is put back before returning: Android's `commit()` clears the value from this process's
+     * memory first and does not restore it when the write fails, so without this a false [delete] would leave the app
+     * reading no token while the disk still held one. That second write is best effort, exactly like [restore] in a save.
      */
     override fun wipe(): Boolean {
-        if (!prefs.edit().remove(PREF).commit()) return false
-        return try {
-            keystore().deleteEntry(ALIAS)
-            true
-        } catch (_: Exception) {
-            false
+        val previous = blob()
+        if (prefs.edit().remove(PREF).commit()) {
+            return try {
+                keystore().deleteEntry(ALIAS)
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
+        restore(previous)
+        return false
     }
 
-    /** The stored value as bytes, or [TokenUnrecoverableException] when it is not what [seal] writes: those bytes never decode. */
-    private fun raw(blob: String): ByteArray = try {
+    /** The stored value as bytes, or null when it is not base64 at all: those bytes never decode. */
+    private fun base64(blob: String): ByteArray? = try {
         Base64.decode(blob, Base64.NO_WRAP)
     } catch (_: IllegalArgumentException) {
-        throw TokenUnrecoverableException()
+        null
     }
 
-    /** The key that must have made the stored bytes. Nothing is generated for a read: a new key could not decrypt them. */
-    private fun existingKey(): SecretKey = try {
-        (keystore().getKey(ALIAS, null) as? SecretKey) ?: throw TokenUnrecoverableException()
-    } catch (_: UnrecoverableKeyException) {
-        throw TokenUnrecoverableException()
-    }
+    /** The key that must have made the stored bytes, or null when the alias has none: nothing is generated for a read, because a new key could not decrypt them. A lookup that fails is left to propagate. */
+    private fun existingKey(): SecretKey? = keystore().getKey(ALIAS, null) as? SecretKey
 
     private fun keystore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
 

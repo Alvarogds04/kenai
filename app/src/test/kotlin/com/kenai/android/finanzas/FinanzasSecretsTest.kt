@@ -8,16 +8,18 @@ import com.kenai.android.core.FinanzasResult
 import com.kenai.android.core.FinanzasToken
 import com.kenai.android.core.FinanzasTokenStore
 import com.kenai.android.core.SealedTokenStore
-import com.kenai.android.core.TokenUnrecoverableException
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Document
+import org.w3c.dom.Element
 
 /**
  * KN-37 T1 (S1, S4, S5): the token is a value nothing but the request may read — a fixed mask in every `toString`, every
@@ -29,7 +31,20 @@ class FinanzasSecretsTest {
     private val secret = "fnz_" + "A".repeat(43)
     private val token = FinanzasToken.parse(secret)!!
 
+    private fun xml(path: String): Document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(path))
+
+    /** The domains [section] excludes, read from the `<exclude>` elements under it and from nowhere else. */
+    private fun excluded(section: Element): Set<String> {
+        val nodes = section.getElementsByTagName("exclude")
+        return (0 until nodes.length).map { (nodes.item(it) as Element).getAttribute("domain") }.toSet()
+    }
+
     private fun source(path: String) = File("src/main/kotlin/com/kenai/android/$path").readText()
+
+    /** A source without its comments: a guard about code must not be satisfied by prose. */
+    private fun codeOf(text: String) = text.lines()
+        .filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("//") || it.trimStart().startsWith("/*") }
+        .joinToString("\n")
     private fun accepted(typed: String) = (FinanzasBaseUrl.parse(typed) as BaseUrlParse.Accepted).url
 
     @Test fun theTokenPrintsOnlyAFixedMaskEverywhere() {
@@ -99,21 +114,25 @@ class FinanzasSecretsTest {
         var keyGone = false
         var deleteThrows = false
         var fileStuck = false
+        /** A key that will not encrypt anything this time. */
+        var sealThrows = false
         /** The disk refuses this store's file: a write reports false, and so would a rollback. */
         var writeFails = false
         var writeThrows = false
         var restores = 0
-        /** A Keystore that fails THIS TIME (service unavailable): not the same thing as a value nothing can ever open. */
+        /** A Keystore that fails right now: one of the causes the store no longer tries to tell from a permanent one. */
         var keystoreUnavailable = false
         /** Something the test does while the store is sealing: how a second operation is shown to wait for the lock. */
         var onSeal: (() -> Unit)? = null
         override fun seal(plain: String): String {
             onSeal?.invoke()
+            if (sealThrows) error("the key would not encrypt it")
             return "v1:" + plain.reversed()
         }
-        override fun open(blob: String): String {
+        /** The Keystore as a JVM test can model it: null when nothing can open these bytes, a throw when it failed today. */
+        override fun open(blob: String): String? {
             if (keystoreUnavailable) error("the Keystore is unavailable right now")
-            if (keyGone) throw TokenUnrecoverableException()
+            if (keyGone) return null
             return blob.removePrefix("v1:").reversed()
         }
         override fun blob() = saved
@@ -131,8 +150,14 @@ class FinanzasSecretsTest {
         /** The Keystore as a JVM test can model it: the bytes first, then ONE unconditional delete of the key — a no-op on an absent alias, a throw (caught into false) when the Keystore refuses. */
         override fun wipe(): Boolean {
             wiped = true
-            if (fileStuck) return false
+            val previous = saved
+            // Android's `commit()` removes the value from the process's memory BEFORE the disk is asked, and a failed
+            // remove leaves the memory empty: only the store's own restore makes this process read the token again.
             saved = null
+            if (fileStuck) {
+                restore(previous)
+                return false
+            }
             return try {
                 if (deleteThrows) error("the Keystore refused the deletion")
                 keyGone = true
@@ -217,12 +242,15 @@ class FinanzasSecretsTest {
         assertTrue(store.keyGone)
     }
 
-    @Test fun bytesThatWillNotBeRemovedAreAFailureAndAnAliasThatWasNeverMadeIsSuccess() {
+    @Test fun bytesThatWillNotBeRemovedAreAFailureWhoseTokenThisProcessStillReads() {
         val stuck = TestStore()
         assertTrue(stuck.save(token))
+        val sealed = stuck.saved
         stuck.fileStuck = true
         assertFalse("the caller can say it could not disconnect", stuck.delete())
-        assertNotNull("the bytes are still there for the retry", stuck.saved)
+        assertEquals("the store put the bytes back after the refused removal", sealed, stuck.saved)
+        assertEquals("so this process still reads the token a false delete left on the disk", token, stuck.read())
+        assertFalse("and nothing of it was lost", stuck.keyGone)
         assertTrue("nothing was ever saved, so nothing is left to delete", TestStore().delete())
     }
 
@@ -236,23 +264,74 @@ class FinanzasSecretsTest {
         assertFalse("containsAlias cannot tell absent from a failed lookup, so it gates nothing", wipe.contains("containsAlias"))
         assertEquals("the only condition is the bytes' own result, so no lookup gates the delete", 1, Regex("""\bif \(""").findAll(wipe).count())
         assertTrue("a failed removal is reported", wipe.contains("return false"))
+        // A refused removal empties Android's in-memory preferences before the disk answers, so the bytes go back first:
+        // without this, a false delete would leave this process reading no token while the disk still had it.
+        assertTrue("what was there is taken before the removal", wipe.contains("val previous = blob()"))
+        assertTrue("and put back when the removal fails", wipe.contains("restore(previous)"))
+        assertTrue(
+            "in that order: read, remove, restore",
+            wipe.indexOf("blob()") < wipe.indexOf("remove(PREF)") && wipe.indexOf("remove(PREF)") < wipe.indexOf("restore(previous)"),
+        )
         assertTrue("the class says plainly what the JVM cannot prove", source.contains("cannot prove"))
         assertFalse("no catch ends in nothing", Regex("""catch\s*\([^)]*\)\s*\{\s*(//[^\n]*\s*)*\}""").containsMatchIn(source))
     }
 
-    @Test fun aValueTheKeyCannotOpenReadsAsAbsentNotAsThePlaintextAndIsWiped() {
+    @Test fun aValueThatCannotBeOpenedReadsAsAbsentAndIsLeftExactlyAsItIs() {
+        // No read wipes anything any more (WU1c, D1): without its key the ciphertext is opaque text, and a read that wiped
+        // turned every exists() into a chance to lose the token. Only the owner's delete() removes what is stored.
+        val store = TestStore()
+        assertTrue(store.save(token))
+        val sealed = store.saved
+        store.keyGone = true
+        assertNull("a value nothing can open reads as absent", store.read())
+        assertFalse("and nothing was wiped", store.wiped)
+        assertEquals("the bytes are exactly the ones that were stored", sealed, store.saved)
+        store.keyGone = false
+        assertEquals("so a later read opens them again", token, store.read())
+    }
+
+    @Test fun aStoredValueThatIsNotATokenReadsAsAbsentAndStays() {
+        val store = TestStore()
+        store.saved = "v1:not-a-token"
+        assertNull(store.read())
+        assertEquals("what is not a token is not a token, and it is not wiped either", "v1:not-a-token", store.saved)
+        assertFalse(store.wiped)
+    }
+
+    @Test fun askingWhetherATokenExistsChangesNothing() {
+        val store = TestStore()
+        assertTrue(store.save(token))
+        val sealed = store.saved
+        store.keyGone = true
+        assertFalse("a value nothing can open is not there", store.exists())
+        assertFalse("and asking wiped nothing", store.wiped)
+        assertEquals(sealed, store.saved)
+        store.keyGone = false
+        assertTrue(store.exists())
+        assertEquals(token, store.read())
+    }
+
+    @Test fun aNewTokenSavesAndReadsBackAfterAnUnreadableValue() {
         val store = TestStore()
         assertTrue(store.save(token))
         store.keyGone = true
         assertNull(store.read())
-        assertNull("an unreadable value is wiped instead of failing twice", store.saved)
+        store.keyGone = false
+        val other = FinanzasToken.parse("fnz_" + "B".repeat(43))!!
+        assertTrue("the token the owner pastes next overwrites what is there", store.save(other))
+        assertEquals(other, store.read())
+        assertFalse("and overwriting it wiped nothing", store.wiped)
     }
 
-    @Test fun aStoredValueThatIsNotATokenReadsAsAbsent() {
+    @Test fun aSealThatThrowsIsAFailedSaveWithWhatWasStoredUntouched() {
         val store = TestStore()
-        store.saved = "v1:not-a-token"
-        assertNull(store.read())
-        assertNull(store.saved)
+        assertTrue(store.save(token))
+        val sealed = store.saved
+        store.sealThrows = true
+        assertFalse("a key that would not encrypt it is a failed save", store.save(FinanzasToken.parse("fnz_" + "B".repeat(43))!!))
+        assertEquals("nothing was written, so nothing had to be put back", sealed, store.saved)
+        assertEquals("and the token that was there still reads", token, store.read())
+        assertEquals("no rollback either: there was no write to undo", 0, store.restores)
     }
 
     @Test fun aKeystoreThatFailsThisTimeKeepsTheTokenForALaterRead() {
@@ -292,26 +371,34 @@ class FinanzasSecretsTest {
         assertEquals("and it read what the save left", token, read)
     }
 
-    @Test fun onlyAConfirmedPermanentCauseIsUnrecoverable() {
-        val keystore = source("app/KeystoreFinanzasTokenStore.kt")
-        for (cause in listOf(
-            "AEADBadTagException", "UnrecoverableKeyException", "InvalidKeyException",
-            "KeyPermanentlyInvalidatedException", "Base64.decode", "TokenUnrecoverableException",
-        )) assertTrue("the permanent cause «$cause» is named", keystore.contains(cause))
+    @Test fun onlyTheOwnersDeleteRemovesAnythingAndTheReadPathClassifiesNothing() {
+        // D1: the read used to tell a «permanent» cause from a «transient» one and wipe on the first, a distinction the
+        // Keystore does not really make (`getKey` is null on a binder failure, Keystore2 wraps a lookup error, a failure
+        // during Cipher.init is a plain InvalidKeyException). Nothing on the read path tells causes apart any more.
         val base = source("core/FinanzasTokenStore.kt")
-        assertTrue(
-            "the wipe follows the unrecoverable type and nothing else",
-            Regex("""catch \(_: TokenUnrecoverableException\) \{\s*wipe\(\)""").containsMatchIn(base),
-        )
-        assertFalse("a failure that may pass never wipes", Regex("""catch \(_: Exception\) \{\s*wipe\(\)""").containsMatchIn(base))
-        assertTrue("the type says nothing, so no value can travel in it", source("core/FinanzasTokenUnrecoverable.kt").contains("class TokenUnrecoverableException : Exception()"))
-        assertNull("and it carries no message", TokenUnrecoverableException().message)
+        val read = Regex("""final override fun read\(\): FinanzasToken\? = synchronized\(lock\) \{(.*?)\n    \}""", RegexOption.DOT_MATCHES_ALL)
+            .find(base)!!.groupValues[1]
+        assertFalse("a read wipes nothing: $read", read.contains("wipe("))
+        assertFalse("and it names no marker type to classify with", read.contains("Unrecoverable"))
+        val delete = Regex("""final override fun delete\(\): Boolean = synchronized\(lock\) \{.*?\}""", RegexOption.DOT_MATCHES_ALL)
+            .find(base)!!.value
+        assertTrue("the one wipe left is the owner's delete: $delete", delete.contains("wipe()"))
+        assertFalse("the Keystore half tells no permanent cause from a passing one either", Regex("""catch\s*\(\s*(?:_:)?\s*(AEADBadTagException|InvalidKeyException|UnrecoverableKeyException|KeyPermanentlyInvalidatedException)""").containsMatchIn(codeOf(source("app/KeystoreFinanzasTokenStore.kt"))))
+        assertFalse("and its code names no marker type", codeOf(source("app/KeystoreFinanzasTokenStore.kt")).contains("TokenUnrecoverable"))
+        assertFalse("and the marker type is gone rather than kept as dead code", File("src/main/kotlin/com/kenai/android/core/FinanzasTokenUnrecoverable.kt").exists())
+        assertFalse("no dead reference to it survives in core", File("src/main/kotlin/com/kenai/android/core").walkTopDown()
+            .filter { it.extension == "kt" }.any { it.readText().contains("TokenUnrecoverableException") })
     }
 
     @Test fun oneProcessWideLockSerialisesEveryOperation() {
         val keystore = source("app/KeystoreFinanzasTokenStore.kt")
         assertTrue("the phone's store supplies the lock the base holds", keystore.contains("override val lock: Any = LOCK"))
         assertEquals("one lock for the whole process: the alias and the file are shared", 1, Regex("""= Any\(\)""").findAll(keystore).count())
+        // A JVM cannot build the phone's store (it takes a Context), so the single lock is proven structurally instead: the
+        // `LOCK` the store's `lock` returns is a `val` of the companion, one object for the whole process, never per instance.
+        val companion = Regex("""private companion object \{(.*?)\n    \}""", RegexOption.DOT_MATCHES_ALL).find(keystore)?.groupValues?.get(1).orEmpty()
+        assertTrue("LOCK is a companion val, not a value a constructor could copy: $companion", Regex("""val LOCK = Any\(\)""").containsMatchIn(companion))
+        assertFalse("and no per-instance lock is built anywhere", keystore.contains("override val lock: Any = Any()"))
         val base = source("core/FinanzasTokenStore.kt")
         assertTrue("the lock is the implementation's, not one per instance", base.contains("protected abstract val lock: Any"))
         for (op in listOf("save", "read", "delete")) {
@@ -368,13 +455,22 @@ class FinanzasSecretsTest {
 
     @Test fun theTokenStaysOffEveryBackupAndOffEveryTransfer() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
-        assertTrue(manifest.contains("android:allowBackup=\"false\""))
-        for (file in listOf("src/main/res/xml/backup_rules.xml", "src/main/res/xml/data_extraction_rules.xml")) {
-            val xml = File(file).readText()
-            for (domain in listOf("root", "sharedpref", "database", "file")) {
-                assertTrue("$file excludes $domain", xml.contains("domain=\"$domain\""))
-            }
+        assertTrue("the whole app is out of every backup", manifest.contains("android:allowBackup=\"false\""))
+        assertTrue("and the rules are bound to it", manifest.contains("android:dataExtractionRules=\"@xml/data_extraction_rules\""))
+        assertTrue(manifest.contains("android:fullBackupContent=\"@xml/backup_rules\""))
+        // Parsed, not grepped: the exclude for the token's own domain has to sit UNDER the section that governs each route,
+        // so a file that merely names the domain somewhere — a comment, another section — cannot pass (WU1c).
+        val extraction = xml("src/main/res/xml/data_extraction_rules.xml").documentElement
+        assertEquals("data-extraction-rules", extraction.tagName)
+        for (section in listOf("cloud-backup", "device-transfer")) {
+            val nodes = extraction.getElementsByTagName(section)
+            assertEquals("$section is declared once", 1, nodes.length)
+            assertEquals("$section excludes every domain of this app", DOMAINS, excluded(nodes.item(0) as Element))
         }
+        // Android 11 and older read this other file, whose only section is `full-backup-content`.
+        val full = xml("src/main/res/xml/backup_rules.xml").documentElement
+        assertEquals("full-backup-content", full.tagName)
+        assertEquals("Android 11 and older exclude every domain of this app", DOMAINS, excluded(full))
     }
 
     @Test fun nothingInTheAppWritesTheTokenAnywhereButTheHeader() {
@@ -390,5 +486,10 @@ class FinanzasSecretsTest {
         val client = source("core/FinanzasClient.kt")
         assertFalse(client.contains("http://") || client.contains("https://"))
         assertFalse(client.contains("Bearer") || client.contains("Authorization"))
+    }
+
+    private companion object {
+        /** The domains the token's preference file and this app's own data live in: every one is excluded. */
+        val DOMAINS = setOf("root", "sharedpref", "database", "file")
     }
 }

@@ -7,10 +7,12 @@ import com.kenai.android.core.FinanzasClient
 import com.kenai.android.core.FinanzasRequest
 import com.kenai.android.core.FinanzasResponse
 import com.kenai.android.core.FinanzasResult
+import com.kenai.android.core.FinanzasRetryAfter
 import com.kenai.android.core.FinanzasToken
 import com.kenai.android.core.FinanzasTransport
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.MalformedURLException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -174,6 +176,65 @@ class FinanzasClientTest {
         )
     }
 
+    @Test fun aGatewayThatNeverReachedFinanzasIsOfflineAndEveryOtherStatusIsUnreadable() {
+        // S4: 502 and 504, and Cloudflare's 520..530 when finanzas is down behind the tunnel, are the gateway saying
+        // finanzas did not answer — «sin conexión» — and not an answer this unit can make sense of.
+        for (status in listOf(502, 504, 520, 522, 530)) {
+            assertEquals("$status is «sin conexión»", FinanzasResult.Offline, resultOf(FinanzasResponse(status, "")))
+            assertEquals("$status with a boundary's plain text too", FinanzasResult.Offline, resultOf(FinanzasResponse(status, "Bad gateway")))
+        }
+        // 503 is finanzas' own retryable answer and stays Busy; everything else is Unreadable, 403 included: no guessing.
+        assertEquals(FinanzasResult.Busy, resultOf(FinanzasResponse(503, "")))
+        for (status in listOf(500, 501, 403, 302, 301, 404, 405, 204)) {
+            assertEquals("$status is not an answer this unit can use", FinanzasResult.Unreadable, resultOf(FinanzasResponse(status, "")))
+        }
+    }
+
+    @Test fun aRetryAfterThatIsNotOneToAnHourBecomesTheDefault() {
+        assertEquals(1, FinanzasRetryAfter.seconds("1"))
+        assertEquals(60, FinanzasRetryAfter.seconds("60"))
+        assertEquals("the last usable second", 3_600, FinanzasRetryAfter.seconds("3600"))
+        for (raw in listOf(null, "", "   ", "0", "-5", "3601", "2147483647", "soon", "60.5", "60s")) {
+            assertEquals("«$raw» is not a usable wait", FinanzasRetryAfter.DEFAULT_SECONDS, FinanzasRetryAfter.seconds(raw))
+        }
+        assertEquals("the header is trimmed, not rejected", 60, FinanzasRetryAfter.seconds(" 60 "))
+        // And a transport that handed the client an unusable wait cannot make it wait for one either.
+        assertEquals(FinanzasResult.RateLimited(60), resultOf(FinanzasResponse(429, "", -5)))
+        assertEquals(FinanzasResult.RateLimited(60), resultOf(FinanzasResponse(429, "", 2_147_483_647)))
+        assertEquals(FinanzasResult.RateLimited(3_600), resultOf(FinanzasResponse(429, "", 3_600)))
+    }
+
+    @Test fun aBodyThatTricklesInPastTheDeadlineIsAnIOExceptionAndTheClientSaysOffline() {
+        // A read timeout bounds one read, never the whole body: a server sending a byte every 9 s would never trip it, so
+        // the total deadline is what bounds it (WU1c, D5).
+        val clock = Clock()
+        val trickle = Trickle(clock, NINE_SECONDS)
+        val thrown = runCatching { FinanzasBody.read(trickle, clock = { clock.now }) }
+        assertTrue("a body past the deadline is an IOException: ${thrown.exceptionOrNull()}", thrown.exceptionOrNull() is IOException)
+        assertEquals("and it gives up at the deadline, not one read later", 3, trickle.reads)
+        assertEquals("the deadline the phone uses is 20 s", 20_000L, FinanzasBody.MAX_TOTAL_MS)
+        // A body that arrives inside the deadline is simply the body.
+        val fast = Clock()
+        assertEquals(SUCCESS, FinanzasBody.read(ByteArrayInputStream(SUCCESS.toByteArray()), clock = { fast.now }))
+    }
+
+    @Test fun aBodyNestedDeeperThanTheLimitIsUnreadableAndBracketsInAStringAreNotNesting() {
+        // Android's and the JVM's org.json have no nesting limit: a hostile 200 body of deeply nested brackets could end in
+        // a StackOverflowError nothing catches, so the body is scanned before it is parsed (WU1c, D6).
+        assertEquals(32, FinanzasBody.MAX_NESTING)
+        assertFalse("32 levels is a body", FinanzasBody.tooDeep("[".repeat(FinanzasBody.MAX_NESTING)))
+        assertTrue("33 is not", FinanzasBody.tooDeep("[".repeat(FinanzasBody.MAX_NESTING + 1)))
+        assertTrue("braces count as nesting too", FinanzasBody.tooDeep("{".repeat(FinanzasBody.MAX_NESTING + 1)))
+        assertTrue("an unterminated nest is refused before anything parses it", FinanzasBody.tooDeep("[".repeat(10_000)))
+        assertFalse("nothing at all is not deep", FinanzasBody.tooDeep(""))
+        val atLimit = """{"ok":true,"data":{"contract":"1","pad":${"[".repeat(30)}${"]".repeat(30)}}}"""
+        assertEquals("a deep but printable body is still read", FinanzasResult.Connected("1"), resultOf(FinanzasResponse(200, atLimit)))
+        val overLimit = """{"ok":true,"data":{"contract":"1","pad":${"[".repeat(31)}${"]".repeat(31)}}}"""
+        assertEquals("one level more is refused", FinanzasResult.Unreadable, resultOf(FinanzasResponse(200, overLimit)))
+        val inString = """{"ok":true,"data":{"contract":"1","note":"${"[".repeat(100)}"}}"""
+        assertEquals("brackets inside a string are text, not nesting", FinanzasResult.Connected("1"), resultOf(FinanzasResponse(200, inString)))
+    }
+
     @Test fun anAddressThatCannotBeOpenedIsOfflineNotACrash() {
         // Advisory G: building the connection must never end the app on an unchecked exception.
         assertEquals(FinanzasResult.Offline, FinanzasClient(Fake { throw IllegalArgumentException("port out of range") }).version(base, pasted))
@@ -186,5 +247,25 @@ class FinanzasClientTest {
 
         /** The contract's success, `app` and `schema` included: they are informative and are never hardcoded here. */
         const val SUCCESS = """{"ok":true,"data":{"contract":"1","app":"0.1.0","schema":17,"extra":true}}"""
+
+        /** What a byte costs a server that wants to hold the thread: more than a read timeout, less than the deadline. */
+        const val NINE_SECONDS = 9_000_000_000L
+    }
+
+    /** A clock a test moves by hand: [FinanzasBody.read] must ask for the time instead of reading the wall's. */
+    private class Clock {
+        var now = 0L
+    }
+
+    /** A body that arrives one byte per read, and each read takes [step]: only a total deadline can bound this. */
+    private class Trickle(private val clock: Clock, private val step: Long) : InputStream() {
+        var reads = 0
+        override fun read(): Int = advance()
+        override fun read(b: ByteArray, off: Int, len: Int): Int = advance().also { b[off] = 'a'.code.toByte() }
+        private fun advance(): Int {
+            reads += 1
+            clock.now += step
+            return 'a'.code
+        }
     }
 }

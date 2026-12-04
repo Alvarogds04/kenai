@@ -4,6 +4,7 @@ import com.kenai.android.core.FinanzasBaseUrl
 import com.kenai.android.core.FinanzasBody
 import com.kenai.android.core.FinanzasRequest
 import com.kenai.android.core.FinanzasResponse
+import com.kenai.android.core.FinanzasRetryAfter
 import com.kenai.android.core.FinanzasToken
 import com.kenai.android.core.FinanzasTransport
 import java.io.IOException
@@ -38,7 +39,7 @@ class FinanzasHttpsTransport(
             } else {
                 ""
             }
-            FinanzasResponse(status, body, connection.getHeaderField(RETRY_AFTER)?.trim()?.toIntOrNull())
+            FinanzasResponse(status, body, FinanzasRetryAfter.seconds(connection.getHeaderField(RETRY_AFTER)))
         } finally {
             connection.disconnect()
         }

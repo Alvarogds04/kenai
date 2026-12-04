@@ -76,19 +76,31 @@ class FinanzasClient(private val transport: FinanzasTransport) {
         }
     }
 
-    private fun answer(response: FinanzasResponse): FinanzasResult = when (response.status) {
-        200 -> connected(response.body)
-        401 -> FinanzasResult.NotRecognised
-        429 -> FinanzasResult.RateLimited(response.retryAfterSeconds ?: DEFAULT_RETRY_AFTER_SECONDS)
-        503 -> FinanzasResult.Busy
+    private fun answer(response: FinanzasResponse): FinanzasResult = when {
+        response.status == 200 -> connected(response.body)
+        response.status == 401 -> FinanzasResult.NotRecognised
+        response.status == 429 -> FinanzasResult.RateLimited(FinanzasRetryAfter.clamped(response.retryAfterSeconds))
+        response.status == 503 -> FinanzasResult.Busy
+        // A gateway that never reached finanzas is no answer at all: for the owner that is «sin conexión» (S4).
+        unanswered(response.status) -> FinanzasResult.Offline
         // 405 and anything else is not an answer this unit can make sense of: it says so instead of guessing.
         else -> FinanzasResult.Unreadable
     }
+
+    /**
+     * Whether [status] means the request never reached finanzas: `502` and `504`, and Cloudflare's `520`..`530` when finanzas
+     * is down behind its tunnel. `503` is finanzas' own retryable answer and is not one of these, and neither is a `403`,
+     * which says nothing about whether finanzas answered (WU1c, D3).
+     */
+    private fun unanswered(status: Int): Boolean = status == 502 || status == 504 || status in 520..530
 
     private fun connected(body: String): FinanzasResult {
         // Defence in depth: the transport never hands on more than the cap, and a body that got past it is not read here
         // either — a truncated answer must never be able to parse as a good one (advisory A).
         if (FinanzasBody.isOverCap(body)) return FinanzasResult.Unreadable
+        // Parsing a body of unbounded nesting can end in a StackOverflowError nothing catches, so it is scanned first
+        // (WU1c, D6): what nests deeper than FinanzasBody.MAX_NESTING is not an answer this unit reads.
+        if (FinanzasBody.tooDeep(body)) return FinanzasResult.Unreadable
         val envelope = try {
             JSONObject(body)
         } catch (_: JSONException) {
