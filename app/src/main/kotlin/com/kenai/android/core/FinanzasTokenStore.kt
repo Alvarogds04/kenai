@@ -3,9 +3,11 @@ package com.kenai.android.core
 /** The one credential this app keeps (KN-37 S1): save it, read it back, ask whether it is there, delete it. */
 interface FinanzasTokenStore {
     /**
-     * Saves the token. True only when it is now on the disk: a Keystore that could not encrypt it, or a write that did not
-     * persist, is a false and leaves what was stored before as it was — so a caller never shows «conectado» over a token a
-     * restart would lose (advisory C).
+     * Saves the token. True only when it is now on the disk. A Keystore that could not encrypt it, a write that reported
+     * false and a write that threw are all a false, and after one this process [read]s what it read before the save — the
+     * token that was there, or none — because the store puts the previous value back; whether the disk really holds those
+     * previous bytes instead is something only a device can show, so a caller never shows «conectado» over a token a restart
+     * could lose (advisory C).
      */
     fun save(token: FinanzasToken): Boolean
 
@@ -32,7 +34,9 @@ interface FinanzasTokenStore {
  * not what this app writes, the key is invalidated or gone — reads as absent and is wiped so it cannot fail twice; any
  * other failure (a Keystore that is unavailable right now) reads as absent and wipes NOTHING, so a later read recovers the
  * token instead of leaving the owner disconnected for good. And every operation holds [lock], so two of them never run at
- * once: two first saves cannot generate two keys under one alias, which would leave ciphertext nobody can open.
+ * once: two first saves cannot generate two keys under one alias, which would leave ciphertext nobody can open. And a failed
+ * [save] undoes itself: [restore] puts the displaced value back when the write reports false or throws, because Android's
+ * `commit()` edits memory before writing it and does not roll back, so a read would answer the new token — a restart, the old.
  */
 abstract class SealedTokenStore : FinanzasTokenStore {
     /**
@@ -52,17 +56,31 @@ abstract class SealedTokenStore : FinanzasTokenStore {
     /** Persist [blob]. False when it did not reach the disk, with the bytes that were there before still in it. */
     protected abstract fun write(blob: String): Boolean
 
+    /**
+     * Put [previous] back after a failed [write]; null means there was no token, so the entry is removed. Best effort by
+     * contract: it reports nothing, logs nothing, carries no value and never throws.
+     */
+    protected abstract fun restore(previous: String?)
+
     /** Remove the stored bytes and then the key: true when the bytes are gone AND the keystore accepted the deletion, false when either removal failed. */
     protected abstract fun wipe(): Boolean
 
     final override fun save(token: FinanzasToken): Boolean = synchronized(lock) {
+        val previous = blob()
         val sealed = try {
             seal(token.value())
         } catch (_: Exception) {
             // Could not encrypt it just now: nothing was written, so what was stored before is untouched.
             return@synchronized false
         }
-        write(sealed)
+        val written = try {
+            write(sealed)
+        } catch (_: Exception) {
+            // A write that threw is a write that did not happen: undo it exactly like one that answered false.
+            false
+        }
+        if (!written) restore(previous)
+        written
     }
 
     final override fun read(): FinanzasToken? = synchronized(lock) {

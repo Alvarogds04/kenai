@@ -66,6 +66,11 @@ class KeystoreFinanzasTokenStore(context: Context) : SealedTokenStore() {
 
     override fun blob(): String? = prefs.getString(PREF, null)
 
+    /** Puts [previous] back, ignoring `commit()`'s Boolean on purpose: Android's commit edits the process's in-memory preferences BEFORE it tries the disk, so this process reads the previous value again even when the disk still refuses it. */
+    override fun restore(previous: String?) {
+        if (previous == null) prefs.edit().remove(PREF).commit() else prefs.edit().putString(PREF, previous).commit()
+    }
+
     /**
      * Synchronous and with its own result. `.apply()` would return before the disk answered, so a write that failed would
      * look like a saved token until the next restart; `commit()` answers, and a failed one leaves the previous bytes in

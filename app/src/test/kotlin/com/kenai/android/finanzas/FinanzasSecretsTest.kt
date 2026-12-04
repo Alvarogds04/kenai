@@ -99,8 +99,10 @@ class FinanzasSecretsTest {
         var keyGone = false
         var deleteThrows = false
         var fileStuck = false
-        /** Fails this time, as a disk refuses a write: the store must say so and keep what was there. */
+        /** The disk refuses this store's file: a write reports false, and so would a rollback. */
         var writeFails = false
+        var writeThrows = false
+        var restores = 0
         /** A Keystore that fails THIS TIME (service unavailable): not the same thing as a value nothing can ever open. */
         var keystoreUnavailable = false
         /** Something the test does while the store is sealing: how a second operation is shown to wait for the lock. */
@@ -115,11 +117,16 @@ class FinanzasSecretsTest {
             return blob.removePrefix("v1:").reversed()
         }
         override fun blob() = saved
-        /** Fails this time, as a disk refuses a write: the store must say so and keep what was there. */
+        /** Android's `commit()`: the edit reaches the in-memory preferences FIRST, and only then does the disk get a say. */
         override fun write(blob: String): Boolean {
-            if (writeFails) return false
             saved = blob
-            return true
+            if (writeThrows) error("the disk threw while writing")
+            return !writeFails
+        }
+        /** Android's rollback, memory only: leaving it out is exactly what the old model hid, because a JVM sees no disk. */
+        override fun restore(previous: String?) {
+            restores += 1
+            saved = previous
         }
         /** The Keystore as a JVM test can model it: the bytes first, then ONE unconditional delete of the key — a no-op on an absent alias, a throw (caught into false) when the Keystore refuses. */
         override fun wipe(): Boolean {
@@ -159,7 +166,9 @@ class FinanzasSecretsTest {
     }
 
     @Test fun aWriteThatDidNotReachTheDiskIsAFailureAndKeepsWhatWasThere() {
-        // Advisory C: the write was `.apply()`, so a failed disk write looked like a saved token until a restart.
+        // Advisory C: the write was `.apply()`, so a failed disk write looked like a saved token until a restart. The fake
+        // now models Android, whose commit() edits memory before writing, so only the store's rollback makes the assertion
+        // below true — and the disk refuses during that rollback too, which is the «restore that cannot write» case.
         val store = TestStore()
         assertTrue(store.save(token))
         val other = FinanzasToken.parse("fnz_" + "B".repeat(43))!!
@@ -169,6 +178,32 @@ class FinanzasSecretsTest {
         store.writeFails = false
         assertTrue(store.save(other))
         assertEquals(other, store.read())
+        assertEquals("a successful save puts nothing back", 1, store.restores)
+    }
+
+    @Test fun aFailedFirstSaveLeavesNothingAndAWriteThatThrewPutsThePreviousValueBack() {
+        val store = TestStore()
+        val other = FinanzasToken.parse("fnz_" + "B".repeat(43))!!
+        store.writeFails = true
+        assertFalse("nothing was stored before, so a failed save is still a failure", store.save(token))
+        assertNull("and this process has none: the rollback removed what the commit had put in memory", store.read())
+        assertFalse(store.exists())
+        store.writeFails = false
+        assertTrue(store.save(other))
+        store.writeThrows = true
+        assertFalse("a write that threw is a failed write, never a crash", store.save(token))
+        assertEquals("the previous token, not the one the throwing write had already put in memory", other, store.read())
+    }
+
+    @Test fun theKeystoreStorePutsThePreviousValueBackAndQueuesNothing() {
+        val source = source("app/KeystoreFinanzasTokenStore.kt")
+        val restore = Regex("""override fun restore\(previous: String\?\) \{(.*?)\n    \}""", RegexOption.DOT_MATCHES_ALL)
+            .find(source)!!.groupValues[1]
+        assertTrue("the previous bytes go back synchronously", restore.contains("putString(PREF, previous).commit()"))
+        assertTrue("no stored token means the entry is removed", restore.contains("remove(PREF).commit()"))
+        val code = source.lines().filterNot { it.trimStart().startsWith("*") }.joinToString("\n")
+        assertFalse("nothing in the class is ever queued, rollback included", code.contains(".apply()"))
+        assertTrue("and the write is still the synchronous one", code.contains("putString(PREF, blob).commit()"))
     }
 
     @Test fun aKeyThatWillNotBeDeletedIsAFailureWhoseBytesAreAlreadyGoneSoARetryCanSucceed() {
