@@ -17,6 +17,10 @@ import org.junit.Test
  * name inside a string (reflection) all name the surface. A mention inside a comment or a KDoc counts too, on purpose: a
  * comment that names the credential path is either exempted with its reason or fails, so prose can never quietly become
  * the next caller's excuse.
+ *
+ * The match itself is whitespace-aware (R1-001, R3-001): Kotlin may put a newline, a space or both between the receiver,
+ * the separator and the member, and the safe call `?.` and the callable reference `::` are the same access. The last test
+ * proves each of those forms is named and that a look-alike is not, so the guard cannot pass by formatting.
  */
 class FinanzasRequestCallersTest {
     private val main = File("src/main")
@@ -45,23 +49,42 @@ class FinanzasRequestCallersTest {
     )
 
     /**
-     * What [text] names of the surface: the qualified form, a member import, an object reached through an alias, and the
-     * bare call a star import of the object allows. The qualified substring also covers `import ...FinanzasRequest.headers`
-     * and a fully qualified name written as a string, because it is the same characters in the same file.
+     * The separator between a receiver and its member, with whitespace allowed on BOTH sides of it (R1-001, R3-001): the
+     * plain dot, the safe call and the callable reference. A formatted call is the same call, so it is the same match.
+     */
+    private val access = """\s*(?:\.|\?\.|::)\s*"""
+
+    /**
+     * [receiver] followed by [member] through [access], case-exact and word-bounded, and only where the receiver is not the
+     * tail of a longer name: `FinanzasRequest.headers` and `core.FinanzasRequest . headers` yes, `MyFinanzasRequest.headers`,
+     * `FinanzasRequestX.headers` and `FinanzasRequest.headersFoo` no.
+     */
+    private fun accesses(receiver: String, member: String) =
+        Regex("""(?<![A-Za-z0-9_])${Regex.escape(receiver)}$access${Regex.escape(member)}\b""")
+
+    /**
+     * What [text] names of the surface: the qualified form with any of the three separators, a member import (spaces or a
+     * trailing `as` around it make no difference), an object reached through an alias, and the bare call a star import of the
+     * object allows. It returns the member names, so a diagnostic says what a file names and not only where it is.
      */
     private fun named(text: String): List<String> {
-        val found = surface.filter { text.contains("FinanzasRequest.$it") }.toMutableList()
-        val aliases = Regex("""import\s+[\w.]*\.FinanzasRequest\s+as\s+([A-Za-z_]\w*)""").findAll(text).map { it.groupValues[1] }
-        for (alias in aliases) found += surface.filter { text.contains("$alias.$it") }.map { "$alias.$it" }
-        if (Regex("""import\s+[\w.]*\.FinanzasRequest\.\*""").containsMatchIn(text)) {
-            found += surface.filter { Regex("""(?<![A-Za-z0-9_.])${Regex.escape(it)}\b""").containsMatchIn(text) }.map { "*.$it" }
+        val found = surface.filter { accesses("FinanzasRequest", it).containsMatchIn(text) }.toMutableList()
+        val aliases = Regex("""import\s+[\w.\s]*?(?<![A-Za-z0-9_])FinanzasRequest\s+as\s+([A-Za-z_]\w*)""")
+            .findAll(text).map { it.groupValues[1] }
+        for (alias in aliases) found += surface.filter { accesses(alias, it).containsMatchIn(text) }
+        if (Regex("""import\s+[\w.\s]*?(?<![A-Za-z0-9_])FinanzasRequest\s*\.\s*\*""").containsMatchIn(text)) {
+            found += surface.filter { Regex("""(?<![A-Za-z0-9_.])${Regex.escape(it)}\b""").containsMatchIn(text) }
         }
         return found.distinct()
     }
 
-    /** The whole text of every file under `src/main`, keyed by its path relative to it: a guard reads the tree, not a list. */
+    /**
+     * The whole text of every file under `src/main`, keyed by its path relative to it, `/`-separated on every OS: the file API
+     * builds the key and the separator is normalised (R3-002), because [File.path] answers `\` on Windows and the exemption
+     * list is written with `/`.
+     */
     private fun files(): Map<String, String> = main.walkTopDown().filter { it.isFile }
-        .associate { it.path.removePrefix("src/main/") to it.readText() }
+        .associate { main.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it.readText() }
 
     @Test fun onlyTheDefinitionAndItsOneCallerNameTheRequestBuildersHeaderSurface() {
         val text = files()
@@ -85,5 +108,27 @@ class FinanzasRequestCallersTest {
         val definitionText = text.getValue(definition)
         for (name in surface) assertTrue("$definition defines $name", definitionText.contains(name))
         assertEquals("the one caller holds the call today, and nothing of the surface beside it", listOf("headers"), named(text.getValue(transport)))
+    }
+
+    /**
+     * The matcher's own proofs (R1-001, R3-001): every Kotlin spelling of the access is named, and a look-alike is not, so
+     * the guard of the test above rests on behaviour that is checked here and not on a spelling. These literals live in
+     * `src/test`, and the guard reads `src/main` only, so they never trip it.
+     */
+    @Test fun theMatcherNamesEveryKotlinFormOfTheAccessAndNoLookAlike() {
+        val forms = listOf(
+            "FinanzasRequest.headers(c)",
+            "FinanzasRequest\n    .headers(c)",
+            "FinanzasRequest .\n headers(c)",
+            "FinanzasRequest?.headers(c)",
+            "FinanzasRequest::headers",
+            "import com.kenai.android.core.FinanzasRequest.headers",
+            "import com.kenai.android.core . FinanzasRequest . headers as h",
+            "import com.kenai.android.core.FinanzasRequest as R\nR\n.headers(c)",
+        )
+        for (source in forms) assertEquals("$source names headers", listOf("headers"), named(source))
+        assertEquals("a callable reference names the constant", listOf("AUTHORIZATION"), named("FinanzasRequest::AUTHORIZATION"))
+        val lookAlikes = listOf("FinanzasRequestX.headers", "MyFinanzasRequest.headers", "FinanzasRequest.headersFoo", "val headers = 1")
+        for (source in lookAlikes) assertEquals("$source names nothing of the surface", emptyList<String>(), named(source))
     }
 }
