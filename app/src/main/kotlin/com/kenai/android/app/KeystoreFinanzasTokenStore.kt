@@ -42,13 +42,18 @@ class KeystoreFinanzasTokenStore(context: Context) : SealedTokenStore() {
         prefs.edit().putString(PREF, blob).apply()
     }
 
-    /** The bytes go first (synchronously, with their result), then the key: true only when BOTH are gone; an absent alias is success, any failure is reported, never logged. */
+    /**
+     * The bytes go first (synchronously, with their result), then ONE unconditional `deleteEntry` of the key: true means
+     * the stored bytes are gone AND the Keystore accepted the deletion without throwing. What a JVM cannot prove — and this
+     * does not claim — is that the alias is really absent: deleting an absent alias is a no-op on Android, and
+     * `containsAlias` reports null metadata for a lookup failure as well as for a missing alias, so it gates nothing and
+     * proves nothing here. Any failure is reported as false, never logged, never carrying the value.
+     */
     override fun wipe(): Boolean {
         if (!prefs.edit().remove(PREF).commit()) return false
         return try {
-            val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-            if (store.containsAlias(ALIAS)) store.deleteEntry(ALIAS)
-            !store.containsAlias(ALIAS)
+            KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS)
+            true
         } catch (_: Exception) {
             false
         }

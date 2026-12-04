@@ -7,7 +7,7 @@ interface FinanzasTokenStore {
     /** The token, or null when there is none — or when what was stored cannot be read back (a lost key reads as absent). */
     fun read(): FinanzasToken?
 
-    /** Irreversible, T2's «desconectar»: true ONLY when the stored bytes AND the key that opened them are both gone, so the caller can say it could not disconnect and offer a retry. */
+    /** Irreversible, T2's «desconectar»: true when the stored bytes are gone AND the Keystore accepted the deletion of the key, so the caller can say it could not disconnect and offer a retry. The alias' real absence is not provable from the app: a delete on an absent alias is a no-op, and a lookup cannot tell that apart from a failed one. */
     fun delete(): Boolean
 
     fun exists(): Boolean
@@ -30,7 +30,7 @@ abstract class SealedTokenStore : FinanzasTokenStore {
 
     protected abstract fun write(blob: String)
 
-    /** Remove the stored bytes and then the key: true only when both are gone, false when either could not be removed. */
+    /** Remove the stored bytes and then the key: true when the bytes are gone AND the keystore accepted the deletion, false when either removal failed. */
     protected abstract fun wipe(): Boolean
 
     override fun save(token: FinanzasToken) = write(seal(token.value()))

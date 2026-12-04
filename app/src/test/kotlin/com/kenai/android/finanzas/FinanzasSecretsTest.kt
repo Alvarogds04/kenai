@@ -83,26 +83,27 @@ class FinanzasSecretsTest {
         var saved: String? = null
         var wiped = false
         var keyGone = false
-        var aliasPresent = false
-        var keyStuck = false
+        var deleteThrows = false
         var fileStuck = false
-        override fun seal(plain: String): String { aliasPresent = true; return "v1:" + plain.reversed() }
+        override fun seal(plain: String): String = "v1:" + plain.reversed()
         override fun open(blob: String): String {
             if (keyGone) error("the key that made this is gone")
             return blob.removePrefix("v1:").reversed()
         }
         override fun blob() = saved
         override fun write(blob: String) { saved = blob }
-        /** The bytes first, then the key: true only when both are gone, as the Keystore's [wipe] promises. */
+        /** The Keystore as a JVM test can model it: the bytes first, then ONE unconditional delete of the key — a no-op on an absent alias, a throw (caught into false) when the Keystore refuses. */
         override fun wipe(): Boolean {
             wiped = true
             if (fileStuck) return false
             saved = null
-            if (!aliasPresent) return true
-            if (keyStuck) return false
-            aliasPresent = false
-            keyGone = true
-            return true
+            return try {
+                if (deleteThrows) error("the Keystore refused the deletion")
+                keyGone = true
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 
@@ -131,10 +132,10 @@ class FinanzasSecretsTest {
     @Test fun aKeyThatWillNotBeDeletedIsAFailureWhoseBytesAreAlreadyGoneSoARetryCanSucceed() {
         val store = TestStore()
         store.save(token)
-        store.keyStuck = true
-        assertFalse("a Keystore that keeps the alias is a failure, never success", store.delete())
+        store.deleteThrows = true
+        assertFalse("a Keystore that refuses the deletion is a failure, never success", store.delete())
         assertNull("the bytes went first, so the key alone opens nothing", store.saved)
-        store.keyStuck = false
+        store.deleteThrows = false
         assertTrue("the retry the caller offers finishes the job", store.delete())
         assertTrue(store.keyGone)
     }
@@ -154,9 +155,11 @@ class FinanzasSecretsTest {
             .find(source)!!.groupValues[1]
         assertTrue("the bytes go with a persistence result", wipe.contains("remove(PREF).commit()"))
         assertFalse("the removal is not queued", wipe.contains(".apply()"))
-        assertTrue("an absent alias is success, not failure", wipe.contains("containsAlias(ALIAS)"))
-        assertTrue("an existing alias is deleted", wipe.contains("deleteEntry(ALIAS)"))
+        assertTrue("the key is deleted", wipe.contains("deleteEntry(ALIAS)"))
+        assertFalse("containsAlias cannot tell absent from a failed lookup, so it gates nothing", wipe.contains("containsAlias"))
+        assertEquals("the only condition is the bytes' own result, so no lookup gates the delete", 1, Regex("""\bif \(""").findAll(wipe).count())
         assertTrue("a failed removal is reported", wipe.contains("return false"))
+        assertTrue("the class says plainly what the JVM cannot prove", source.contains("cannot prove"))
         assertFalse("no catch ends in nothing", Regex("""catch\s*\([^)]*\)\s*\{\s*(//[^\n]*\s*)*\}""").containsMatchIn(source))
     }
 
