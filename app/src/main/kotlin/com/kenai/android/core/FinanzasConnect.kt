@@ -43,9 +43,19 @@ sealed interface FinanzasConnectOutcome {
     data object DeleteFailed : FinanzasConnectOutcome
 
     /**
-     * The store would not say whether a connection exists: the platform threw out of the Keystore, so the status is UNKNOWN
-     * and this page says so instead of guessing. Guessed «absent», the page would offer a form whose save could REPLACE the
-     * credentials that were still stored (R4-001); guessed «connected», it would offer a Disconnect for nothing.
+     * There is already a connection, so this one is refused before anything is sent or saved (D-B): the page offers no form
+     * while a connection exists, and the model does not rely on that. The remedy is the one the sentence gives — disconnect
+     * first — and [Disconnected] is what follows it.
+     */
+    data object NotAbsent : FinanzasConnectOutcome
+
+    /**
+     * The store would not say whether a connection exists: [FinanzasTokenStore.exists] THREW, so the status is UNKNOWN and
+     * this page says so instead of guessing (R4-001). Nothing subtler reaches this: the real store's `exists()` is
+     * `read() != null`, and `read()` never throws for bytes it cannot open — a Keystore that will not answer in time reads
+     * ABSENT — so only a failure of the store itself, a preferences read for instance, lands here. Guessing «absent» would
+     * offer a form whose save could replace the stored bytes, though only with credentials finanzas has just verified;
+     * guessing «connected» would offer a Disconnect for nothing.
      */
     data object StatusUnavailable : FinanzasConnectOutcome
 }
@@ -104,23 +114,29 @@ class FinanzasConnect(
     fun start() = begin { now -> status(now, outcome = null) }
 
     /**
-     * The three pasted values, and no address: there is only one, [DEFAULT_BASE]. Parsed here as the safety net for the
-     * constant, then CHECKED against finanzas with the client's own call, and saved only on `Connected` (S1, S5): the store
+     * The three pasted values, and no address: there is only one, [DEFAULT_BASE]. Each value loses the whitespace at its
+     * EDGES first — a paste carries a trailing space, a tab or a newline, and none of them may become a refusal — and nothing
+     * inside a value is ever touched, so a blank where none belongs is still refused by the parser that owns the field. Then
+     * the values are CHECKED against finanzas with the client's own call, and saved only on `Connected` (S1, S5): the store
      * is never touched before that, so a wrong paste changes nothing.
      */
     fun connect(clientId: String, clientSecret: String, token: String) = begin { now ->
-        when (val parsed = parse(DEFAULT_BASE)) {
+        val known = status(now, FinanzasConnectOutcome.NotAbsent)
+        if (known.status != FinanzasStatus.ABSENT) known else when (val parsed = parse(DEFAULT_BASE)) {
             // Only reachable by editing the constant: a build this app cannot reach anything from, so nothing was sent and
             // nothing was saved, which is what «sin conexión» means (S4). There is no address for the owner to fix.
             is BaseUrlParse.Rejected -> now.copy(outcome = FinanzasConnectOutcome.Offline)
-            is BaseUrlParse.Accepted -> check(now, parsed.url, clientId, clientSecret, token)
+            is BaseUrlParse.Accepted -> check(now, parsed.url, clientId.trim(), clientSecret.trim(), token.trim())
         }
     }
 
     /** «Desconectar», and the remedy a save that could not be kept offers: all three go, and the status is read again (S1). */
     fun disconnect() = begin { now ->
         val gone = delete()
-        status(now, if (gone) FinanzasConnectOutcome.Disconnected else FinanzasConnectOutcome.DeleteFailed)
+        val after = status(now, if (gone) FinanzasConnectOutcome.Disconnected else FinanzasConnectOutcome.DeleteFailed)
+        // R2-001: a delete that reported true while the store still answers that a connection exists is not a disconnection.
+        // «Desconectado» is never shown beside CONNECTED: the owner gets the failure, whose retry is what finishes the job.
+        if (gone && after.status == FinanzasStatus.CONNECTED) after.copy(outcome = FinanzasConnectOutcome.DeleteFailed) else after
     }
 
     /** The check itself: the three values with the unit's own parsers, finanzas' answer, and the save only on `Connected`. */
@@ -192,9 +208,10 @@ class FinanzasConnect(
     }
 
     /**
-     * Reads whether a connection exists and keeps [outcome] beside it. A store that throws — a Keystore that will not answer —
-     * leaves the status UNKNOWN and says so (R4-001), and the sentence about [outcome] gives way to that one: guessed absent,
-     * the page would offer a form whose save could replace credentials that are still stored.
+     * Reads whether a connection exists and keeps [outcome] beside it. A store that throws — [FinanzasTokenStore.exists]
+     * itself, not a Keystore that cannot open a value, which [FinanzasTokenStore.read] answers as absent — leaves the status
+     * UNKNOWN and says so (R4-001), and the sentence about [outcome] gives way to that one: guessed absent, the page would
+     * offer a form whose save could replace credentials that are still stored.
      */
     private fun status(now: FinanzasConnectState, outcome: FinanzasConnectOutcome?): FinanzasConnectState {
         val status = readStatus()
@@ -202,7 +219,7 @@ class FinanzasConnect(
         return now.copy(status = status, outcome = outcome)
     }
 
-    /** What [store] answers, or null when it throws out of a Keystore: null is «it could not be asked», never «nothing stored». */
+    /** What [store] answers, or null when the call itself failed: null is «it could not be asked», never «nothing stored». */
     private fun readStatus(): FinanzasStatus? = try {
         if (store.exists()) FinanzasStatus.CONNECTED else FinanzasStatus.ABSENT
     } catch (_: Exception) {

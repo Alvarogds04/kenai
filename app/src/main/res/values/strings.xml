@@ -398,8 +398,9 @@
     <string name="finanzas_result_offline">Could not reach finanzas. Check your internet connection and try again.</string>
     <string name="finanzas_result_busy">Finanzas is busy. Try again in %1$d s.</string>
     <string name="finanzas_result_unreadable">Finanzas answered something this app cannot read.</string>
-    <string name="finanzas_result_not_saved">It could not be saved. Disconnect and connect again.</string>
-    <string name="finanzas_reconnect">Disconnect and connect again</string>
+    <string name="finanzas_result_not_saved">It could not be saved. Delete the saved key and press Connect again.</string>
+    <string name="finanzas_result_not_absent">Disconnect first to connect again.</string>
+    <string name="finanzas_reconnect">Delete the saved key</string>
     <string name="finanzas_result_disconnected">Disconnected.</string>
     <string name="finanzas_result_delete_failed">It could not be deleted. Try again.</string>
 </resources>

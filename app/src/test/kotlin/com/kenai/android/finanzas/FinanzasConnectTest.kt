@@ -149,6 +149,36 @@ class FinanzasConnectTest {
         }
     }
 
+    @Test fun aBlankAtTheEdgeOfAPastedValueIsTrimmedBeforeTheParsersSeeIt() {
+        // A paste can carry a trailing space, a newline or a tab, and none of them may turn into a refusal: the value is
+        // trimmed at its EDGES before it reaches the parsers, and the transport and the store see the trimmed value.
+        for ((id, secretValue, device) in listOf(
+            Triple(clientId + " ", clientSecret, token),
+            Triple(clientId, clientSecret + "\n", token),
+            Triple(clientId, clientSecret, token + "\t \n"),
+        )) {
+            val store = FakeStore()
+            val transport = FakeTransport({ ok })
+            val machine = page(store, transport)
+            machine.connect(id, secretValue, device)
+            assertEquals("a blank at the edge is not a refusal", Outcome.Connected(FinanzasConnect.DEFAULT_BASE), machine.state().outcome)
+            assertEquals("the transport sees the value without its blanks", credentials, transport.seen)
+            assertEquals("and that is what was sealed", credentials, store.read())
+        }
+        // Only the edges: a blank INSIDE a value is still refused by the parser that owns it, and nothing is sent.
+        for ((id, device) in listOf(clientId.replace(".access", " .access") to token, clientId to token.replace("XYZ", "XY Z"))) {
+            val transport = FakeTransport({ ok })
+            val inner = page(FakeStore(), transport)
+            inner.connect(id, clientSecret, device)
+            assertTrue("an inner blank is no value: $id", inner.state().outcome is Outcome.Refused)
+            assertEquals("and nothing left the phone", 0, transport.calls)
+        }
+        // A value that is only blanks is still no value at all, on every one of the three fields.
+        val blanks = page(FakeStore(), FakeTransport({ ok }))
+        blanks.connect(" \n", "\t", "\n ")
+        assertEquals(Outcome.Refused(listOf(FinanzasField.CLIENT_ID, FinanzasField.CLIENT_SECRET, FinanzasField.TOKEN)), blanks.state().outcome)
+    }
+
     @Test fun aValueTheParsersRefuseNeverLeavesThePhoneAndIsNeverEchoed() {
         val store = FakeStore()
         val transport = FakeTransport({ ok })
@@ -200,12 +230,13 @@ class FinanzasConnectTest {
         assertEquals(FinanzasStatus.ABSENT, retry.state().status)
         assertEquals(2, stuck.deletes)
 
-        // A delete that reported true while the value is still readable: the status is read from the store, not assumed.
+        // A delete that reported true while the value is still readable is NOT a disconnection (R2-001): «desconectado» is
+        // never shown beside CONNECTED, and what the owner gets is the failure whose retry does finish the job.
         val liar = FakeStore().apply { kept = credentials; keepsAfterDelete = true }
         val other = page(liar)
         other.start()
         other.disconnect()
-        assertEquals(Outcome.Disconnected, other.state().outcome)
+        assertEquals(Outcome.DeleteFailed, other.state().outcome)
         assertEquals(FinanzasStatus.CONNECTED, other.state().status)
     }
 
@@ -247,6 +278,34 @@ class FinanzasConnectTest {
         assertEquals("and the page ends on the answer, not on a state the tap half overwrote", FinanzasStatus.ABSENT, page.state().status)
         assertFalse(page.state().busy)
         assertEquals("the answer reached the page once", 2, deliveries)
+    }
+
+    @Test fun theModelRefusesASecondConnectionByItselfWhileOneIsStored() {
+        // D-B: until now only the page hid the form. The model refuses on its own, on the store's own answer, BEFORE the client
+        // is called and before anything is written, so no caller can replace a connection that is still stored.
+        val store = FakeStore().apply { kept = credentials }
+        val transport = FakeTransport({ ok })
+        val page = page(store, transport)
+        page.start()
+        assertEquals(FinanzasStatus.CONNECTED, page.state().status)
+        page.connect(clientId, clientSecret, token)
+        assertEquals(Outcome.NotAbsent, page.state().outcome)
+        assertEquals("the status still says connected", FinanzasStatus.CONNECTED, page.state().status)
+        assertEquals("nothing was sent", 0, transport.calls)
+        assertEquals("nothing was saved over it", 0, store.saves)
+        assertEquals("and what was stored is exactly what was there", credentials, store.read())
+    }
+
+    @Test fun aStoreThatWillNotSayWhetherAConnectionExistsIsNoAbsentOneForConnectEither() {
+        // The other half of D-B, with R4-001: UNKNOWN is not «absent», so a connect from it sends nothing and saves nothing.
+        val store = FakeStore().apply { existsThrows = true }
+        val transport = FakeTransport({ ok })
+        val page = page(store, transport)
+        page.connect(clientId, clientSecret, token)
+        assertEquals(Outcome.StatusUnavailable, page.state().outcome)
+        assertEquals(FinanzasStatus.UNKNOWN, page.state().status)
+        assertEquals("nothing was sent", 0, transport.calls)
+        assertEquals("and nothing was saved", 0, store.saves)
     }
 
     @Test fun theLastStatePublishedIsAlwaysTheAnswerOfTheLastCallThatWasAccepted() {
@@ -347,15 +406,24 @@ class FinanzasConnectTest {
 
         // An address pasted into one of the three fields is a credential value and not an address: whatever the parsers make
         // of it (the Access pair takes any printable ASCII on purpose, L13), the transport is asked for the one address of
-        // the app and the page never draws another.
-        val other = FakeTransport({ ok })
-        val pasted = page(FakeStore(), other)
-        pasted.connect("https://evil.example", clientSecret, token)
-        pasted.connect(clientId, "https://evil.example", token)
-        pasted.connect(clientId, clientSecret, "https://evil.example")
-        assertTrue("what the owner pasted did reach the client, so what follows is real", other.calls > 0)
-        assertEquals("every call went to the one address", List(other.calls) { FinanzasConnect.DEFAULT_BASE }, other.bases.toList())
-        assertEquals("and it never changed the address the page draws", FinanzasConnect.DEFAULT_BASE, pasted.state().base)
+        // the app and the page never draws another. One page per paste, because the model now refuses a second connection
+        // while one exists (D-B) and a shared page would stop after the first call and prove less than it claims.
+        val everyBase = listOf(
+            Triple("https://evil.example", clientSecret, token),
+            Triple(clientId, "https://evil.example", token),
+            Triple(clientId, clientSecret, "https://evil.example"),
+        ).map { (id, secretValue, device) ->
+            val transport = FakeTransport({ ok })
+            val pasted = page(FakeStore(), transport)
+            pasted.connect(id, secretValue, device)
+            assertEquals("the page never draws another address", FinanzasConnect.DEFAULT_BASE, pasted.state().base)
+            transport.bases.toList()
+        }
+        assertEquals(
+            "the two pastes the parsers accept reached the client on the one address, and the address-shaped token was refused",
+            listOf(listOf(FinanzasConnect.DEFAULT_BASE), listOf(FinanzasConnect.DEFAULT_BASE), emptyList()),
+            everyBase,
+        )
     }
 
     @Test fun theFixedAddressIsStillCheckedByTheParserBeforeTheClientIsCalled() {

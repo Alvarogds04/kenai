@@ -600,6 +600,14 @@ class FinanzasSecretsTest {
                 .map { (index, line) -> "${file.path.removePrefix("src/main/kotlin/")}:${index + 1}: ${line.trim()}" }
         }.toList()
         assertEquals("no line anywhere in the app logs anything it names a credential with: $found", emptyList<String>(), found)
+        // The same rule, in the shape a line-by-line read cannot see: a log call whose ARGUMENT spans several lines names no
+        // credential on the line the call starts. The finanzas sources are read WHOLE and any log call in them is a leak,
+        // whatever the layout of its arguments.
+        val loggedWhole = File("src/main/kotlin").walkTopDown()
+            .filter { it.extension == "kt" && it.name.contains("Finanzas") }
+            .filter { file -> calls.any { file.readText().contains(it) } }
+            .map { it.path.removePrefix("src/main/kotlin/") }.sorted().toList()
+        assertEquals("no finanzas source calls a logger at all, however its arguments are laid out: $loggedWhole", emptyList<String>(), loggedWhole)
     }
 
     @Test fun theAddressIsAFixedConstantWithNoSecondPieceOfStateToDisagreeWithIt() {
@@ -665,8 +673,9 @@ class FinanzasSecretsTest {
         for (file in listOf("../i18n/app-strings.json", "../i18n/app-strings.es.json")) {
             val strings = JSONObject(File(file).readText()).getJSONObject("strings")
             val keys = strings.keys().asSequence().filter { it.startsWith("finanzas_") }.toList()
-            // 21 keys became 19: the address label and its invalid-address sentence went with the field (R1-001, L16).
-            assertTrue("$file has the page's sentences", keys.size >= 19)
+            // Every `finanzas_*` sentence this app ships: 21 since D-B added the refusal of a second connection (was 20, was
+            // 19 when the address field left in L16). The count is exact on purpose, so a key that disappears unnoticed fails.
+            assertTrue("$file has the page's sentences", keys.size >= 21)
             for (key in keys) {
                 val text = strings.getString(key)
                 assertFalse("$file: $key holds something token-shaped", Regex("""fnz_[A-Za-z0-9_-]{20,}""").containsMatchIn(text))
