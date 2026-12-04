@@ -8,7 +8,10 @@ import com.kenai.android.core.FinanzasResult
 import com.kenai.android.core.FinanzasToken
 import com.kenai.android.core.FinanzasTokenStore
 import com.kenai.android.core.SealedTokenStore
+import com.kenai.android.core.TokenUnrecoverableException
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -65,6 +68,15 @@ class FinanzasSecretsTest {
             "https://finanzas.example/?token=$secret" to BaseUrlProblem.QUERY_OR_FRAGMENT,
             "https://finanzas.example/#token" to BaseUrlProblem.QUERY_OR_FRAGMENT,
         )) assertEquals(typed, BaseUrlParse.Rejected(problem), FinanzasBaseUrl.parse(typed))
+        // A port outside 1..65535 is refused while it is parsed, so no connection is ever built with it (advisory G).
+        for (port in listOf(1, 65535)) assertEquals("https://finanzas.example:$port", accepted("https://finanzas.example:$port").value)
+        for (port in listOf(0, 65536, 99999)) {
+            assertEquals(
+                "port $port",
+                BaseUrlParse.Rejected(BaseUrlProblem.MALFORMED),
+                FinanzasBaseUrl.parse("https://finanzas.example:$port"),
+            )
+        }
     }
 
     @Test fun aTrailingSlashIsNormalisedAndTheTokenRidesInTheHeaderOnly() {
@@ -80,18 +92,35 @@ class FinanzasSecretsTest {
     }
 
     private class TestStore : SealedTokenStore() {
+        /** The lock the store's operations hold: a JVM test has one per store. */
+        override val lock: Any = Any()
         var saved: String? = null
         var wiped = false
         var keyGone = false
         var deleteThrows = false
         var fileStuck = false
-        override fun seal(plain: String): String = "v1:" + plain.reversed()
+        /** Fails this time, as a disk refuses a write: the store must say so and keep what was there. */
+        var writeFails = false
+        /** A Keystore that fails THIS TIME (service unavailable): not the same thing as a value nothing can ever open. */
+        var keystoreUnavailable = false
+        /** Something the test does while the store is sealing: how a second operation is shown to wait for the lock. */
+        var onSeal: (() -> Unit)? = null
+        override fun seal(plain: String): String {
+            onSeal?.invoke()
+            return "v1:" + plain.reversed()
+        }
         override fun open(blob: String): String {
-            if (keyGone) error("the key that made this is gone")
+            if (keystoreUnavailable) error("the Keystore is unavailable right now")
+            if (keyGone) throw TokenUnrecoverableException()
             return blob.removePrefix("v1:").reversed()
         }
         override fun blob() = saved
-        override fun write(blob: String) { saved = blob }
+        /** Fails this time, as a disk refuses a write: the store must say so and keep what was there. */
+        override fun write(blob: String): Boolean {
+            if (writeFails) return false
+            saved = blob
+            return true
+        }
         /** The Keystore as a JVM test can model it: the bytes first, then ONE unconditional delete of the key — a no-op on an absent alias, a throw (caught into false) when the Keystore refuses. */
         override fun wipe(): Boolean {
             wiped = true
@@ -111,7 +140,7 @@ class FinanzasSecretsTest {
         val store: FinanzasTokenStore = TestStore()
         assertFalse(store.exists())
         assertNull(store.read())
-        store.save(token)
+        assertTrue("a saved token is on the disk", store.save(token))
         assertTrue(store.exists())
         assertEquals(token, store.read())
         assertFalse("the bytes on the disk are sealed, never the token", (store as TestStore).saved!!.contains(secret))
@@ -123,15 +152,28 @@ class FinanzasSecretsTest {
 
     @Test fun aDeletionSucceedsOnlyWhenTheBytesAndTheKeyAreBothGone() {
         val store = TestStore()
-        store.save(token)
+        assertTrue(store.save(token))
         assertTrue(store.delete())
         assertNull("the bytes went", store.saved)
         assertTrue("the key went with them", store.keyGone)
     }
 
+    @Test fun aWriteThatDidNotReachTheDiskIsAFailureAndKeepsWhatWasThere() {
+        // Advisory C: the write was `.apply()`, so a failed disk write looked like a saved token until a restart.
+        val store = TestStore()
+        assertTrue(store.save(token))
+        val other = FinanzasToken.parse("fnz_" + "B".repeat(43))!!
+        store.writeFails = true
+        assertFalse("a write that did not persist is a failure, never a silent success", store.save(other))
+        assertEquals("the token that was there is still the one it reads", token, store.read())
+        store.writeFails = false
+        assertTrue(store.save(other))
+        assertEquals(other, store.read())
+    }
+
     @Test fun aKeyThatWillNotBeDeletedIsAFailureWhoseBytesAreAlreadyGoneSoARetryCanSucceed() {
         val store = TestStore()
-        store.save(token)
+        assertTrue(store.save(token))
         store.deleteThrows = true
         assertFalse("a Keystore that refuses the deletion is a failure, never success", store.delete())
         assertNull("the bytes went first, so the key alone opens nothing", store.saved)
@@ -142,7 +184,7 @@ class FinanzasSecretsTest {
 
     @Test fun bytesThatWillNotBeRemovedAreAFailureAndAnAliasThatWasNeverMadeIsSuccess() {
         val stuck = TestStore()
-        stuck.save(token)
+        assertTrue(stuck.save(token))
         stuck.fileStuck = true
         assertFalse("the caller can say it could not disconnect", stuck.delete())
         assertNotNull("the bytes are still there for the retry", stuck.saved)
@@ -165,7 +207,7 @@ class FinanzasSecretsTest {
 
     @Test fun aValueTheKeyCannotOpenReadsAsAbsentNotAsThePlaintextAndIsWiped() {
         val store = TestStore()
-        store.save(token)
+        assertTrue(store.save(token))
         store.keyGone = true
         assertNull(store.read())
         assertNull("an unreadable value is wiped instead of failing twice", store.saved)
@@ -176,6 +218,91 @@ class FinanzasSecretsTest {
         store.saved = "v1:not-a-token"
         assertNull(store.read())
         assertNull(store.saved)
+    }
+
+    @Test fun aKeystoreThatFailsThisTimeKeepsTheTokenForALaterRead() {
+        // Advisory B: a transient failure wiped the key and the bytes and disconnected the owner for good.
+        val store = TestStore()
+        assertTrue(store.save(token))
+        store.keystoreUnavailable = true
+        assertNull("an unreadable right now reads as absent", store.read())
+        assertFalse("nothing was wiped on a transient failure", store.wiped)
+        assertNotNull("the bytes are still there for the next attempt", store.saved)
+        assertFalse("exists() calls read and must not wipe either", store.exists())
+        assertFalse(store.wiped)
+        assertNotNull(store.saved)
+        store.keystoreUnavailable = false
+        assertEquals("the next read recovers the same token", token, store.read())
+    }
+
+    @Test fun aSaveAndAReadNeverRunOverEachOther() {
+        // Advisory D: two concurrent operations could seal with two different keys under one alias, and the ciphertext of
+        // the displaced key could never be opened again.
+        val store = TestStore()
+        assertTrue(store.save(token))
+        var other: Thread? = null
+        var read: FinanzasToken? = null
+        store.onSeal = {
+            val started = CountDownLatch(1)
+            val reader = Thread { started.countDown(); read = store.read() }
+            reader.start()
+            assertTrue("the second operation is running", started.await(2, TimeUnit.SECONDS))
+            reader.join(300)
+            assertTrue("a read cannot run inside a save: it waits for the one lock", reader.isAlive)
+            other = reader
+        }
+        assertTrue(store.save(token))
+        other?.join(2_000)
+        assertFalse("the read finished once the save released the lock", other?.isAlive ?: true)
+        assertEquals("and it read what the save left", token, read)
+    }
+
+    @Test fun onlyAConfirmedPermanentCauseIsUnrecoverable() {
+        val keystore = source("app/KeystoreFinanzasTokenStore.kt")
+        for (cause in listOf(
+            "AEADBadTagException", "UnrecoverableKeyException", "InvalidKeyException",
+            "KeyPermanentlyInvalidatedException", "Base64.decode", "TokenUnrecoverableException",
+        )) assertTrue("the permanent cause «$cause» is named", keystore.contains(cause))
+        val base = source("core/FinanzasTokenStore.kt")
+        assertTrue(
+            "the wipe follows the unrecoverable type and nothing else",
+            Regex("""catch \(_: TokenUnrecoverableException\) \{\s*wipe\(\)""").containsMatchIn(base),
+        )
+        assertFalse("a failure that may pass never wipes", Regex("""catch \(_: Exception\) \{\s*wipe\(\)""").containsMatchIn(base))
+        assertTrue("the type says nothing, so no value can travel in it", source("core/FinanzasTokenUnrecoverable.kt").contains("class TokenUnrecoverableException : Exception()"))
+        assertNull("and it carries no message", TokenUnrecoverableException().message)
+    }
+
+    @Test fun oneProcessWideLockSerialisesEveryOperation() {
+        val keystore = source("app/KeystoreFinanzasTokenStore.kt")
+        assertTrue("the phone's store supplies the lock the base holds", keystore.contains("override val lock: Any = LOCK"))
+        assertEquals("one lock for the whole process: the alias and the file are shared", 1, Regex("""= Any\(\)""").findAll(keystore).count())
+        val base = source("core/FinanzasTokenStore.kt")
+        assertTrue("the lock is the implementation's, not one per instance", base.contains("protected abstract val lock: Any"))
+        for (op in listOf("save", "read", "delete")) {
+            assertTrue("$op holds the one lock", Regex("""final override fun $op\([^)]*\)[^\n]*synchronized\(lock\)""").containsMatchIn(base))
+        }
+        assertEquals("three operations, one lock", 3, Regex("""synchronized\(lock\)""").findAll(base).count())
+    }
+
+    @Test fun theTransportReadsOnlyASuccessAndNeverCrashesOnAnAddress() {
+        val source = source("app/FinanzasHttpsTransport.kt")
+        assertTrue("the body rule is the tested one, not a literal here", source.contains("FinanzasBody.carriesBody(status)"))
+        assertTrue("the cap is applied where the bytes arrive", source.contains("FinanzasBody.read("))
+        assertFalse("no error stream is ever opened: the body of a non-200 is not read", source.contains("errorStream"))
+        assertTrue(
+            "an address it cannot open is the IOException the client reads as Offline",
+            source.contains("MalformedURLException") && source.contains("IllegalArgumentException"),
+        )
+        assertTrue(source.contains("throw IOException(UNOPENABLE, e)"))
+    }
+
+    @Test fun theKeystoreStorePersistsTheWriteAndItsResultIsTheProof() {
+        val source = source("app/KeystoreFinanzasTokenStore.kt")
+        val write = Regex("""override fun write\(blob: String\)[^{]*\{(.*?)\n    \}""", RegexOption.DOT_MATCHES_ALL).find(source)!!.groupValues
+        assertTrue("the write reports whether it reached the disk: ${write[0]}", write[0].contains(": Boolean"))
+        assertTrue("the write is synchronous and its result is returned", write[1].contains("commit()"))
+        assertFalse("nothing is queued in a background write nothing can observe", write[1].contains(".apply()"))
     }
 
     @Test fun theKeystoreStoreKeepsTheKeyUnexportableAndSaysNothing() {

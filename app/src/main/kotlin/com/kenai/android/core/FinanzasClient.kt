@@ -4,8 +4,16 @@ import java.io.IOException
 import org.json.JSONException
 import org.json.JSONObject
 
-/** What one call came back with: the status, the body as it arrived, and `Retry-After` in seconds when it was one. */
-data class FinanzasResponse(val status: Int, val body: String = "", val retryAfterSeconds: Int? = null)
+/**
+ * What one call came back with: the status, the body as it arrived, and `Retry-After` in seconds when it was one.
+ *
+ * The body is never part of a printed string: a server could echo the bearer token into its own answer, so [toString]
+ * gives the status, the body's length and the wait, and not one character of the body (advisory E).
+ */
+data class FinanzasResponse(val status: Int, val body: String = "", val retryAfterSeconds: Int? = null) {
+    override fun toString(): String =
+        "FinanzasResponse(status=$status, bodyLength=${body.length}, retryAfterSeconds=$retryAfterSeconds)"
+}
 
 /**
  * The HTTP the client needs. The phone's is `app/FinanzasHttpsTransport`; the tests use a fake, so the client's every
@@ -52,12 +60,18 @@ sealed interface FinanzasResult {
  * with [FinanzasResult.RateLimited] and [FinanzasResult.Busy], which is where a bound belongs (S4). Nothing here logs.
  */
 class FinanzasClient(private val transport: FinanzasTransport) {
-    /** S5: a value that fails the token format never leaves the phone — the transport is not called at all. */
+    /**
+     * S5: a value that fails the token format never leaves the phone — the transport is not called at all. A failure the
+     * client can make nothing of but a missing answer — no network, a timeout, a TLS failure, an address that cannot even
+     * be opened — is [FinanzasResult.Offline]: never a crash of the app (advisory G).
+     */
     fun version(base: FinanzasBaseUrl, pasted: String): FinanzasResult {
         val token = FinanzasToken.parse(pasted) ?: return FinanzasResult.BadToken()
         return try {
             answer(transport.version(base, token))
         } catch (_: IOException) {
+            FinanzasResult.Offline
+        } catch (_: IllegalArgumentException) {
             FinanzasResult.Offline
         }
     }
@@ -72,12 +86,17 @@ class FinanzasClient(private val transport: FinanzasTransport) {
     }
 
     private fun connected(body: String): FinanzasResult {
+        // Defence in depth: the transport never hands on more than the cap, and a body that got past it is not read here
+        // either — a truncated answer must never be able to parse as a good one (advisory A).
+        if (FinanzasBody.isOverCap(body)) return FinanzasResult.Unreadable
         val envelope = try {
             JSONObject(body)
         } catch (_: JSONException) {
             return FinanzasResult.Unreadable
         }
-        if (!envelope.optBoolean("ok", false)) return FinanzasResult.Unreadable
+        // The envelope's `ok` must be the JSON boolean true: a string «true», a 1 or a «yes» is not this contract's flag
+        // (advisory F), so it is read raw and never coerced.
+        if (envelope.opt("ok") != true) return FinanzasResult.Unreadable
         val data = envelope.optJSONObject("data") ?: return FinanzasResult.Unreadable
         val contract = if (data.has("contract")) data.opt("contract") as? String else null
         return if (contract == CONTRACT) FinanzasResult.Connected(CONTRACT) else FinanzasResult.WrongContract(shortId(contract))

@@ -2,15 +2,19 @@ package com.kenai.android.finanzas
 
 import com.kenai.android.core.BaseUrlParse
 import com.kenai.android.core.FinanzasBaseUrl
+import com.kenai.android.core.FinanzasBody
 import com.kenai.android.core.FinanzasClient
 import com.kenai.android.core.FinanzasRequest
 import com.kenai.android.core.FinanzasResponse
 import com.kenai.android.core.FinanzasResult
 import com.kenai.android.core.FinanzasToken
 import com.kenai.android.core.FinanzasTransport
+import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.net.MalformedURLException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -124,7 +128,62 @@ class FinanzasClientTest {
         assertFalse(result.toString().contains(pasted))
     }
 
+    @Test fun aResponsePrintsNoBodyAtAll() {
+        // The server could echo the bearer token into its own body; a formatted string must not carry it (advisory E).
+        val response = FinanzasResponse(200, """{"ok":true,"data":{"echo":"$pasted"}}""", 60)
+        val printed = response.toString()
+        assertFalse(printed, printed.contains(pasted))
+        assertFalse(printed, printed.contains("fnz_"))
+        assertTrue("the status is shown: $printed", printed.contains("200"))
+        assertTrue("the body's length is shown: $printed", printed.contains(response.body.length.toString()))
+        assertTrue("the wait is shown: $printed", printed.contains("60"))
+    }
+
+    @Test fun onlyTheJsonBooleanTrueIsAnOkFlag() {
+        for (flag in listOf("\"true\"", "1", "\"yes\"", "0", "null")) {
+            assertEquals(flag, FinanzasResult.Unreadable, resultOf(FinanzasResponse(200, """{"ok":$flag,"data":{"contract":"1"}}""")))
+        }
+        assertEquals(FinanzasResult.Connected("1"), resultOf(FinanzasResponse(200, """{"ok":true,"data":{"contract":"1"}}""")))
+    }
+
+    @Test fun onlyASuccessCarriesABodyAndOnlyUpToTheCap() {
+        // Advisory A: the rule that decides it is the tested one in `core`, not a literal inside the phone's transport.
+        assertTrue(FinanzasBody.carriesBody(200))
+        for (status in listOf(204, 401, 405, 429, 500, 503)) {
+            assertFalse("$status carries no body this app reads", FinanzasBody.carriesBody(status))
+        }
+        assertEquals("the cap the transport and the client share", CAP_BYTES, FinanzasBody.MAX_BYTES)
+        val atCap = ByteArray(CAP_BYTES) { 'a'.code.toByte() }
+        assertEquals(String(atCap, Charsets.UTF_8), FinanzasBody.read(ByteArrayInputStream(atCap)))
+        assertNull(
+            "one byte over the cap is no body at all, never a truncated one",
+            FinanzasBody.read(ByteArrayInputStream(ByteArray(CAP_BYTES + 1) { 'a'.code.toByte() })),
+        )
+        assertTrue(FinanzasBody.isOverCap(String(atCap, Charsets.UTF_8) + "a"))
+        assertFalse(FinanzasBody.isOverCap(String(atCap, Charsets.UTF_8)))
+    }
+
+    @Test fun aBodyLongerThanTheCapIsUnreadableAndNeverTruncatedJson() {
+        val atCap = SUCCESS + " ".repeat(CAP_BYTES - SUCCESS.length)
+        assertEquals("exactly the cap is read", FinanzasResult.Connected("1"), resultOf(FinanzasResponse(200, atCap)))
+        val overCap = SUCCESS + " ".repeat(CAP_BYTES - SUCCESS.length + 1)
+        assertEquals(
+            "one byte over the cap is a failure, never a body a parser may read",
+            FinanzasResult.Unreadable,
+            resultOf(FinanzasResponse(200, overCap)),
+        )
+    }
+
+    @Test fun anAddressThatCannotBeOpenedIsOfflineNotACrash() {
+        // Advisory G: building the connection must never end the app on an unchecked exception.
+        assertEquals(FinanzasResult.Offline, FinanzasClient(Fake { throw IllegalArgumentException("port out of range") }).version(base, pasted))
+        assertEquals(FinanzasResult.Offline, FinanzasClient(Fake { throw MalformedURLException("no host") }).version(base, pasted))
+    }
+
     private companion object {
+        /** The cap the body rule of T1 sets: 64 KiB, read from the answer only when it is a success. */
+        const val CAP_BYTES = 64 * 1024
+
         /** The contract's success, `app` and `schema` included: they are informative and are never hardcoded here. */
         const val SUCCESS = """{"ok":true,"data":{"contract":"1","app":"0.1.0","schema":17,"extra":true}}"""
     }
