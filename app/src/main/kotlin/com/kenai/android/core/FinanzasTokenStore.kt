@@ -7,8 +7,8 @@ interface FinanzasTokenStore {
     /** The token, or null when there is none — or when what was stored cannot be read back (a lost key reads as absent). */
     fun read(): FinanzasToken?
 
-    /** Irreversible, T2's «desconectar»: the stored bytes and the key that opened them. */
-    fun delete()
+    /** Irreversible, T2's «desconectar»: true ONLY when the stored bytes AND the key that opened them are both gone, so the caller can say it could not disconnect and offer a retry. */
+    fun delete(): Boolean
 
     fun exists(): Boolean
 }
@@ -30,8 +30,8 @@ abstract class SealedTokenStore : FinanzasTokenStore {
 
     protected abstract fun write(blob: String)
 
-    /** Forget the stored bytes and the key's use: after this nothing can open what was saved before. */
-    protected abstract fun wipe()
+    /** Remove the stored bytes and then the key: true only when both are gone, false when either could not be removed. */
+    protected abstract fun wipe(): Boolean
 
     override fun save(token: FinanzasToken) = write(seal(token.value()))
 
@@ -48,7 +48,7 @@ abstract class SealedTokenStore : FinanzasTokenStore {
         return token
     }
 
-    override fun delete() = wipe()
+    override fun delete(): Boolean = wipe()
 
     override fun exists(): Boolean = read() != null
 }

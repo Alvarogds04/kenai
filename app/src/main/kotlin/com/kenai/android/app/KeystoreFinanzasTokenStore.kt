@@ -42,13 +42,15 @@ class KeystoreFinanzasTokenStore(context: Context) : SealedTokenStore() {
         prefs.edit().putString(PREF, blob).apply()
     }
 
-    /** The bytes go, and the key with them: what was saved before can never be opened again, here or anywhere. */
-    override fun wipe() {
-        prefs.edit().remove(PREF).apply()
-        try {
-            KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS)
+    /** The bytes go first (synchronously, with their result), then the key: true only when BOTH are gone; an absent alias is success, any failure is reported, never logged. */
+    override fun wipe(): Boolean {
+        if (!prefs.edit().remove(PREF).commit()) return false
+        return try {
+            val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+            if (store.containsAlias(ALIAS)) store.deleteEntry(ALIAS)
+            !store.containsAlias(ALIAS)
         } catch (_: Exception) {
-            // No entry, or no Keystore to ask: there is nothing left to delete.
+            false
         }
     }
 

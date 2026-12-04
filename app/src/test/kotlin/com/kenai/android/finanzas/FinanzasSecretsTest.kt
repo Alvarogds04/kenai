@@ -11,6 +11,7 @@ import com.kenai.android.core.SealedTokenStore
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,19 +79,31 @@ class FinanzasSecretsTest {
         }
     }
 
-    /** The store's logic with this test's own cipher and file: the Keystore is the phone's half of [SealedTokenStore]. */
     private class TestStore : SealedTokenStore() {
         var saved: String? = null
         var wiped = false
         var keyGone = false
-        override fun seal(plain: String) = "v1:" + plain.reversed()
+        var aliasPresent = false
+        var keyStuck = false
+        var fileStuck = false
+        override fun seal(plain: String): String { aliasPresent = true; return "v1:" + plain.reversed() }
         override fun open(blob: String): String {
             if (keyGone) error("the key that made this is gone")
             return blob.removePrefix("v1:").reversed()
         }
         override fun blob() = saved
         override fun write(blob: String) { saved = blob }
-        override fun wipe() { saved = null; wiped = true }
+        /** The bytes first, then the key: true only when both are gone, as the Keystore's [wipe] promises. */
+        override fun wipe(): Boolean {
+            wiped = true
+            if (fileStuck) return false
+            saved = null
+            if (!aliasPresent) return true
+            if (keyStuck) return false
+            aliasPresent = false
+            keyGone = true
+            return true
+        }
     }
 
     @Test fun theStoreSavesReadsAndDeletesAndWhatItKeepsIsNotTheToken() {
@@ -101,10 +114,50 @@ class FinanzasSecretsTest {
         assertTrue(store.exists())
         assertEquals(token, store.read())
         assertFalse("the bytes on the disk are sealed, never the token", (store as TestStore).saved!!.contains(secret))
-        store.delete()
+        assertTrue("both the bytes and the key went", store.delete())
         assertFalse(store.exists())
         assertNull(store.read())
         assertTrue("deleting wipes what it kept", (store as TestStore).wiped && store.saved == null)
+    }
+
+    @Test fun aDeletionSucceedsOnlyWhenTheBytesAndTheKeyAreBothGone() {
+        val store = TestStore()
+        store.save(token)
+        assertTrue(store.delete())
+        assertNull("the bytes went", store.saved)
+        assertTrue("the key went with them", store.keyGone)
+    }
+
+    @Test fun aKeyThatWillNotBeDeletedIsAFailureWhoseBytesAreAlreadyGoneSoARetryCanSucceed() {
+        val store = TestStore()
+        store.save(token)
+        store.keyStuck = true
+        assertFalse("a Keystore that keeps the alias is a failure, never success", store.delete())
+        assertNull("the bytes went first, so the key alone opens nothing", store.saved)
+        store.keyStuck = false
+        assertTrue("the retry the caller offers finishes the job", store.delete())
+        assertTrue(store.keyGone)
+    }
+
+    @Test fun bytesThatWillNotBeRemovedAreAFailureAndAnAliasThatWasNeverMadeIsSuccess() {
+        val stuck = TestStore()
+        stuck.save(token)
+        stuck.fileStuck = true
+        assertFalse("the caller can say it could not disconnect", stuck.delete())
+        assertNotNull("the bytes are still there for the retry", stuck.saved)
+        assertTrue("nothing was ever saved, so nothing is left to delete", TestStore().delete())
+    }
+
+    @Test fun theKeystoreStoreReportsAFailedDeletionInsteadOfSwallowingIt() {
+        val source = source("app/KeystoreFinanzasTokenStore.kt")
+        val wipe = Regex("""override fun wipe\(\): Boolean \{(.*?)\n    \}""", RegexOption.DOT_MATCHES_ALL)
+            .find(source)!!.groupValues[1]
+        assertTrue("the bytes go with a persistence result", wipe.contains("remove(PREF).commit()"))
+        assertFalse("the removal is not queued", wipe.contains(".apply()"))
+        assertTrue("an absent alias is success, not failure", wipe.contains("containsAlias(ALIAS)"))
+        assertTrue("an existing alias is deleted", wipe.contains("deleteEntry(ALIAS)"))
+        assertTrue("a failed removal is reported", wipe.contains("return false"))
+        assertFalse("no catch ends in nothing", Regex("""catch\s*\([^)]*\)\s*\{\s*(//[^\n]*\s*)*\}""").containsMatchIn(source))
     }
 
     @Test fun aValueTheKeyCannotOpenReadsAsAbsentNotAsThePlaintextAndIsWiped() {
