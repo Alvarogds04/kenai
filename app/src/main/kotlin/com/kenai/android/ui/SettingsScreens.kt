@@ -168,7 +168,7 @@ val BarClearance = 96.dp
  * from the everyday switches), the island, sound, notices, more, and About (the notice crediting Coucou for Android).
  */
 @Composable
-fun SettingsScreen(model: AppModel, onHistory: () -> Unit, onGallery: () -> Unit, onOverlay: (Boolean) -> Unit, onDiagnostics: () -> Unit, onLicences: () -> Unit) {
+fun SettingsScreen(model: AppModel, onHistory: () -> Unit, onGallery: () -> Unit, onOverlay: (Boolean) -> Unit, onDiagnostics: () -> Unit, onLicences: () -> Unit, onFinanzas: () -> Unit) {
     val s = model.settings
     val uri = LocalUriHandler.current
     val t = tokens()
@@ -310,6 +310,9 @@ fun SettingsScreen(model: AppModel, onHistory: () -> Unit, onGallery: () -> Unit
                 }
                 RowDivider()
                 LinkRow(stringResource(R.string.licences_title), onLicences)
+                // KN-37 T2: the owner's own connection to finanzas, one tap from About and never shown as a value.
+                RowDivider()
+                LinkRow(stringResource(R.string.finanzas_title), onFinanzas)
             }
         }
         item { Spacer(Modifier.height(Gutter)) }

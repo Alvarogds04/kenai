@@ -11,6 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kenai.android.R
 import com.kenai.android.core.ChatTab
+import com.kenai.android.core.FinanzasClient
+import com.kenai.android.core.FinanzasConnect
+import com.kenai.android.core.FinanzasConnectState
 import com.kenai.android.core.ChatTabState
 import com.kenai.android.core.Decision
 import com.kenai.android.core.DecisionLog
@@ -823,6 +826,26 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
             Diagnostics.run(env) { step, result -> main.post { diagResults = diagResults + (step to result) } }
             main.post { diagRunning = false }
         }
+    }
+
+    // ── Finanzas (KN-37 T2): the owner's three credentials, and the page that checks and saves them ──
+
+    /** The finanzas page's own thread: the Keystore and the HTTPS call block, so neither ever runs on the main thread. */
+    private val finanzasIo = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kenai-finanzas").apply { isDaemon = true } }
+
+    /** What the finanzas page draws. [finanzas] is the only writer, and it publishes on the main thread. */
+    var finanzasState by mutableStateOf(FinanzasConnectState()); private set
+
+    /**
+     * The page's state machine, wired to this phone: the Keystore store and the HTTPS transport. No address is passed or
+     * kept — there is one, `FinanzasConnect.DEFAULT_BASE`, and storing it beside the credentials is what R1-001 was (L16).
+     */
+    val finanzas: FinanzasConnect by lazy {
+        FinanzasConnect(
+            store = KeystoreFinanzasTokenStore(context), client = FinanzasClient(FinanzasHttpsTransport()),
+            io = finanzasIo, ui = { task -> main.post(task) },
+            publish = { next -> finanzasState = next },
+        )
     }
 
     /** Listens for the computer's announcement for [ms] on a separate browser, so the link's own search is not disturbed. */

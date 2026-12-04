@@ -113,6 +113,7 @@ import com.kenai.android.ui.AddressSheet
 import com.kenai.android.ui.AgentsScreen
 import com.kenai.android.ui.BatteryCard
 import com.kenai.android.ui.DiagnosticsScreen
+import com.kenai.android.ui.FinanzasScreen
 import com.kenai.android.ui.LicencesScreen
 import com.kenai.android.ui.AgentSection
 import com.kenai.android.ui.AlsoWaiting
@@ -191,6 +192,12 @@ class MainActivity : ComponentActivity() {
     private var questionPill by mutableStateOf<String?>(null)
     /** Home's list shows its black hero under the status bar (the bar icons stay light then). */
     private var heroOnTop by mutableStateOf(true)
+    /**
+     * Ajustes › Finanzas is open over Ajustes (KN-37 T2). It is a field of the activity and not a saved one: a recreated
+     * activity comes back to Ajustes, which is where the page's fields — plain remembers, by design — would be empty anyway.
+     * It is read through `Nav.pageBelow`, so it counts only while Ajustes is the screen and every other screen clears it.
+     */
+    private var finanzasOpen by mutableStateOf(false)
     private var confirming = false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -245,11 +252,18 @@ class MainActivity : ComponentActivity() {
                         val anySheet = approvalSheet || model.diffState !is DiffState.Idle || screenSheet != null
                         Box(Modifier.fillMaxSize().windowInsetsPadding(if (screen == Screen.HOME || screen == Screen.SCAN) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else WindowInsets.safeDrawing)) {
                         val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                        // Ajustes › Finanzas is a page BELOW Ajustes, and its flag means something only while Ajustes is the
+                        // screen: any other screen ignores it and clears it (R2-002, R3-001, R4-003), so a tab switch can
+                        // never leave the bar hidden, Back eating the press or the page reopening by itself.
+                        val finanzasShown = Nav.pageBelow(screen, finanzasOpen)
+                        LaunchedEffect(screen, finanzasShown) { if (!finanzasShown) finanzasOpen = false }
                         // Hidden while a sheet is up, like while the keyboard is open: a sheet's buttons sit where the bar would be.
-                        val barVisible = SheetLayer.barVisible(screen, keyboardOpen, sheetOpen = anySheet)
+                        val barVisible = SheetLayer.barVisible(screen, keyboardOpen, sheetOpen = anySheet) && !finanzasShown
                         // Back goes up one level: a child page to its own root, a tab to the tab the user came from (KN-22 S5).
-                        val back = Nav.back(screen, trail)
+                        // Ajustes › Finanzas is a page BELOW Ajustes, so its Back closes it and never leaves the app.
+                        val back = if (finanzasShown) null else Nav.back(screen, trail)
                         BackHandler(enabled = back != null) { back?.let { screen = it } }
+                        BackHandler(enabled = finanzasShown) { finanzasOpen = false }
                         // Chat keeps its message box above the bar; Home and Settings scroll under it (their own bottom padding).
                         Box(Modifier.fillMaxSize().padding(bottom = if (barVisible && screen == Screen.CHAT) BarClearance else 0.dp)) {
                         when (screen) {
@@ -261,10 +275,14 @@ class MainActivity : ComponentActivity() {
                             Screen.CHAT -> ChatScreen(model, onHome = { screen = Screen.HOME }, onSettings = { screen = Screen.SETTINGS })
                             Screen.SESSION -> SessionScreen(model, detailPill.orEmpty(), onBack = { screen = Screen.HOME })
                             Screen.GALLERY -> Gallery(onBack = { screen = Screen.SETTINGS })
-                            Screen.SETTINGS -> SettingsScreen(
+                            Screen.SETTINGS -> if (finanzasShown) {
+                                // Ajustes › Finanzas (KN-37 T2): its own page, like Licences, one tap from About.
+                                FinanzasScreen(model, onBack = { finanzasOpen = false })
+                            } else SettingsScreen(
                                 model, onHistory = { screen = Screen.HISTORY },
                                 onGallery = { screen = Screen.GALLERY }, onOverlay = ::setOverlay,
                                 onDiagnostics = { screen = Screen.DIAGNOSTICS }, onLicences = { screen = Screen.LICENCES },
+                                onFinanzas = { finanzasOpen = true },
                             )
                             // Agents (KN-22 S4): its own tab, and it says what the engine does not send yet instead of hiding.
                             Screen.AGENTS -> AgentsScreen()

@@ -49,6 +49,14 @@ object Nav {
     fun barVisible(screen: Screen, keyboardOpen: Boolean): Boolean = !keyboardOpen && screen in ROOTS
 
     /**
+     * Is a page opened BELOW Ajustes showing? [open] is that page's own flag — Ajustes › Finanzas has no [Screen] yet (KN-37
+     * T2) — and it means something only while Ajustes is the selected screen: there it hides the bar like any page below a
+     * tab, and anywhere else it is nothing, so a flag left raised by leaving Ajustes can never hide the bar, eat Back or
+     * reopen the page by itself (R2-002, R3-001, R4-003).
+     */
+    fun pageBelow(screen: Screen, open: Boolean): Boolean = open && screen == Screen.SETTINGS
+
+    /**
      * The tabs the user has walked through, oldest first, ending with [tab]: a tab already in the trail drops the ones
      * after it (Back landing there again), and a new one is appended (a tap on the bar).
      */

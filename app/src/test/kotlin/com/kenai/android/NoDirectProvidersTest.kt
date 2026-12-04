@@ -26,11 +26,39 @@ class NoDirectProvidersTest {
 
     private fun source(path: String): File = File(main, path)
 
+    /**
+     * KN-37 (T1) brought back a credential of the user's own, sent as `Authorization: Bearer` because that is the
+     * finanzas contract's header. The human approved the exception through the coordinator (odd/tasks/kn-37-finanzas-conexion.md,
+     * L4), narrowed to exactly these two paths: the request this phone builds for finanzas and the HTTPS that sends it.
+     * Every other file under `src/main` stays free of the word, and this list cannot grow without failing below.
+     */
+    private val authorizationFiles = setOf(
+        "kotlin/com/kenai/android/core/FinanzasRequest.kt",
+        "kotlin/com/kenai/android/app/FinanzasHttpsTransport.kt",
+    )
+
+    /** The one of the two that names the word today: it builds the header, and the transport sends exactly that map. */
+    private val authorizationNamedBy = "kotlin/com/kenai/android/core/FinanzasRequest.kt"
+
     @Test fun theAppNamesNoProviderPackageAndNoProviderKey() {
         // A provider the phone called itself needed three things: a package of its own, a vault for the key and the header
-        // that carried it. None of the three survives the update (AC-01, AC-03).
-        for (word in listOf("provider/", "ProviderVault", "apiKey", "Authorization")) {
+        // that carried it. None of the three survives the update (AC-01, AC-03) — the header's word survives only in the
+        // two files of the finanzas request, which is another credential entirely (KN-37, L4).
+        for (word in listOf("provider/", "ProviderVault", "apiKey")) {
             assertEquals("«$word» is gone from the app", emptyList<String>(), holders(word))
+        }
+        val namingAuthorization = holders("Authorization").toSet()
+        assertTrue("«Authorization» is named only by $authorizationFiles, found $namingAuthorization", authorizationFiles.containsAll(namingAuthorization))
+        assertEquals("the exemption is these two files and can never grow silently", 2, authorizationFiles.size)
+        assertEquals("allowing a third file to name it takes a human decision, not an edit here", setOf(authorizationNamedBy), namingAuthorization)
+        for (path in authorizationFiles) {
+            val file = source(path)
+            assertTrue("$path is the finanzas request or its transport", file.isFile)
+            val text = file.readText()
+            // The exemption is the one word: the provider words, an address and a token stay out of these two files as well.
+            for (word in listOf("provider/", "ProviderVault", "apiKey")) assertFalse("$path still names «$word»", text.contains(word))
+            assertFalse("$path hardcodes an address", Regex("""https?://\S+""").containsMatchIn(text))
+            assertFalse("$path holds something token-shaped", Regex("""fnz_[A-Za-z0-9_-]{20,}""").containsMatchIn(text))
         }
     }
 
