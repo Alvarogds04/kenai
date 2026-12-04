@@ -14,6 +14,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -586,6 +587,68 @@ class FinanzasSecretsTest {
         assertFalse(client.contains("Authorization") || client.contains("CF-Access"))
         assertTrue("the scheme of a 401 is the one word of it the client must read", client.contains("BEARER"))
     }
+
+    @Test fun noLineThatMentionsACredentialEverLogs() {
+        // The independent verifier asked for this BEFORE the page landed: the app's whole source is read, and a line that
+        // both logs and names a credential is a leak whatever file it is in. There is no exemption and no list.
+        val words = listOf("token", "secret", "clientSecret", "clientId", "credential", "authorization", "bearer")
+        val calls = listOf("Log.", "println", "printStackTrace", "Timber", "System.out", "System.err")
+        val found = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
+            file.readLines().withIndex()
+                .filter { (_, line) -> calls.any { line.contains(it) } && words.any { line.contains(it, ignoreCase = true) } }
+                .map { (index, line) -> "${file.path.removePrefix("src/main/kotlin/")}:${index + 1}: ${line.trim()}" }
+        }.toList()
+        assertEquals("no line anywhere in the app logs anything it names a credential with: $found", emptyList<String>(), found)
+    }
+
+    @Test fun theFinanzasPageNeverLogsAndNeverKeepsThePastedValues() {
+        for (path in listOf("ui/FinanzasScreen.kt", "core/FinanzasConnect.kt")) {
+            val text = source(path)
+            for (call in listOf("Log.", "println", "printStackTrace", "Timber", "System.out", "System.err")) {
+                assertFalse("$path never logs ($call)", text.contains(call))
+            }
+            // Nothing of this page may survive it: no saved state, no Bundle, no argument, no description, no clipboard, no notice.
+            // The code is what is read, not the prose that says the same thing about it.
+            for (kept in listOf("rememberSaveable", "savedInstanceState", "Bundle", "putExtra", "contentDescription", "LocalClipboardManager", "Toast", "Snackbar")) {
+                assertFalse("$path never puts a value in $kept", codeOf(text).contains(kept))
+            }
+        }
+        val screen = source("ui/FinanzasScreen.kt")
+        // The three pasted values are dots on screen, typed with the password keyboard, and never autocorrected or suggested.
+        assertTrue("a password transformation is drawn", screen.contains("PasswordVisualTransformation()"))
+        assertTrue("the password keyboard is the one they get", screen.contains("KeyboardType.Password"))
+        assertTrue("and no autocorrect or suggestion", screen.contains("autoCorrectEnabled = false"))
+        assertEquals("exactly three of the four fields are secret", 3, Regex("secret = true").findAll(screen).count())
+        // Plain remembers, on purpose: a rotation or the process dying takes the three values with it (S1).
+        for (field in listOf("clientId by remember", "clientSecret by remember", "token by remember")) {
+            assertTrue("$field is a plain remember", screen.contains(field))
+        }
+        // The model holds no field for them either: they only ever reach `connect`'s parameters.
+        val model = source("core/FinanzasConnect.kt")
+        assertFalse("the model keeps no pasted value", Regex("""private (var|val) (clientId|clientSecret|token)\b""").containsMatchIn(model))
+        assertFalse("and no field of the state is one", Regex("""val (clientId|clientSecret|token):""").containsMatchIn(model))
+        // T2's literal: the address is written in exactly one file of the app, and it is an address, not a credential.
+        assertEquals("the default address is written once", listOf("kotlin/com/kenai/android/core/FinanzasConnect.kt"), holders("finanzas.abitog.com"))
+    }
+
+    @Test fun noFinanzasSentenceCarriesASecret() {
+        for (file in listOf("../i18n/app-strings.json", "../i18n/app-strings.es.json")) {
+            val strings = JSONObject(File(file).readText()).getJSONObject("strings")
+            val keys = strings.keys().asSequence().filter { it.startsWith("finanzas_") }.toList()
+            assertTrue("$file has the page's sentences", keys.size >= 20)
+            for (key in keys) {
+                val text = strings.getString(key)
+                assertFalse("$file: $key holds something token-shaped", Regex("""fnz_[A-Za-z0-9_-]{20,}""").containsMatchIn(text))
+                // Only the address and the wait are ever substituted: no sentence has a slot for a pasted value.
+                val slots = Regex("""%(\d+\$)?[a-zA-Z%]""").findAll(text).map { it.value }.toSet()
+                assertTrue("$file: $key fills in $slots", slots.all { it == "%1\$s" || it == "%1\$d" })
+            }
+        }
+    }
+
+    /** The files under `src/main` whose text holds [word], relative to it: what a guard about the tree needs. */
+    private fun holders(word: String): List<String> = File("src/main").walkTopDown().filter { it.isFile }
+        .filter { it.readText().contains(word) }.map { it.path.removePrefix("src/main/") }.sorted().toList()
 
     private companion object {
         /** The domains the token's preference file and this app's own data live in: every one is excluded. */
