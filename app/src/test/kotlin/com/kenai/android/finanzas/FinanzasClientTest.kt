@@ -11,6 +11,7 @@ import com.kenai.android.core.FinanzasRetryAfter
 import com.kenai.android.core.FinanzasToken
 import com.kenai.android.core.FinanzasTransport
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.MalformedURLException
@@ -204,18 +205,60 @@ class FinanzasClientTest {
         assertEquals(FinanzasResult.RateLimited(3_600), resultOf(FinanzasResponse(429, "", 3_600)))
     }
 
-    @Test fun aBodyThatTricklesInPastTheDeadlineIsAnIOExceptionAndTheClientSaysOffline() {
-        // A read timeout bounds one read, never the whole body: a server sending a byte every 9 s would never trip it, so
-        // the total deadline is what bounds it (WU1c, D5).
+    @Test fun aBodyThatTricklesInIsRefusedBetweenReadsSoOneReadCanCrossTheDeadline() {
+        // A read timeout bounds one read, never the whole body, and the total deadline is checked only when a read RETURNS:
+        // it is a bound between reads, not a hard one. A server sending a byte every 9 s trips it on the third read, two
+        // reads after it was already past 20 s.
         val clock = Clock()
         val trickle = Trickle(clock, NINE_SECONDS)
         val thrown = runCatching { FinanzasBody.read(trickle, clock = { clock.now }) }
         assertTrue("a body past the deadline is an IOException: ${thrown.exceptionOrNull()}", thrown.exceptionOrNull() is IOException)
-        assertEquals("and it gives up at the deadline, not one read later", 3, trickle.reads)
+        assertEquals("the check happens after a read returns, so the read that crossed the deadline still completed", 3, trickle.reads)
         assertEquals("the deadline the phone uses is 20 s", 20_000L, FinanzasBody.MAX_TOTAL_MS)
         // A body that arrives inside the deadline is simply the body.
         val fast = Clock()
         assertEquals(SUCCESS, FinanzasBody.read(ByteArrayInputStream(SUCCESS.toByteArray()), clock = { fast.now }))
+    }
+
+    @Test fun theBodyWorstCaseIsTheDeadlinePlusTheOneReadTimeoutThatIsNotInterrupted() {
+        // WU1d: the total is checked between reads, so a read begun just before the deadline still waits the transport's
+        // read timeout, and a stream that never returns is not interrupted by the deadline at all — the per-read bound is
+        // the transport's `readTimeout`. What a body can take is therefore 20 s + 10 s, and that is what is stated.
+        assertEquals("the read timeout the phone's transport configures", 10_000L, FinanzasBody.TRANSPORT_READ_TIMEOUT_MS)
+        assertEquals("the worst case of one body: the deadline plus one read timeout", 30_000L, FinanzasBody.MAX_BODY_MS)
+        assertEquals(FinanzasBody.MAX_TOTAL_MS + FinanzasBody.TRANSPORT_READ_TIMEOUT_MS, FinanzasBody.MAX_BODY_MS)
+        // The number is named twice by necessity (the transport is the other half and is not the tested one), so a drift
+        // between them would turn the stated worst case into a lie: it is pinned here.
+        val transport = File("src/main/kotlin/com/kenai/android/app/FinanzasHttpsTransport.kt").readText()
+        assertTrue("the transport's read timeout is the one named above", transport.contains("READ_TIMEOUT_MS = 10_000"))
+    }
+
+    @Test fun theNestingScanAgreesWithTheLenientParserAndRefusesWhatItCannotFollow() {
+        // Android's org.json is lenient: it takes single-quoted strings and skips `//`, `/* */` and `#` comments. A scan
+        // that knows only the double quote loses the string state on such a body, misses the real nesting and lets the
+        // parser recurse deep. So the scan agrees with the parser — both quotes delimit a string, a backslash escapes —
+        // and a body carrying a comment is refused outright: finanzas never sends one, so it is not its answer.
+        val deep = "[".repeat(FinanzasBody.MAX_NESTING + 1) + "]".repeat(FinanzasBody.MAX_NESTING + 1)
+        assertTrue(
+            "a single-quoted string holding an odd double quote hides no nesting any more",
+            FinanzasBody.tooDeep("{\"ok\":true,\"note\":'a \" b',\"pad\":$deep}"),
+        )
+        assertTrue(
+            "a comment is refused, so a quote inside it cannot open a string that hides the nesting",
+            FinanzasBody.tooDeep("{\"ok\":true// \"\n,\"pad\":$deep}"),
+        )
+        assertTrue("`#` outside a string is refused too", FinanzasBody.tooDeep("{\"ok\":true # \" }"))
+        val singleQuoted = "{\"ok\":true,\"data\":{\"contract\":\"1\",\"note\":'[[[ \"'}}"
+        assertFalse("a single-quoted string holding brackets and a quote is text", FinanzasBody.tooDeep(singleQuoted))
+        assertEquals("and it is a body this app reads", FinanzasResult.Connected("1"), resultOf(FinanzasResponse(200, singleQuoted)))
+        val mixed = "{\"ok\":true,\"data\":{\"contract\":\"1\",\"note\":\"it's a / #\"}}"
+        assertFalse("a double-quoted string holding `'`, `/` and `#` is not a refusal", FinanzasBody.tooDeep(mixed))
+        assertEquals("and it is a body this app reads", FinanzasResult.Connected("1"), resultOf(FinanzasResponse(200, mixed)))
+        assertFalse("the body the contract sends is not refused", FinanzasBody.tooDeep(SUCCESS))
+        // Reading past the end of a hostile body would be another way to lose a thread: neither an unterminated string nor
+        // an escaped quote at the very end may end in anything but a plain answer.
+        assertFalse("an unterminated string is only a string", FinanzasBody.tooDeep("{\"ok\":true,\"note\":\"never closed"))
+        assertFalse("an escaped quote at the end stays inside the string", FinanzasBody.tooDeep("{\"ok\":true,\"note\":\"x\\\""))
     }
 
     @Test fun aBodyNestedDeeperThanTheLimitIsUnreadableAndBracketsInAStringAreNotNesting() {

@@ -20,8 +20,21 @@ object FinanzasBody {
     /** How deep a `[` or a `{` of a body may nest: org.json has no limit of its own, so a hostile body could end in a `StackOverflowError` nothing catches. */
     const val MAX_NESTING = 32
 
-    /** The most time one body may take, all of its reads together: a read timeout bounds one read, never a body that trickles in. */
+    /** The most time one body may take, checked between reads: a read timeout bounds one read, never a body that trickles in. */
     const val MAX_TOTAL_MS = 20_000L
+
+    /**
+     * The read timeout the phone's transport configures (`app/FinanzasHttpsTransport.READ_TIMEOUT_MS`): the per-read bound
+     * named here in the tested half only so the worst case of a body can be stated and tested.
+     */
+    const val TRANSPORT_READ_TIMEOUT_MS = 10_000L
+
+    /**
+     * The worst case of reading one body: [MAX_TOTAL_MS] plus the one read timeout a read begun just before the deadline can
+     * still spend. [MAX_TOTAL_MS] is checked after a read returns and never interrupts one, so this — not [MAX_TOTAL_MS] —
+     * is the only honest bound.
+     */
+    const val MAX_BODY_MS = MAX_TOTAL_MS + TRANSPORT_READ_TIMEOUT_MS
 
     /** Only `200` is read: the status alone is the answer of every other one. */
     fun carriesBody(status: Int): Boolean = status == 200
@@ -30,9 +43,11 @@ object FinanzasBody {
      * The body of a success, decoded as UTF-8, or null when the answer is longer than [MAX_BYTES]. A bigger answer is a
      * failure the client reads as [FinanzasResult.Unreadable] — never a body cut in the middle that might still parse.
      *
-     * [clock] and [deadlineNanos] bound the whole body, not each read: a server that sends a byte every few seconds would
-     * never trip a read timeout, so past the deadline this throws an [IOException] and the client says «sin conexión»
-     * (S4). The clock is injected so a JVM test can spend the deadline without waiting for it.
+     * [clock] and [deadlineNanos] bound the whole body only BETWEEN reads: the total is checked when a read returns, it
+     * interrupts none, and a stream that never returns is bounded by the transport's own `readTimeout` instead. So the worst
+     * case is the deadline plus one read timeout ([MAX_BODY_MS], WU1d) and never the deadline alone. Past the deadline this
+     * throws an [IOException] and the client says «sin conexión» (S4). The clock is injected so a JVM test can spend the
+     * deadline without waiting for it.
      */
     fun read(
         input: InputStream,
@@ -56,26 +71,33 @@ object FinanzasBody {
     fun isOverCap(body: String): Boolean = body.toByteArray(Charsets.UTF_8).size > MAX_BYTES
 
     /**
-     * Whether a `[` or a `{` in [body] nests deeper than [MAX_NESTING], scanned once and in order, outside strings: the
-     * oldest Android `org.json` and the JVM's own have no nesting limit, and a body of thousands of brackets would end in a
-     * `StackOverflowError` that no catch in this app covers (WU1c, D6). Brackets inside a string are text, not nesting, and
-     * an escape inside a string does not end it.
+     * Whether [body] nests a `[` or a `{` deeper than [MAX_NESTING], scanned once and in order, outside strings: the oldest
+     * Android `org.json` and the JVM's own have no nesting limit, and a body of thousands of brackets would end in a
+     * `StackOverflowError` that no catch in this app covers (WU1c, D6; WU1d).
+     *
+     * The scan agrees with what the lenient parser accepts (`org.json` on Android), because a scan that disagrees loses the
+     * string state and misses the real nesting: both `"` and `'` delimit a string — either closes only the quote that opened
+     * it — and a backslash escapes the character after it. A `/` or a `#` outside a string is refused outright: the lenient
+     * parser reads those as comments, and finanzas never sends one, so a body carrying one is not this app's answer.
      */
     fun tooDeep(body: String): Boolean {
         var depth = 0
-        var inString = false
+        var quote: Char? = null
         var escaped = false
         for (ch in body) {
-            if (inString) {
+            val open = quote
+            if (open != null) {
                 when {
                     escaped -> escaped = false
                     ch == '\\' -> escaped = true
-                    ch == '"' -> inString = false
+                    ch == open -> quote = null
                 }
                 continue
             }
             when (ch) {
-                '"' -> inString = true
+                '"', '\'' -> quote = ch
+                // A comment is what the parser would skip and this scan cannot follow, so it is not read at all.
+                '/', '#' -> return true
                 '[', '{' -> {
                     depth += 1
                     if (depth > MAX_NESTING) return true
