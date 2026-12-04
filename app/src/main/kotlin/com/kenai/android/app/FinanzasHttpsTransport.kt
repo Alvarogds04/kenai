@@ -3,6 +3,7 @@ package com.kenai.android.app
 import com.kenai.android.core.FinanzasBaseUrl
 import com.kenai.android.core.FinanzasBody
 import com.kenai.android.core.FinanzasCredentials
+import com.kenai.android.core.FinanzasHeaders
 import com.kenai.android.core.FinanzasRequest
 import com.kenai.android.core.FinanzasResponse
 import com.kenai.android.core.FinanzasRetryAfter
@@ -45,25 +46,15 @@ class FinanzasHttpsTransport(
                 status = status,
                 body = body,
                 retryAfterSeconds = FinanzasRetryAfter.seconds(connection.getHeaderField(RETRY_AFTER)),
-                wwwAuthenticate = wwwAuthenticate(connection),
+                wwwAuthenticate = FinanzasHeaders.firstHeader(
+                    WWW_AUTHENTICATE,
+                    connection::getHeaderFieldKey,
+                    connection::getHeaderField,
+                ),
             )
         } finally {
             connection.disconnect()
         }
-    }
-
-    /**
-     * The FIRST `WWW-Authenticate` of the answer, trimmed and cut to [MAX_AUTH_CHARS]: the client reads its scheme and
-     * nothing else, and it reaches no log, no message and no printed string (WU1d, item 4).
-     */
-    private fun wwwAuthenticate(connection: HttpsURLConnection): String? {
-        for (index in 0 until MAX_HEADER_LINES) {
-            val name = connection.getHeaderFieldKey(index) ?: return null
-            if (name.equals(WWW_AUTHENTICATE, ignoreCase = true)) {
-                return connection.getHeaderField(index)?.trim()?.take(MAX_AUTH_CHARS)
-            }
-        }
-        return null
     }
 
     /**
@@ -89,12 +80,6 @@ class FinanzasHttpsTransport(
         const val READ_TIMEOUT_MS = 10_000
         const val RETRY_AFTER = "Retry-After"
         const val WWW_AUTHENTICATE = "WWW-Authenticate"
-
-        /** How long an `WWW-Authenticate` may be kept: what arrives is trimmed and cut here, never logged. */
-        const val MAX_AUTH_CHARS = 256
-
-        /** A bound on the answer's header lines, so reading the first one cannot walk forever. */
-        const val MAX_HEADER_LINES = 128
 
         /** What an address this app cannot open is called: no address and no token of it travels in the message. */
         const val UNOPENABLE = "finanzas: the address could not be opened"

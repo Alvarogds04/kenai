@@ -6,6 +6,7 @@ import com.kenai.android.core.FinanzasBaseUrl
 import com.kenai.android.core.FinanzasBody
 import com.kenai.android.core.FinanzasClient
 import com.kenai.android.core.FinanzasCredentials
+import com.kenai.android.core.FinanzasHeaders
 import com.kenai.android.core.FinanzasRequest
 import com.kenai.android.core.FinanzasResponse
 import com.kenai.android.core.FinanzasResult
@@ -116,6 +117,45 @@ class FinanzasClientTest {
         }
         assertEquals("no case left ambiguous", emptyList<String>(), wrong)
         assertTrue("Access and the device token are two different results, never one sentence", FinanzasResult.AccessNotAuthorised != FinanzasResult.NotRecognised)
+    }
+
+    /** The answer's lines as the JDK gives them: index 0 is the status line (null key, the line as value), then the fields, then null/null. */
+    private fun jdkShape(name: String, vararg fields: Pair<String?, String?>): String? = FinanzasHeaders.firstHeader(
+        name, { i -> if (i == 0) null else fields.getOrNull(i - 1)?.first },
+        { i -> if (i == 0) "HTTP/1.1 401 Unauthorized" else fields.getOrNull(i - 1)?.second },
+    )
+
+    /** The same answer as Android's OkHttp-backed connection gives it, where index 0 is already the first REAL header: UNVERIFIED on a device. */
+    private fun androidShape(name: String, vararg fields: Pair<String?, String?>): String? =
+        FinanzasHeaders.firstHeader(name, { fields.getOrNull(it)?.first }, { fields.getOrNull(it)?.second })
+
+    @Test fun theAccessHeaderIsFoundPastTheStatusLineOfARealAnswer() {
+        val present: Array<Pair<String?, String?>> = arrayOf("Content-Type" to "application/json", "WWW-Authenticate" to "Bearer", "Set-Cookie" to "x")
+        assertEquals("the review case: index 0 is the status line, never the end", "Bearer", jdkShape("WWW-Authenticate", *present))
+        assertEquals("compared case-insensitively", "Bearer", jdkShape("www-authenticate", *present))
+        assertEquals("the first of two wins", "Bearer", jdkShape("WWW-Authenticate", "WWW-Authenticate" to "Bearer", "WWW-Authenticate" to "Basic"))
+        assertEquals("a null key with a value is skipped, not the end", "Bearer", jdkShape("WWW-Authenticate", "Content-Type" to "x", null to "no name", "WWW-Authenticate" to "Bearer"))
+        assertNull("absence is null", jdkShape("WWW-Authenticate", "Content-Type" to "x"))
+        assertNull("only the status line answers null", jdkShape("WWW-Authenticate"))
+        assertEquals("a value is trimmed", "Bearer realm=x", jdkShape("WWW-Authenticate", "WWW-Authenticate" to "  Bearer realm=x  "))
+        assertEquals("and cut to what the client may read", 256, jdkShape("X-Long", "X-Long" to "y".repeat(1000))?.length)
+        // Android's shape on the same answer: index 0 is a real header and there is no status line to skip.
+        assertEquals("found at index 0 of the Android shape", "Bearer", androidShape("WWW-Authenticate", "WWW-Authenticate" to "Bearer", "Content-Type" to "x"))
+        assertEquals("and among its later headers too", "Bearer", androidShape("WWW-Authenticate", "Content-Type" to "x", "WWW-Authenticate" to "Bearer"))
+        assertNull("an accessor that throws is no header and no crash", FinanzasHeaders.firstHeader("WWW-Authenticate", { throw IllegalStateException("boom") }, { "Bearer" }))
+        assertNull("and neither is a value that throws", FinanzasHeaders.firstHeader("WWW-Authenticate", { "WWW-Authenticate" }, { throw IllegalStateException("boom") }))
+        var walked = 0
+        assertNull("an endless answer stops at the bound", FinanzasHeaders.firstHeader("WWW-Authenticate", { walked++; "X-Other" }, { walked++; "y" }))
+        assertTrue("bounded, not endless: $walked", walked <= 400)
+    }
+
+    @Test fun aFinanzas401ArrivesAsNotRecognisedThroughTheRealExtractionPath() {
+        // The point of this unit (item 3): two sentences, kept apart through the extraction the transport really does.
+        fun answer(vararg fields: Pair<String?, String?>): FinanzasResult =
+            resultOf(FinanzasResponse(401, """{"ok":false,"error":"unauthorized"}""", 60, jdkShape("WWW-Authenticate", *fields)))
+        assertEquals(FinanzasResult.NotRecognised, answer("Content-Type" to "application/json", "WWW-Authenticate" to "Bearer"))
+        assertEquals(FinanzasResult.AccessNotAuthorised, answer("Content-Type" to "application/json"))
+        assertEquals(FinanzasResult.AccessNotAuthorised, answer("WWW-Authenticate" to "Cloudflare-Access resource_metadata=x"))
     }
 
     @Test fun aResponseThatPrintsCarriesNoBodyAndNoAccessHeaderValue() {

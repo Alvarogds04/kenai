@@ -511,6 +511,9 @@ class FinanzasSecretsTest {
             source.contains("MalformedURLException") && source.contains("IllegalArgumentException"),
         )
         assertTrue(source.contains("throw IOException(UNOPENABLE, e)"))
+        // R1-001: the answer's headers come from the tested pure function, which walks both platform shapes (index 0 may be
+        // the JDK's status line or Android's first real header), never from a loop here that read a null key as the end.
+        assertTrue("the tested extraction reads the headers", source.contains("FinanzasHeaders.firstHeader(") && source.contains("::getHeaderFieldKey"))
     }
 
     @Test fun theKeystoreStorePersistsTheWriteAndItsResultIsTheProof() {
