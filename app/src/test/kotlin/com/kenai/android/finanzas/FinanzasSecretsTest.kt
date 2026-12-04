@@ -1,0 +1,176 @@
+package com.kenai.android.finanzas
+
+import com.kenai.android.core.BaseUrlParse
+import com.kenai.android.core.BaseUrlProblem
+import com.kenai.android.core.FinanzasBaseUrl
+import com.kenai.android.core.FinanzasRequest
+import com.kenai.android.core.FinanzasResult
+import com.kenai.android.core.FinanzasToken
+import com.kenai.android.core.FinanzasTokenStore
+import com.kenai.android.core.SealedTokenStore
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * KN-37 T1 (S1, S4, S5): the token is a value nothing but the request may read — a fixed mask in every `toString`, every
+ * result and every message — an https-only base URL, and a store whose logic runs here with an injected cipher, because the
+ * Android Keystore cannot run off a device. The Keystore class and the HTTP transport are guarded by reading the sources.
+ */
+class FinanzasSecretsTest {
+    /** Obviously fake: `fnz_` and 43 `A`. No real token is anywhere in this repository. */
+    private val secret = "fnz_" + "A".repeat(43)
+    private val token = FinanzasToken.parse(secret)!!
+
+    private fun source(path: String) = File("src/main/kotlin/com/kenai/android/$path").readText()
+    private fun accepted(typed: String) = (FinanzasBaseUrl.parse(typed) as BaseUrlParse.Accepted).url
+
+    @Test fun theTokenPrintsOnlyAFixedMaskEverywhere() {
+        assertEquals("fnz_••••", token.toString())
+        assertEquals(FinanzasToken.MASK, token.masked)
+        assertFalse(token.toString().contains(secret))
+        assertFalse(token.masked.contains(secret))
+        // Two different tokens print the same thing: the mask says nothing about the value.
+        assertEquals(token.toString(), FinanzasToken.parse("fnz_" + "B".repeat(43))!!.toString())
+        // And the hash cannot be read back either.
+        assertEquals(0, token.hashCode())
+    }
+
+    @Test fun noResultOrFailureCarriesTheTokenInItsMessage() {
+        val results = listOf(
+            FinanzasResult.Connected("1"), FinanzasResult.NotRecognised, FinanzasResult.RateLimited(60),
+            FinanzasResult.Busy, FinanzasResult.Offline, FinanzasResult.WrongContract("2"),
+            FinanzasResult.BadToken(), FinanzasResult.Unreadable,
+        )
+        for (result in results) {
+            assertFalse(result.toString(), result.toString().contains(secret))
+            assertFalse(result.toString(), result.toString().contains(secret.removePrefix("fnz_")))
+        }
+        assertFalse(FinanzasResult.BadToken().toString().contains(secret))
+    }
+
+    @Test fun onlyHttpsIsAcceptedAndEveryRefusalSaysWhy() {
+        assertEquals("https://finanzas.example", accepted("https://finanzas.example").value)
+        for ((typed, problem) in listOf(
+            "http://finanzas.example" to BaseUrlProblem.CLEARTEXT,
+            "http://192.168.1.10:8787" to BaseUrlProblem.CLEARTEXT,
+            "ftp://finanzas.example" to BaseUrlProblem.NOT_HTTPS,
+            "finanzas.example" to BaseUrlProblem.MALFORMED,
+            "  " to BaseUrlProblem.MALFORMED,
+            "https://owner:s3cret@finanzas.example" to BaseUrlProblem.USERINFO,
+            "https://finanzas.example/?token=$secret" to BaseUrlProblem.QUERY_OR_FRAGMENT,
+            "https://finanzas.example/#token" to BaseUrlProblem.QUERY_OR_FRAGMENT,
+        )) assertEquals(typed, BaseUrlParse.Rejected(problem), FinanzasBaseUrl.parse(typed))
+    }
+
+    @Test fun aTrailingSlashIsNormalisedAndTheTokenRidesInTheHeaderOnly() {
+        assertEquals(accepted("https://finanzas.example").value, accepted("https://finanzas.example/").value)
+        assertEquals("https://finanzas.example/base/api/v1/version", FinanzasRequest.url(accepted("https://finanzas.example/base/")))
+        assertEquals("Authorization", FinanzasRequest.AUTHORIZATION)
+        assertEquals("Bearer $secret", FinanzasRequest.authorization(token))
+        assertEquals(setOf("Authorization"), FinanzasRequest.headers(token).keys)
+        assertEquals("Bearer $secret", FinanzasRequest.headers(token).getValue("Authorization"))
+        for (url in listOf(FinanzasRequest.url(accepted("https://finanzas.example")), FinanzasRequest.url(accepted("https://h/b/")))) {
+            assertFalse(url, url.contains(secret) || url.contains("Bearer"))
+        }
+    }
+
+    /** The store's logic with this test's own cipher and file: the Keystore is the phone's half of [SealedTokenStore]. */
+    private class TestStore : SealedTokenStore() {
+        var saved: String? = null
+        var wiped = false
+        var keyGone = false
+        override fun seal(plain: String) = "v1:" + plain.reversed()
+        override fun open(blob: String): String {
+            if (keyGone) error("the key that made this is gone")
+            return blob.removePrefix("v1:").reversed()
+        }
+        override fun blob() = saved
+        override fun write(blob: String) { saved = blob }
+        override fun wipe() { saved = null; wiped = true }
+    }
+
+    @Test fun theStoreSavesReadsAndDeletesAndWhatItKeepsIsNotTheToken() {
+        val store: FinanzasTokenStore = TestStore()
+        assertFalse(store.exists())
+        assertNull(store.read())
+        store.save(token)
+        assertTrue(store.exists())
+        assertEquals(token, store.read())
+        assertFalse("the bytes on the disk are sealed, never the token", (store as TestStore).saved!!.contains(secret))
+        store.delete()
+        assertFalse(store.exists())
+        assertNull(store.read())
+        assertTrue("deleting wipes what it kept", (store as TestStore).wiped && store.saved == null)
+    }
+
+    @Test fun aValueTheKeyCannotOpenReadsAsAbsentNotAsThePlaintextAndIsWiped() {
+        val store = TestStore()
+        store.save(token)
+        store.keyGone = true
+        assertNull(store.read())
+        assertNull("an unreadable value is wiped instead of failing twice", store.saved)
+    }
+
+    @Test fun aStoredValueThatIsNotATokenReadsAsAbsent() {
+        val store = TestStore()
+        store.saved = "v1:not-a-token"
+        assertNull(store.read())
+        assertNull(store.saved)
+    }
+
+    @Test fun theKeystoreStoreKeepsTheKeyUnexportableAndSaysNothing() {
+        val source = source("app/KeystoreFinanzasTokenStore.kt")
+        assertTrue(source.contains("AndroidKeyStore"))
+        assertTrue(source.contains("AES/GCM/NoPadding"))
+        assertTrue(source.contains("KeyProperties.BLOCK_MODE_GCM"))
+        assertTrue(source.contains("KeyProperties.ENCRYPTION_PADDING_NONE"))
+        assertTrue("the random IV travels in front of the ciphertext", source.contains("cipher.iv + ciphertext"))
+        assertFalse("no key is ever exported", source.contains("getEncoded") || source.contains(".encoded"))
+        assertFalse("no second crypto library", source.contains("androidx.security"))
+        assertFalse("no log of any kind", source.contains("Log.") || Regex("""\bprintln\(""").containsMatchIn(source))
+        assertTrue("it is the phone's half of the tested logic", source.contains(": SealedTokenStore()"))
+        assertTrue(source.contains("MODE_PRIVATE"))
+    }
+
+    @Test fun theHttpTransportIsBoundedSendsOneHeaderAndNeverFollowsARedirect() {
+        val source = source("app/FinanzasHttpsTransport.kt")
+        assertTrue(source.contains("instanceFollowRedirects = false"))
+        assertTrue(source.contains("connectTimeout") && source.contains("readTimeout"))
+        assertTrue(source.contains("FinanzasRequest.headers(token)"))
+        assertEquals("exactly one request property, the contract's header", 1, Regex("setRequestProperty\\(").findAll(source).count())
+        assertFalse("no cookie, no second header", source.contains("\"Cookie\"") || source.contains("\"X-"))
+        assertFalse("no log of any kind", source.contains("Log.") || Regex("""\bprintln\(""").containsMatchIn(source))
+        assertFalse("no retry loop", source.contains("while (") || source.contains("repeat("))
+        assertTrue("https only, from the base URL type", source.contains("HttpsURLConnection"))
+    }
+
+    @Test fun theTokenStaysOffEveryBackupAndOffEveryTransfer() {
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("android:allowBackup=\"false\""))
+        for (file in listOf("src/main/res/xml/backup_rules.xml", "src/main/res/xml/data_extraction_rules.xml")) {
+            val xml = File(file).readText()
+            for (domain in listOf("root", "sharedpref", "database", "file")) {
+                assertTrue("$file excludes $domain", xml.contains("domain=\"$domain\""))
+            }
+        }
+    }
+
+    @Test fun nothingInTheAppWritesTheTokenAnywhereButTheHeader() {
+        val all = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }.joinToString("\n") { it.readText() }
+        assertFalse("no source holds a token literal", Regex("""fnz_[A-Za-z0-9_-]{20,}""").containsMatchIn(all))
+        assertFalse("no source hardcodes finanzas' address", all.contains("finanzas.example"))
+        assertFalse("no line logs the header or the token", all.lines().any { line ->
+            (line.contains("Authorization") || line.contains("token")) && (line.contains("Log.") || line.contains("println("))
+        })
+    }
+
+    @Test fun theClientNeverBuildsAUrlWithACredentialAndNeverHardcodesTheAddress() {
+        val client = source("core/FinanzasClient.kt")
+        assertFalse(client.contains("http://") || client.contains("https://"))
+        assertFalse(client.contains("Bearer") || client.contains("Authorization"))
+    }
+}
