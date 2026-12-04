@@ -1,0 +1,214 @@
+package com.kenai.android.core
+
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Which of the three pasted values this app refuses (KN-37 T2): enough to put one generic sentence under the right field. */
+enum class FinanzasField { CLIENT_ID, CLIENT_SECRET, TOKEN }
+
+/**
+ * What the finanzas page can say after one action (KN-37 S1, S3, S4). NO outcome carries a pasted value, a length of one or a
+ * character of one: the three secrets only ever reach [FinanzasConnect.connect]'s parameters and the client's call, and every
+ * sentence here is chosen by the screen from the i18n catalogue.
+ */
+sealed interface FinanzasConnectOutcome {
+    /** S2: finanzas answered with the contract. [base] is the address it answered on, which is not a secret. */
+    data class Connected(val base: String) : FinanzasConnectOutcome
+
+    /** S3: Cloudflare Access refused this client BEFORE finanzas saw the request: check the Client-Id and the Client-Secret. */
+    data object AccessNotAuthorised : FinanzasConnectOutcome
+
+    /** S3: finanzas does not know this device token. A different sentence from [AccessNotAuthorised], and it says what to check. */
+    data object NotRecognised : FinanzasConnectOutcome
+
+    /** S4: nothing answered. Nothing was saved, nothing was replaced and nothing is retried. */
+    data object Offline : FinanzasConnectOutcome
+
+    /** `429` or `503`: come back in [waitSeconds], the server's own figure (clamped by the client, from the contract for a 503). */
+    data class Busy(val waitSeconds: Int) : FinanzasConnectOutcome
+
+    /** A body this app cannot read, or a contract this app does not speak: nothing was saved. */
+    data object Unreadable : FinanzasConnectOutcome
+
+    /** The address is not one this app may use ([problem] is why): the client was not called and nothing was saved. */
+    data class BadBaseUrl(val problem: BaseUrlProblem) : FinanzasConnectOutcome
+
+    /** A pasted value the unit's own parsers refuse: one generic sentence per field, and nothing left the phone. */
+    data class Refused(val fields: List<FinanzasField>) : FinanzasConnectOutcome
+
+    /** The check passed but the Keystore store would not keep it, so it is never reported as connected: the remedy is to disconnect (which removes the key) and connect again. */
+    data object NotSaved : FinanzasConnectOutcome
+
+    /** The owner asked to disconnect and the store said it went: the status is read from the store again, not assumed. */
+    data object Disconnected : FinanzasConnectOutcome
+
+    /** The owner asked to disconnect and the store said it could not: true is never reported, and a retry is offered. */
+    data object DeleteFailed : FinanzasConnectOutcome
+}
+
+/** Whether a connection exists, as the store answered it. UNKNOWN until it has been asked, which happens off the main thread. */
+enum class FinanzasStatus { UNKNOWN, CONNECTED, ABSENT }
+
+/**
+ * Everything the page draws. [base] is the address a connection uses: not a secret, so the app keeps it with its own
+ * settings; no field of this class is ever one of the three pasted values.
+ */
+data class FinanzasConnectState(
+    val status: FinanzasStatus = FinanzasStatus.UNKNOWN,
+    val base: String = FinanzasConnect.DEFAULT_BASE,
+    val busy: Boolean = false,
+    val outcome: FinanzasConnectOutcome? = null,
+)
+
+/**
+ * The page's state machine (KN-37 T2), with no Android in it: the store, the client, the two executors and the base-URL
+ * validator are parameters, so a JVM test runs every outcome, every refusal and every thread here.
+ *
+ * Two things it exists for. First, the Keystore and the HTTPS call of the client both block, so every one of them runs on
+ * [io] and never on the thread that called it, and a second tap while a call is in flight is ignored instead of queuing
+ * another. Second, nothing is saved until finanzas itself answered: the app checks the pasted values with the client's own
+ * `version` call and ONLY on [FinanzasResult.Connected] does it write them, so a wrong paste can never replace a working
+ * connection.
+ *
+ * Nothing here keeps a pasted value: they are parameters of [connect], they reach the parsers and the client, and they are
+ * gone when the call returns. What survives is [FinanzasConnectState], which holds none of them (S1).
+ */
+class FinanzasConnect(
+    private val store: FinanzasTokenStore,
+    private val client: FinanzasClient,
+    private val io: Executor,
+    private val ui: Executor,
+    private val base: String = DEFAULT_BASE,
+    private val parse: (String) -> BaseUrlParse = FinanzasBaseUrl::parse,
+    private val publish: (FinanzasConnectState) -> Unit,
+) {
+    @Volatile
+    private var current = FinanzasConnectState(base = base)
+    private val working = AtomicBoolean(false)
+
+    /** The state the page draws: [publish] was given it too, on [ui]. */
+    fun state(): FinanzasConnectState = current
+
+    /** Asks the store whether a connection exists, off the calling thread: the answer is CONNECTED or ABSENT. */
+    fun start() = begin { now: FinanzasConnectState -> now.copy(status = if (exists()) FinanzasStatus.CONNECTED else FinanzasStatus.ABSENT) }
+
+    /**
+     * The three pasted values and the address. Parsed here, then CHECKED against finanzas with the client's own call, and
+     * saved only on `Connected` (S1, S5): the store is never touched before that, so a wrong paste changes nothing.
+     */
+    fun connect(base: String, clientId: String, clientSecret: String, token: String) = begin { now ->
+        when (val parsed = parse(base)) {
+            is BaseUrlParse.Rejected -> now.copy(outcome = FinanzasConnectOutcome.BadBaseUrl(parsed.problem))
+            is BaseUrlParse.Accepted -> check(now, parsed.url, clientId, clientSecret, token)
+        }
+    }
+
+    /** «Desconectar», and the remedy a save that could not be kept offers: all three go, and the status is read again (S1). */
+    fun disconnect() = begin { now ->
+        val gone = delete()
+        now.copy(
+            status = if (exists()) FinanzasStatus.CONNECTED else FinanzasStatus.ABSENT,
+            outcome = if (gone) FinanzasConnectOutcome.Disconnected else FinanzasConnectOutcome.DeleteFailed,
+        )
+    }
+
+    /** The check itself: the three values with the unit's own parsers, finanzas' answer, and the save only on `Connected`. */
+    private fun check(now: FinanzasConnectState, url: FinanzasBaseUrl, clientId: String, clientSecret: String, token: String): FinanzasConnectState {
+        val refused = refused(clientId, clientSecret, token)
+        if (refused.isNotEmpty()) return now.copy(outcome = FinanzasConnectOutcome.Refused(refused))
+        val access = FinanzasAccess.parse(clientId, clientSecret)
+            ?: return now.copy(outcome = FinanzasConnectOutcome.Refused(listOf(FinanzasField.CLIENT_ID, FinanzasField.CLIENT_SECRET)))
+        val device = FinanzasToken.parse(token) ?: return now.copy(outcome = FinanzasConnectOutcome.Refused(listOf(FinanzasField.TOKEN)))
+        val credentials = FinanzasCredentials.of(access, device)
+        return when (val answer = client.version(url, credentials)) {
+            is FinanzasResult.Connected -> if (save(credentials)) {
+                now.copy(status = FinanzasStatus.CONNECTED, base = url.value, outcome = FinanzasConnectOutcome.Connected(url.value))
+            } else {
+                // The check passed and the store would not keep it: never «conectado» over credentials a restart could lose, and
+                // the status is whatever the store answers now — a Keystore key this app keeps but refuses makes save false (D1).
+                now.copy(
+                    status = if (exists()) FinanzasStatus.CONNECTED else FinanzasStatus.ABSENT,
+                    outcome = FinanzasConnectOutcome.NotSaved,
+                )
+            }
+            // S3: the two refusals keep their own sentences and the owner is told a different thing to check for each.
+            FinanzasResult.AccessNotAuthorised -> now.copy(outcome = FinanzasConnectOutcome.AccessNotAuthorised)
+            FinanzasResult.NotRecognised -> now.copy(outcome = FinanzasConnectOutcome.NotRecognised)
+            // S4: no answer at all is «sin conexión»; nothing was saved and nothing is retried.
+            FinanzasResult.Offline -> now.copy(outcome = FinanzasConnectOutcome.Offline)
+            is FinanzasResult.RateLimited -> now.copy(outcome = FinanzasConnectOutcome.Busy(answer.retryAfterSeconds))
+            FinanzasResult.Busy -> now.copy(outcome = FinanzasConnectOutcome.Busy(SERVER_BUSY_SECONDS))
+            // A body that cannot be read, and a contract this app does not speak: the same answer to the owner, and no save.
+            is FinanzasResult.BadToken, FinanzasResult.Unreadable, is FinanzasResult.WrongContract ->
+                now.copy(outcome = FinanzasConnectOutcome.Unreadable)
+        }
+    }
+
+    /**
+     * Which of the three values the parsers refuse, each judged on its own: [FinanzasAccess.parse] answers for the PAIR, so
+     * each half is paired with [ACCEPTABLE], a value the format takes. One generic sentence per field (S1): nothing here says
+     * which character failed or how long the value was.
+     */
+    private fun refused(clientId: String, clientSecret: String, token: String): List<FinanzasField> = buildList {
+        if (FinanzasAccess.parse(clientId, ACCEPTABLE) == null) add(FinanzasField.CLIENT_ID)
+        if (FinanzasAccess.parse(ACCEPTABLE, clientSecret) == null) add(FinanzasField.CLIENT_SECRET)
+        if (FinanzasToken.parse(token) == null) add(FinanzasField.TOKEN)
+    }
+
+    /**
+     * Runs [action] on [io] and publishes what it answers on [ui]; a call already in flight makes this one a no-op, which is
+     * what makes a second tap harmless. A busy state is published first, so the page can never offer the same call twice.
+     */
+    private fun begin(action: (FinanzasConnectState) -> FinanzasConnectState) {
+        if (!working.compareAndSet(false, true)) return
+        deliver(current.copy(busy = true, outcome = null))
+        io.execute {
+            val next = try {
+                action(current)
+            } catch (_: Exception) {
+                // Nothing is guessed at when the platform fails unexpectedly: nothing was saved, and it reads as no answer.
+                current.copy(outcome = FinanzasConnectOutcome.Offline)
+            }
+            working.set(false)
+            deliver(next.copy(busy = false))
+        }
+    }
+
+    private fun deliver(next: FinanzasConnectState) {
+        current = next
+        ui.execute { publish(next) }
+    }
+
+    /** The store's calls can throw out of a Keystore: a throw is the answer that changes nothing, never a crash of the page. */
+    private fun exists(): Boolean = try {
+        store.exists()
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun save(credentials: FinanzasCredentials): Boolean = try {
+        store.save(credentials)
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun delete(): Boolean = try {
+        store.delete()
+    } catch (_: Exception) {
+        false
+    }
+
+    companion object {
+        /**
+         * Where finanzas lives by default (KN-37 L13, decision A): the tunnel with Cloudflare Access in front, https on 443.
+         * This is the one place in the app that writes this literal, and it is an address and never a credential.
+         */
+        const val DEFAULT_BASE = "https://finanzas.abitog.com"
+
+        /** The contract's server-side wait for a `503`, and the only wait the client cannot carry itself. */
+        const val SERVER_BUSY_SECONDS = 2
+
+        /** A value [FinanzasAccess.parse] takes, so each half of the pair is judged on its own and never by its length. */
+        private const val ACCEPTABLE = "x"
+    }
+}
