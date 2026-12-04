@@ -76,5 +76,21 @@ class SealPaintTest {
             assertFalse("the seat works out «$own» for itself", ui.contains(own))
         }
         assertEquals("one frame per seat, no arithmetic beside it", 1, Regex("""SealPaint\.of\(""").findAll(ui).count())
+        // KN-36 R3-001: the side is the canvas's measured one, not the requested one, or a parent that constrains the seat clips it.
+        assertTrue("the seat takes the side the canvas measured", ui.contains("this.size.minDimension"))
+        assertFalse("and never frames itself from the requested size", ui.contains("size.toPx()"))
+    }
+
+    @Test fun aConstrainedSeatIsFramedByTheSideItGotAndNotTheOneItAskedFor() {
+        val mark = BrandMarks.markOf("integration_claude")!!
+        // The row asks for 40 dp; a parent can hand the canvas any side, so 30 and 100 are framed as their own seats.
+        for (side in listOf(30f, 100f)) {
+            val seal = SealPaint.of(mark, side, SealSize.RING.toFloat())
+            assertEquals("the measured side", side, seal.side, 0f)
+            assertEquals("the glyph keeps 58 % of that side", side * SealSize.MARK_RATIO, seal.glyphSide, 1e-4f)
+            assertEquals("centred on it", (side - seal.glyphSide) / 2f, seal.left, 1e-4f)
+            assertEquals("and the same margin down", seal.left, seal.top, 1e-4f)
+            assertTrue("the glyph sits inside its tile", seal.glyphSide < seal.side)
+        }
     }
 }

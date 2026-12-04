@@ -47,10 +47,11 @@ fun AgentSeal(
     // What a seal paints is core/SealFrame.kt's, so a test can read it without a screen (KN-36 S1): the tile, its hairline and the
     // box the glyph is scaled into, all worked out in the seat's own units. This draws that frame and picks no number of its own.
     val density = LocalDensity.current
-    val seal = remember(mark, size, plate, tint, density) {
-        with(density) { SealPaint.of(mark, size.toPx(), SealSize.RING.dp.toPx(), plate, tint?.toArgb()?.toLong()) }
-    }
+    val ringWidth = with(density) { SealSize.RING.dp.toPx() }
     Canvas(modifier.size(size)) {
+        // KN-36 R3-001: the side is the one the canvas measured, not the one the seat asked for, so a parent that hands it less
+        // or more still gets a centred glyph inside the tile. Nil per draw: the recipe is pure numbers.
+        val seal = SealPaint.of(mark, this.size.minDimension, ringWidth, plate, tint?.toArgb()?.toLong())
         if (seal.plate != 0L) {
             drawCircle(Color(seal.plate))
             drawCircle(Color(seal.ring), style = Stroke(width = seal.ringWidth))
