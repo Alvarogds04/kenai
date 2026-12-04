@@ -83,13 +83,15 @@ fun FinanzasScreen(model: AppModel, onBack: () -> Unit) {
                     )
                 }
                 RowDivider()
-                if (state.status == FinanzasStatus.CONNECTED) {
-                    PillButton(
+                // The form is offered ONLY when the store said there is no connection: an UNKNOWN status — before the first
+                // answer, or a Keystore that would not answer — draws no form and no Disconnect, because a save from it could
+                // replace credentials that are still stored (R4-001).
+                when (state.status) {
+                    FinanzasStatus.CONNECTED -> PillButton(
                         stringResource(R.string.finanzas_disconnect), { model.finanzas.disconnect() },
                         Modifier.fillMaxWidth().padding(Spacing.INSIDE.dp), PillKind.DANGER, enabled = !state.busy,
                     )
-                } else {
-                    Column(Modifier.padding(bottom = Spacing.INSIDE.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FinanzasStatus.ABSENT -> Column(Modifier.padding(bottom = Spacing.INSIDE.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Field(
                             stringResource(R.string.finanzas_client_id), clientId, { clientId = it },
                             KeyboardType.Password, FinanzasField.CLIENT_ID in refused, secret = true,
@@ -108,6 +110,7 @@ fun FinanzasScreen(model: AppModel, onBack: () -> Unit) {
                             Modifier.fillMaxWidth().padding(horizontal = Spacing.INSIDE.dp), PillKind.PRIMARY, enabled = !state.busy,
                         )
                     }
+                    FinanzasStatus.UNKNOWN -> Unit
                 }
             }
         }
@@ -122,6 +125,10 @@ fun FinanzasScreen(model: AppModel, onBack: () -> Unit) {
                     )
                     FinanzasConnectOutcome.DeleteFailed -> PillButton(
                         stringResource(R.string.result_retry), { model.finanzas.disconnect() }, enabled = !state.busy,
+                    )
+                    // R4-001: the store would not say whether a connection exists, so the page asks it again instead of guessing.
+                    FinanzasConnectOutcome.StatusUnavailable -> PillButton(
+                        stringResource(R.string.result_retry), { model.finanzas.start() }, enabled = !state.busy,
                     )
                     else -> Unit
                 }
@@ -151,6 +158,7 @@ private fun resultText(outcome: FinanzasConnectOutcome): String = when (outcome)
     FinanzasConnectOutcome.NotSaved -> stringResource(R.string.finanzas_result_not_saved)
     FinanzasConnectOutcome.Disconnected -> stringResource(R.string.finanzas_result_disconnected)
     FinanzasConnectOutcome.DeleteFailed -> stringResource(R.string.finanzas_result_delete_failed)
+    FinanzasConnectOutcome.StatusUnavailable -> stringResource(R.string.finanzas_status_unavailable)
 }
 
 /** What the owner has to look at again: a refusal and a failure are written in the warning colour, a success is not. */

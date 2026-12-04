@@ -41,9 +41,19 @@ sealed interface FinanzasConnectOutcome {
 
     /** The owner asked to disconnect and the store said it could not: true is never reported, and a retry is offered. */
     data object DeleteFailed : FinanzasConnectOutcome
+
+    /**
+     * The store would not say whether a connection exists: the platform threw out of the Keystore, so the status is UNKNOWN
+     * and this page says so instead of guessing. Guessed «absent», the page would offer a form whose save could REPLACE the
+     * credentials that were still stored (R4-001); guessed «connected», it would offer a Disconnect for nothing.
+     */
+    data object StatusUnavailable : FinanzasConnectOutcome
 }
 
-/** Whether a connection exists, as the store answered it. UNKNOWN until it has been asked, which happens off the main thread. */
+/**
+ * Whether a connection exists, as the store answered it. UNKNOWN until it has been asked, which happens off the main thread,
+ * and also when the store would not answer at all: that is never read as absent (R4-001).
+ */
 enum class FinanzasStatus { UNKNOWN, CONNECTED, ABSENT }
 
 /**
@@ -90,8 +100,8 @@ class FinanzasConnect(
     /** The state the page draws: [publish] was given it too, on [ui]. */
     fun state(): FinanzasConnectState = current
 
-    /** Asks the store whether a connection exists, off the calling thread: the answer is CONNECTED or ABSENT. */
-    fun start() = begin { now: FinanzasConnectState -> now.copy(status = if (exists()) FinanzasStatus.CONNECTED else FinanzasStatus.ABSENT) }
+    /** Asks the store whether a connection exists, off the calling thread: CONNECTED, ABSENT, or UNKNOWN when it would not say. */
+    fun start() = begin { now -> status(now, outcome = null) }
 
     /**
      * The three pasted values, and no address: there is only one, [DEFAULT_BASE]. Parsed here as the safety net for the
@@ -110,10 +120,7 @@ class FinanzasConnect(
     /** «Desconectar», and the remedy a save that could not be kept offers: all three go, and the status is read again (S1). */
     fun disconnect() = begin { now ->
         val gone = delete()
-        now.copy(
-            status = if (exists()) FinanzasStatus.CONNECTED else FinanzasStatus.ABSENT,
-            outcome = if (gone) FinanzasConnectOutcome.Disconnected else FinanzasConnectOutcome.DeleteFailed,
-        )
+        status(now, if (gone) FinanzasConnectOutcome.Disconnected else FinanzasConnectOutcome.DeleteFailed)
     }
 
     /** The check itself: the three values with the unit's own parsers, finanzas' answer, and the save only on `Connected`. */
@@ -130,10 +137,7 @@ class FinanzasConnect(
             } else {
                 // The check passed and the store would not keep it: never «conectado» over credentials a restart could lose, and
                 // the status is whatever the store answers now — a Keystore key this app keeps but refuses makes save false (D1).
-                now.copy(
-                    status = if (exists()) FinanzasStatus.CONNECTED else FinanzasStatus.ABSENT,
-                    outcome = FinanzasConnectOutcome.NotSaved,
-                )
+                status(now, FinanzasConnectOutcome.NotSaved)
             }
             // S3: the two refusals keep their own sentences and the owner is told a different thing to check for each.
             FinanzasResult.AccessNotAuthorised -> now.copy(outcome = FinanzasConnectOutcome.AccessNotAuthorised)
@@ -173,8 +177,12 @@ class FinanzasConnect(
                 // Nothing is guessed at when the platform fails unexpectedly: nothing was saved, and it reads as no answer.
                 current.copy(outcome = FinanzasConnectOutcome.Offline)
             }
-            working.set(false)
+            // The completed state becomes [current] BEFORE [working] is released (R2-001): released first, a tap landing in
+            // that gap was accepted, started from the state before this answer, and this answer then went back over its busy
+            // state. Delivering first also keeps the publications in the order of the assignments, so no stale state can be
+            // published after a newer one.
             deliver(next.copy(busy = false))
+            working.set(false)
         }
     }
 
@@ -183,11 +191,22 @@ class FinanzasConnect(
         ui.execute { publish(next) }
     }
 
-    /** The store's calls can throw out of a Keystore: a throw is the answer that changes nothing, never a crash of the page. */
-    private fun exists(): Boolean = try {
-        store.exists()
+    /**
+     * Reads whether a connection exists and keeps [outcome] beside it. A store that throws — a Keystore that will not answer —
+     * leaves the status UNKNOWN and says so (R4-001), and the sentence about [outcome] gives way to that one: guessed absent,
+     * the page would offer a form whose save could replace credentials that are still stored.
+     */
+    private fun status(now: FinanzasConnectState, outcome: FinanzasConnectOutcome?): FinanzasConnectState {
+        val status = readStatus()
+            ?: return now.copy(status = FinanzasStatus.UNKNOWN, outcome = FinanzasConnectOutcome.StatusUnavailable)
+        return now.copy(status = status, outcome = outcome)
+    }
+
+    /** What [store] answers, or null when it throws out of a Keystore: null is «it could not be asked», never «nothing stored». */
+    private fun readStatus(): FinanzasStatus? = try {
+        if (store.exists()) FinanzasStatus.CONNECTED else FinanzasStatus.ABSENT
     } catch (_: Exception) {
-        false
+        null
     }
 
     private fun save(credentials: FinanzasCredentials): Boolean = try {

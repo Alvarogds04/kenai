@@ -63,6 +63,8 @@ class FinanzasConnectTest {
         var deleteAnswer = true
         /** A delete that reports true and leaves the value in this process's memory: the status must not be assumed. */
         var keepsAfterDelete = false
+        /** The Keystore refusing to say whether anything is stored: a throw, not an answer (R4-001). */
+        var existsThrows = false
         var saves = 0
         var deletes = 0
         val threads = CopyOnWriteArrayList<Thread>()
@@ -85,6 +87,7 @@ class FinanzasConnectTest {
 
         override fun exists(): Boolean {
             threads += Thread.currentThread()
+            if (existsThrows) throw IllegalStateException("the Keystore would not answer")
             return kept != null
         }
     }
@@ -223,6 +226,80 @@ class FinanzasConnectTest {
         assertEquals("one call, not three", 1, transport.calls)
         assertEquals("and one save", 1, store.saves)
         assertEquals("two taps in a row disconnect nothing", 0, store.deletes)
+    }
+
+    @Test fun aTapThatLandsWhileTheFirstAnswerIsBeingDeliveredStartsNoSecondCall() {
+        // R2-001: `working` used to be released BEFORE the completed state was current, so a tap landing in that gap was
+        // accepted, started from the old busy state, and the first call then put its own answer back over the second call's
+        // busy state. The gap is modelled where it is: inside the delivery of the first call's answer.
+        val queued = ArrayDeque<Runnable>()
+        var deliveries = 0
+        lateinit var page: FinanzasConnect
+        val ui = Executor { task ->
+            deliveries += 1
+            if (deliveries == 2) page.start()
+            task.run()
+        }
+        page = FinanzasConnect(FakeStore(), FinanzasClient(FakeTransport({ ok })), Executor { queued += it }, ui, publish = {})
+        page.start()
+        queued.removeFirst().run()
+        assertEquals("the tap in that instant starts no call, so nothing is queued behind it", 0, queued.size)
+        assertEquals("and the page ends on the answer, not on a state the tap half overwrote", FinanzasStatus.ABSENT, page.state().status)
+        assertFalse(page.state().busy)
+        assertEquals("the answer reached the page once", 2, deliveries)
+    }
+
+    @Test fun theLastStatePublishedIsAlwaysTheAnswerOfTheLastCallThatWasAccepted() {
+        // The other half of R2-001: an accepted call starts from the completed state and publishes last, so a stale answer
+        // can never reach the page after a newer one.
+        val queued = ArrayDeque<Runnable>()
+        val published = CopyOnWriteArrayList<FinanzasConnectState>()
+        val page = FinanzasConnect(FakeStore(), FinanzasClient(FakeTransport({ ok })), Executor { queued += it }, direct, publish = { published += it })
+        page.start()
+        queued.removeFirst().run()
+        assertEquals("the answer is the state the next call starts from", FinanzasStatus.ABSENT, page.state().status)
+        page.connect(clientId, clientSecret, token)
+        assertTrue("the second call is busy", page.state().busy)
+        assertEquals("and its busy state carries that answer, not the state before it", FinanzasStatus.ABSENT, page.state().status)
+        queued.removeFirst().run()
+        assertEquals(FinanzasStatus.CONNECTED, published.last().status)
+        assertEquals(Outcome.Connected(FinanzasConnect.DEFAULT_BASE), published.last().outcome)
+        assertFalse("and it is not busy any more", published.last().busy)
+    }
+
+    @Test fun aStoreThatWillNotSayWhetherAConnectionExistsLeavesTheStatusUnknownAndOffersNoForm() {
+        // R4-001: exists() swallowed a throw as «nothing stored», so the page then offered a fresh connect whose save could
+        // REPLACE credentials that were still in the Keystore. A throw is UNKNOWN plus one sentence and a retry: never
+        // ABSENT, never CONNECTED, and no side effect taken from a status the page does not know.
+        val store = FakeStore().apply { kept = credentials; existsThrows = true }
+        val page = page(store)
+        page.start()
+        assertEquals(Outcome.StatusUnavailable, page.state().outcome)
+        assertEquals(FinanzasStatus.UNKNOWN, page.state().status)
+
+        // The Keystore answers again: one start() and the page knows, and the sentence goes with the failed read.
+        store.existsThrows = false
+        page.start()
+        assertEquals(FinanzasStatus.CONNECTED, page.state().status)
+        assertNull("the retry clears it", page.state().outcome)
+
+        // After «Desconectar» too: the delete went, and the re-read that throws still invents no «absent».
+        store.existsThrows = true
+        page.disconnect()
+        assertEquals(Outcome.StatusUnavailable, page.state().outcome)
+        assertEquals(FinanzasStatus.UNKNOWN, page.state().status)
+        assertEquals("the delete did happen", 1, store.deletes)
+
+        store.existsThrows = false
+        page.start()
+        assertEquals("the absent side of the same rule", FinanzasStatus.ABSENT, page.state().status)
+        assertEquals("nothing is ever saved or replaced from a status it could not read", 0, store.saves)
+
+        // A check that passed while the store refuses to say what it kept: the same answer, and never «conectado».
+        val unreadable = page(FakeStore().apply { existsThrows = true; saveAnswer = false }, FakeTransport({ ok }))
+        unreadable.connect(clientId, clientSecret, token)
+        assertEquals(Outcome.StatusUnavailable, unreadable.state().outcome)
+        assertEquals(FinanzasStatus.UNKNOWN, unreadable.state().status)
     }
 
     @Test fun theStoreAndTheTransportRunOffTheCallersThread() {

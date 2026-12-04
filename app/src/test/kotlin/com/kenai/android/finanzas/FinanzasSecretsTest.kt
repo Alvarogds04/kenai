@@ -650,6 +650,15 @@ class FinanzasSecretsTest {
         assertFalse("and no field of the state is one", Regex("""val (clientId|clientSecret|token):""").containsMatchIn(model))
         // T2's literal: the address is written in exactly one file of the app, and it is an address, not a credential.
         assertEquals("the default address is written once", listOf("kotlin/com/kenai/android/core/FinanzasConnect.kt"), holders("finanzas.abitog.com"))
+        // R4-001: the form is drawn ONLY when the store said there is no connection, and a status it could not read offers the
+        // retry it needs — a form drawn over an unknown status could save over credentials that are still stored.
+        for (drawn in listOf(
+            "when (state.status) {", "FinanzasStatus.CONNECTED -> PillButton(", "FinanzasStatus.ABSENT -> Column(",
+            "FinanzasStatus.UNKNOWN -> Unit", "FinanzasConnectOutcome.StatusUnavailable -> PillButton(",
+            "FinanzasConnectOutcome.StatusUnavailable -> stringResource(R.string.finanzas_status_unavailable)",
+        )) {
+            assertTrue("the page draws it: $drawn", screen.contains(drawn))
+        }
     }
 
     @Test fun noFinanzasSentenceCarriesASecret() {

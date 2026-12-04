@@ -195,6 +195,7 @@ class MainActivity : ComponentActivity() {
     /**
      * Ajustes › Finanzas is open over Ajustes (KN-37 T2). It is a field of the activity and not a saved one: a recreated
      * activity comes back to Ajustes, which is where the page's fields — plain remembers, by design — would be empty anyway.
+     * It is read through `Nav.pageBelow`, so it counts only while Ajustes is the screen and every other screen clears it.
      */
     private var finanzasOpen by mutableStateOf(false)
     private var confirming = false
@@ -251,13 +252,18 @@ class MainActivity : ComponentActivity() {
                         val anySheet = approvalSheet || model.diffState !is DiffState.Idle || screenSheet != null
                         Box(Modifier.fillMaxSize().windowInsetsPadding(if (screen == Screen.HOME || screen == Screen.SCAN) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else WindowInsets.safeDrawing)) {
                         val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                        // Ajustes › Finanzas is a page BELOW Ajustes, and its flag means something only while Ajustes is the
+                        // screen: any other screen ignores it and clears it (R2-002, R3-001, R4-003), so a tab switch can
+                        // never leave the bar hidden, Back eating the press or the page reopening by itself.
+                        val finanzasShown = Nav.pageBelow(screen, finanzasOpen)
+                        LaunchedEffect(screen, finanzasShown) { if (!finanzasShown) finanzasOpen = false }
                         // Hidden while a sheet is up, like while the keyboard is open: a sheet's buttons sit where the bar would be.
-                        val barVisible = SheetLayer.barVisible(screen, keyboardOpen, sheetOpen = anySheet)
+                        val barVisible = SheetLayer.barVisible(screen, keyboardOpen, sheetOpen = anySheet) && !finanzasShown
                         // Back goes up one level: a child page to its own root, a tab to the tab the user came from (KN-22 S5).
                         // Ajustes › Finanzas is a page BELOW Ajustes, so its Back closes it and never leaves the app.
-                        val back = if (finanzasOpen) null else Nav.back(screen, trail)
+                        val back = if (finanzasShown) null else Nav.back(screen, trail)
                         BackHandler(enabled = back != null) { back?.let { screen = it } }
-                        BackHandler(enabled = finanzasOpen) { finanzasOpen = false }
+                        BackHandler(enabled = finanzasShown) { finanzasOpen = false }
                         // Chat keeps its message box above the bar; Home and Settings scroll under it (their own bottom padding).
                         Box(Modifier.fillMaxSize().padding(bottom = if (barVisible && screen == Screen.CHAT) BarClearance else 0.dp)) {
                         when (screen) {
@@ -269,7 +275,7 @@ class MainActivity : ComponentActivity() {
                             Screen.CHAT -> ChatScreen(model, onHome = { screen = Screen.HOME }, onSettings = { screen = Screen.SETTINGS })
                             Screen.SESSION -> SessionScreen(model, detailPill.orEmpty(), onBack = { screen = Screen.HOME })
                             Screen.GALLERY -> Gallery(onBack = { screen = Screen.SETTINGS })
-                            Screen.SETTINGS -> if (finanzasOpen) {
+                            Screen.SETTINGS -> if (finanzasShown) {
                                 // Ajustes › Finanzas (KN-37 T2): its own page, like Licences, one tap from About.
                                 FinanzasScreen(model, onBack = { finanzasOpen = false })
                             } else SettingsScreen(
