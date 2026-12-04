@@ -398,8 +398,9 @@
     <string name="finanzas_result_offline">No se pudo llegar a finanzas. Comprueba la conexión a internet y vuelve a intentarlo.</string>
     <string name="finanzas_result_busy">Finanzas está ocupado. Reintenta en %1$d s.</string>
     <string name="finanzas_result_unreadable">Finanzas respondió algo que no se entiende.</string>
-    <string name="finanzas_result_not_saved">No se pudo guardar. Desconecta y vuelve a conectar.</string>
-    <string name="finanzas_reconnect">Desconectar y volver a conectar</string>
+    <string name="finanzas_result_not_saved">No se pudo guardar. Borra la clave guardada y vuelve a pulsar Conectar.</string>
+    <string name="finanzas_result_not_absent">Desconecta primero para volver a conectar.</string>
+    <string name="finanzas_reconnect">Borrar la clave guardada</string>
     <string name="finanzas_result_disconnected">Desconectado.</string>
     <string name="finanzas_result_delete_failed">No se pudo borrar. Reintenta.</string>
 </resources>

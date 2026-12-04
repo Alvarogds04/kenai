@@ -158,6 +158,8 @@ private fun resultText(outcome: FinanzasConnectOutcome): String = when (outcome)
     FinanzasConnectOutcome.NotSaved -> stringResource(R.string.finanzas_result_not_saved)
     FinanzasConnectOutcome.Disconnected -> stringResource(R.string.finanzas_result_disconnected)
     FinanzasConnectOutcome.DeleteFailed -> stringResource(R.string.finanzas_result_delete_failed)
+    // D-B: the model refuses a second connection by itself, and the sentence is the remedy that follows it.
+    FinanzasConnectOutcome.NotAbsent -> stringResource(R.string.finanzas_result_not_absent)
     FinanzasConnectOutcome.StatusUnavailable -> stringResource(R.string.finanzas_status_unavailable)
 }
 
