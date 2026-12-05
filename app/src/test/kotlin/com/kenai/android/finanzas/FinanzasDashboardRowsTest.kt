@@ -49,6 +49,7 @@ internal class FakeDashboardLabels : FinanzasDashboardLabels {
     override val headlineCommitted = "D-committed"
     override val headlineVerdict = "D-verdict"
     override val planState = "D-plan-state"
+    override val planNoGoal = "D-plan-no-goal"
     override val planGoal = "D-plan-goal"
     override val planReserved = "D-plan-reserved"
     override val planRoom = "D-plan-room"
@@ -248,15 +249,15 @@ class FinanzasDashboardRowsTest {
                 D.planNoCutOutcome to minus + "110,00 €",
                 D.planWithCutsOutcome to minus + "10,00 €",
                 D.planDistanceToGoal to "29,50 €",
-                D.progressWithoutCapSpent to "0,00 €",
+                D.progressWithoutCapSpent to D.noDataYet,
                 D.progressCap("Compras") to "50,00 €",
-                D.progressSpent("Compras") to "0,00 €",
-                D.progressOver("Compras") to "0,00 €",
-                D.progressStatus("Compras") to W.progressWithin,
+                D.progressSpent("Compras") to D.noDataYet,
+                D.progressOver("Compras") to D.noDataYet,
+                D.progressStatus("Compras") to D.noDataYet,
                 D.progressCap("Ocio") to "100,00 €",
-                D.progressSpent("Ocio") to "0,00 €",
-                D.progressOver("Ocio") to "0,00 €",
-                D.progressStatus("Ocio") to W.progressWithin,
+                D.progressSpent("Ocio") to D.noDataYet,
+                D.progressOver("Ocio") to D.noDataYet,
+                D.progressStatus("Ocio") to D.noDataYet,
                 D.seriesIncome("enero de 2026") to "2.500,00 €",
                 D.seriesExpense("enero de 2026") to "391,00 €",
                 D.seriesActualExpense("enero de 2026") to "391,00 €",
@@ -269,8 +270,13 @@ class FinanzasDashboardRowsTest {
                 D.seriesExpense("marzo de 2026") to "1.042,34 €",
                 D.seriesActualExpense("marzo de 2026") to "1.042,34 €",
                 D.seriesEstimate("marzo de 2026") to "594,50 €",
-                // The sample's `2026-04` point is `noDataYet`: its zeros are not figures and the page says the app's word.
+                // F2/F3: the sample's `2026-04` point is `noDataYet` — its zeros (income, expense, actual) draw the app's own
+                // word, and the estimate that is NOT zero (45800) is a real figure and is drawn.
                 D.seriesState("abril de 2026") to D.noDataYet,
+                D.seriesIncome("abril de 2026") to D.noDataYet,
+                D.seriesExpense("abril de 2026") to D.noDataYet,
+                D.seriesActualExpense("abril de 2026") to D.noDataYet,
+                D.seriesEstimate("abril de 2026") to "458,00 €",
                 D.cashflowIncome("enero de 2026") to "2.500,00 €",
                 D.cashflowExpense("enero de 2026") to "391,00 €",
                 D.cashflowNet("enero de 2026") to "2.109,00 €",
@@ -332,9 +338,9 @@ class FinanzasDashboardRowsTest {
         // of its own instead of drawing either.
         assertEquals(D.serverNotice, view.note)
         // Every figure the page draws is one the answer carried, drawn by the formatter: nothing is summed or re-derived.
-        assertEquals(89, pairs(view).size)
+        assertEquals(93, pairs(view).size)
         assertEquals(answer.month, "2026-03")
-        assertEquals(89, view.rows.size)
+        assertEquals(93, view.rows.size)
     }
 
     @Test fun thePageDrawsNoFigureTheAnswerDidNotCarry() {
@@ -464,9 +470,10 @@ class FinanzasDashboardRowsTest {
         for (label in listOf(D.categoriesTotal, D.categoryAmount("Vivienda"), D.seriesIncome("enero de 2026"))) {
             assertTrue("$label carries a minus a magnitude must not have", valueOf(brokenView, label).none { it == FinanzasFormat.MINUS })
         }
-        // An amount that is a real zero is still a figure: the answer said zero, and zero is a figure (S2).
-        assertEquals("0,00 €", valueOf(view, D.progressSpent("Compras")))
-        assertNotEquals(W.unknown, valueOf(view, D.progressSpent("Compras")))
+        // A real zero is still a figure when NOTHING marks the block as without data: the answer said zero, and zero is a
+        // figure (S2). F2/F3 only change the zeros that sit UNDER a `noDataYet` flag — `2026-01`'s estimate carries no flag.
+        assertEquals("0,00 €", valueOf(view, D.seriesEstimate("enero de 2026")))
+        assertNotEquals(W.unknown, valueOf(view, D.seriesEstimate("enero de 2026")))
     }
 
     @Test fun aShareIsAPercentageOfTheAnswersOwnBasisPoints() {
@@ -526,26 +533,39 @@ class FinanzasDashboardRowsTest {
         assertEquals(W.unknown, valueOf(loaded(answer = undeclared), D.debtOutstanding("Acreedor de ejemplo A")))
     }
 
-    @Test fun aPointWithoutDataSaysSoAndDrawsNoFigureWhileAPartialPointKeepsItsFigures() {
-        // `dashboard.json`'s last point (2026-04) is `noDataYet`: the page draws the app's word and no figure of that month.
+    @Test fun aPointWithoutDataDrawsItsZerosAsTheAppWordAndItsRealFigureAsAFigure() {
+        // F2/F3, ONE rule: under a `noDataYet` flag a zero is NOT a measurement and a non-zero figure IS drawn.
+        // `dashboard.json`'s last point (2026-04) answers 0/0/0 and `estimateCents: 45800`.
+        val point = march().series.first { it.month == "2026-04" }
+        assertTrue(point.noDataYet)
+        assertEquals(0L, point.incomeCents)
+        assertEquals(0L, point.expenseCents)
+        assertEquals(0L, point.actualExpenseCents)
+        assertEquals(45800L, point.estimateCents)
         val view = loaded()
-        assertEquals(D.noDataYet, valueOf(view, D.seriesState("abril de 2026")))
-        for (label in listOf(D.seriesIncome("abril de 2026"), D.seriesActualExpense("abril de 2026"), D.seriesEstimate("abril de 2026"))) {
-            assertTrue("a point with no data drew a figure: $label", pairs(view).none { (drawn, _) -> drawn == label })
+        val april = "abril de 2026"
+        for (label in listOf(D.seriesIncome(april), D.seriesExpense(april), D.seriesActualExpense(april))) {
+            assertEquals("$label drew a zero as a measurement", D.noDataYet, valueOf(view, label))
         }
+        // The estimate is 45800: not a zero, so it is the answer's own figure, drawn through the magnitude entry.
+        assertEquals("458,00 €", valueOf(view, D.seriesEstimate(april)))
+        // ... and the month's own state row still says what the flag says.
+        assertEquals(D.noDataYet, valueOf(view, D.seriesState(april)))
+        // The `2099-01` point of the other sample is the same rule with another figure: 13234 drawn, its zeros as words.
+        val noData = loaded(answer = dashboard("dashboard-sin-datos.json"))
+        assertEquals("132,34 €", valueOf(noData, D.seriesEstimate("enero de 2099")))
+        assertEquals(D.noDataYet, valueOf(noData, D.seriesIncome("enero de 2099")))
+        assertEquals(D.noDataYet, valueOf(noData, D.seriesExpense("enero de 2099")))
+        // The English page follows the same rule: one behaviour, both languages, only the separators change.
+        assertEquals("458.00 €", valueOf(loaded(en), D.seriesEstimate("April 2026")))
         // A `partial` point keeps its figures — they are measurements, the month is not over — and says the app's word too.
-        val answer = march()
-        val partial = answer.copy(
-            series = answer.series.map { if (it.month == "2026-03") it.copy(partial = true) else it },
+        val partial = march().copy(
+            series = march().series.map { if (it.month == "2026-03") it.copy(partial = true) else it },
         )
         val partialView = loaded(answer = partial)
         assertEquals("1.042,34 €", valueOf(partialView, D.seriesActualExpense("marzo de 2026")))
         assertEquals(D.partial, valueOf(partialView, D.seriesState("marzo de 2026")))
         assertNotEquals(D.noDataYet, D.partial)
-        // The other sample's month has no data at all, and its own last point says so in the same words.
-        val noData = loaded(answer = dashboard("dashboard-sin-datos.json"))
-        assertEquals(D.monthNoData, noData.note)
-        assertEquals(D.noDataYet, valueOf(noData, D.seriesState("enero de 2099")))
     }
 
     // ── R3-002: a month's absence reaches the cashflow row too, never its zero ───────────────────
@@ -569,6 +589,104 @@ class FinanzasDashboardRowsTest {
         // A cashflow month with NO `series` point is not marked absent by anything, so it keeps the figures it carries.
         val unmarked = answer.copy(cashflow = answer.cashflow + FinanzasDashboardCashflow("2026-05", 100000, 40000, 60000))
         assertEquals("600,00 €", valueOf(loaded(answer = unmarked), D.cashflowNet("mayo de 2026")))
+    }
+
+    @Test fun aNoDataMonthWhoseCashflowCarriesARealFigureDrawsAllThreeFigures() {
+        val answer = march()
+        assertTrue(answer.series.first { it.month == "2026-04" }.noDataYet)
+        // A CONSTRUCTED answer: the month is still flagged no data and the cashflow row carries a real income. The row then HAS
+        // data, so all three of its figures are drawn — the zero expense among them, which is a measured zero there.
+        val mixed = answer.copy(
+            cashflow = answer.cashflow.map {
+                if (it.month == "2026-04") it.copy(incomeCents = 100000, expenseCents = 0, netCents = 100000) else it
+            },
+        )
+        val view = loaded(answer = mixed)
+        assertEquals("1.000,00 €", valueOf(view, D.cashflowIncome("abril de 2026")))
+        assertEquals("0,00 €", valueOf(view, D.cashflowExpense("abril de 2026")))
+        assertEquals("1.000,00 €", valueOf(view, D.cashflowNet("abril de 2026")))
+        // A negative net under the same flag keeps its minus: the row has data and the signed family draws the answer's sign.
+        val negative = answer.copy(
+            cashflow = answer.cashflow.map {
+                if (it.month == "2026-04") it.copy(expenseCents = 50000, netCents = -50000) else it
+            },
+        )
+        assertEquals(minus + "500,00 €", valueOf(loaded(answer = negative), D.cashflowNet("abril de 2026")))
+        // The ALL-ZERO row of the same flag is still ONE row saying the app's word (fa36d51's behaviour, kept).
+        val zeroed = pairs(loaded()).filter { (label, _) -> label.startsWith("D-cashflow") && label.endsWith("abril de 2026)") }
+        assertEquals("the all-zero row is not one row: $zeroed", 1, zeroed.size)
+        assertEquals(D.noDataYet, zeroed.single().second)
+    }
+
+    // ── F1: no goal means no goal figure; F2/F3: the plan block and the progress under their own flags ─
+
+    @Test fun aDashboardWithoutAGoalSaysThereIsNoGoalAndDrawsNoGoalFigure() {
+        // README:292 of the samples folder: `goalCents: 0` without a goal. That zero is the ABSENCE of a goal, so no goal
+        // figure is drawn and the page says its own word — neither the no-data word nor the unknown word: three sentences.
+        val empty = dashboard("empty-db-dashboard.json")
+        assertTrue("the sample is the one without a goal", !empty.plan.hasGoal)
+        assertEquals(0L, empty.plan.goalCents)
+        val view = loaded(answer = empty)
+        assertEquals(D.planNoGoal, valueOf(view, D.planGoal))
+        assertTrue("a goal figure was drawn without a goal", valueOf(view, D.planGoal).none { it.isDigit() })
+        assertEquals(3, setOf(D.planNoGoal, D.noDataYet, W.unknown).size)
+        // With a goal the goal is drawn as the answer carries it, and the no-goal word is not drawn at all.
+        val withGoal = loaded()
+        assertEquals("1.200,00 €", valueOf(withGoal, D.planGoal))
+        assertTrue("the no-goal word was drawn with a goal", pairs(withGoal).none { (_, value) -> value == D.planNoGoal })
+    }
+
+    @Test fun thePlanBlockUnderItsNoDataFlagDrawsOnlyTheFiguresTheAnswerMeasured() {
+        val answer = march()
+        assertTrue(answer.plan.noDataYet)
+        assertTrue(answer.plan.progress.noDataYet)
+        val view = loaded()
+        // The figures that are NOT zero are the answer's own and are still drawn (goal 120000, room 10000).
+        assertEquals("1.200,00 €", valueOf(view, D.planGoal))
+        assertEquals("100,00 €", valueOf(view, D.planRoom))
+        // Every zero of the flagged plan block is the app's word now, never a `0,00 €` the owner could read as a measurement.
+        val zeroed = answer.copy(plan = answer.plan.copy(roomCents = 0, gapCents = 0))
+        val zeroedView = loaded(answer = zeroed)
+        assertEquals(D.noDataYet, valueOf(zeroedView, D.planRoom))
+        assertEquals(D.noDataYet, valueOf(zeroedView, D.planGap))
+        assertEquals("1.200,00 €", valueOf(zeroedView, D.planGoal))
+        // A progress zero is no measurement either, and its STATUS word — `dentro | ritmo | pasado`, derived from the spend —
+        // no longer asserts «dentro del límite» about a month with no data at all.
+        for (label in listOf(D.progressWithoutCapSpent, D.progressSpent("Compras"), D.progressOver("Compras"))) {
+            assertEquals("$label drew a zero as a measurement", D.noDataYet, valueOf(view, label))
+        }
+        assertEquals(D.noDataYet, valueOf(view, D.progressStatus("Compras")))
+        // The cap itself is 5000: a figure the answer measured, and it is drawn through the magnitude entry.
+        assertEquals("50,00 €", valueOf(view, D.progressCap("Compras")))
+        // A progress line whose spend is NOT zero has data: its own figures and the answer's own status word are drawn.
+        val spent = answer.copy(
+            plan = answer.plan.copy(
+                progress = answer.plan.progress.copy(
+                    lines = answer.plan.progress.lines.map { if (it.category == "Compras") it.copy(spentCents = 1000) else it },
+                ),
+            ),
+        )
+        assertEquals("10,00 €", valueOf(loaded(answer = spent), D.progressSpent("Compras")))
+        assertEquals(W.progressWithin, valueOf(loaded(answer = spent), D.progressStatus("Compras")))
+    }
+
+    @Test fun theEmptyAnswerNoLongerDrawsAZeroForEveryFigureItDoesNotHave() {
+        // The empty database marks the blocks it owns as no data yet; their zeros are absences, and one row per absence used
+        // to say `0,00 €`. What is left is what no flag covers (headline, categories, debts, position).
+        val view = loaded(answer = dashboard("empty-db-dashboard.json"))
+        val zeros = pairs(view).filter { (_, value) -> value == "0,00 €" }
+        assertEquals(zeros.joinToString(", ") { it.first }, 10, zeros.size)
+        for (label in listOf(
+            D.planReserved, D.planRoom, D.planGap, D.planFreeBeforeSpending, D.planNoCutOutcome,
+            D.planWithCutsOutcome, D.progressWithoutCapSpent,
+        )) {
+            assertTrue("a flagged block drew a zero: $label", valueOf(view, label) != "0,00 €")
+        }
+        assertEquals(D.planNoGoal, valueOf(view, D.planGoal))
+        assertEquals(D.noDataYet, valueOf(view, D.planRoom))
+        // The flag is still drawn once as the block's state, and an absent figure is still the unknown word, never a zero.
+        assertEquals(D.noDataYet, valueOf(view, D.planState))
+        assertEquals(W.unknown, valueOf(view, D.planDistanceToGoal))
     }
 
     // ── R3-001: a debt with no installment is neither an unknown amount nor a zero ─────────────────
@@ -655,14 +773,25 @@ class FinanzasDashboardRowsTest {
         assertEquals("600,00 €", valueOf(view, D.cardDeclaredDebt("Tarjeta de ejemplo")))
     }
 
-    @Test fun anAnswerWithoutProseCarriesNoNotice() {
+    @Test fun aBlockLabelIsNotANoticeSoAnAnswerWithDataButNoNoteCarriesNone() {
         val answer = march()
-        val quiet = answer.copy(
-            cards = answer.cards.map { it.copy(note = null) },
-            plan = answer.plan.copy(progress = answer.plan.progress.copy(withoutCap = answer.plan.progress.withoutCap.copy(label = ""))),
-        )
-        assertNull(direct(quiet).note)
-        assertEquals("600,00 €", valueOf(direct(quiet), D.cardDeclaredDebt("Tarjeta de ejemplo")))
+        // `plan.progress.withoutCap.label` is a BLOCK label every dashboard carries (README:301: «always
+        // { spentCents, label }»), not a sentence finanzas wrote to the owner: alone it must not raise the notice on every
+        // answer with data.
+        assertTrue(answer.plan.progress.withoutCap.label.isNotBlank())
+        val noNote = answer.copy(cards = answer.cards.map { it.copy(note = null) })
+        assertNull("a block label raised the server notice", direct(noNote).note)
+        assertEquals("600,00 €", valueOf(direct(noNote), D.cardDeclaredDebt("Tarjeta de ejemplo")))
+        // A card's own `note` IS notice-like prose: the page says its own sentence and draws not one character of it.
+        val sentinel = "ZZRAWZZ una nota"
+        val noted = noNote.copy(cards = noNote.cards.map { it.copy(note = sentinel) })
+        assertEquals(D.serverNotice, direct(noted).note)
+        assertTrue("server prose reached the page: ${values(direct(noted))}", values(direct(noted)).none { it.contains("ZZRAWZZ") })
+        // A blank note is no note, and the label still raises nothing.
+        val blank = noNote.copy(cards = noNote.cards.map { it.copy(note = "   ") })
+        assertNull(direct(blank).note)
+        // The sample's real note is one, so the fixture's page still says the app's notice.
+        assertEquals(D.serverNotice, direct(answer).note)
     }
 
     // ── Rule 5: the two empty answers have their own sentence ────────────────────────────────────
@@ -756,9 +885,12 @@ class FinanzasDashboardRowsTest {
         val weird = answer.copy(
             monthSource = FinanzasDashboardMonthSource.Unknown(sentinel),
             headline = answer.headline.copy(verdict = FinanzasVerdict.Unknown(sentinel)),
+            // A spend the answer DID measure, so the status row is the answer's own word and the flag does not answer for it.
             plan = answer.plan.copy(
                 progress = answer.plan.progress.copy(
-                    lines = answer.plan.progress.lines.map { it.copy(status = FinanzasProgressStatus.Unknown(sentinel)) },
+                    lines = answer.plan.progress.lines.map {
+                        it.copy(status = FinanzasProgressStatus.Unknown(sentinel), spentCents = 1000)
+                    },
                 ),
             ),
         )
@@ -767,6 +899,16 @@ class FinanzasDashboardRowsTest {
         assertEquals(W.unknown, valueOf(view, D.headlineVerdict))
         assertEquals(W.unknown, valueOf(view, D.progressStatus("Compras")))
         assertTrue("an unknown enum reached the page: ${values(view)}", values(view).none { it.contains(sentinel) })
+        // F2/F3: a zero spend under the flag cannot support a status word at all, so the no-data word wins even over an
+        // unknown one — the line was not measured, which is MORE than a vocabulary this build does not know.
+        val zeroSpend = answer.copy(
+            plan = answer.plan.copy(
+                progress = answer.plan.progress.copy(
+                    lines = answer.plan.progress.lines.map { it.copy(status = FinanzasProgressStatus.Unknown(sentinel)) },
+                ),
+            ),
+        )
+        assertEquals(D.noDataYet, valueOf(loaded(answer = zeroSpend), D.progressStatus("Compras")))
         // A monthSource the answer states is its own word, and the two are never one string.
         assertEquals(W.monthExplicit, valueOf(loaded(), D.monthSource))
         assertEquals(W.monthDefault, valueOf(loaded(answer = dashboard("empty-db-dashboard.json")), D.monthSource))
@@ -813,6 +955,7 @@ class FinanzasDashboardRowsTest {
                 "The plan is for %1\$s, not for the month you asked about" to "El plan es de %1\$s, no del mes que preguntaste"
                 ),
             "finanzas_dashboard_partial" to ("partial" to "parcial"),
+            "finanzas_dashboard_plan_no_goal" to ("No savings goal" to "Sin meta de ahorro"),
             "finanzas_dashboard_card_limit_unknown" to ("limit unknown" to "límite desconocido"),
             "finanzas_dashboard_category_no_history" to ("no history" to "sin historial"),
             "finanzas_dashboard_debt_no_installment" to ("no installment" to "sin cuota"),

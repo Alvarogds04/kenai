@@ -510,6 +510,7 @@
     <string name="finanzas_dashboard_plan_now">El plan de ahora</string>
     <string name="finanzas_dashboard_plan_month_differs">El plan es de %1$s, no del mes que preguntaste</string>
     <string name="finanzas_dashboard_plan_state">Cómo va el plan</string>
+    <string name="finanzas_dashboard_plan_no_goal">Sin meta de ahorro</string>
     <string name="finanzas_dashboard_partial">parcial</string>
     <string name="finanzas_dashboard_no_data">Todavía no hay datos de finanzas.</string>
     <string name="finanzas_dashboard_month_no_data">Todavía no hay datos de este mes.</string>

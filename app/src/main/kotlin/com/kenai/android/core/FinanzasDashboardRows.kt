@@ -55,6 +55,15 @@ interface FinanzasDashboardLabels {
 
     /** «cómo va el plan»: the plan block's one state row, drawn only when the answer marks the plan month as no-data. */
     val planState: String
+
+    /**
+     * F1: the app's own word for an answer that says there IS no goal (`hasGoal: false`). The samples' own per-key table reads
+     * `data.plan.hasGoal` / `goalCents` as «always (`goalCents: 0` without a goal)» (`README.md:292` of
+     * `~/Apps/finanzas/odd/api-samples/`), so that zero is the absence of a goal and not a goal of nothing: no goal figure is
+     * drawn and this word says why. It is not [noDataYet] (the month has no rows) and not [FinanzasWords.unknown] (the figure
+     * is unknown): three states, three sentences.
+     */
+    val planNoGoal: String
     val planGoal: String
     val planReserved: String
     val planRoom: String
@@ -167,7 +176,7 @@ interface FinanzasDashboardLabels {
  *
  * - `magnitude` for every figure the contract calls a positive magnitude or a target: `series[].incomeCents`, `expenseCents`,
  *   `actualExpenseCents` and `estimateCents`, `cashflow[].incomeCents` and `expenseCents`, a category line's `amountCents` and
- *   `medianCents`, `categories.totalCents`, the plan block's `goalCents`, `reservedCents`, the progress line's `capCents` and
+ *   `medianCents`, `categories.totalCents`, the plan block's `goalCents`, `reservedCents`, the progress line's `capCents`,
  *   `spentCents` and its `withoutCap.spentCents`, the debts' `outstandingCents` and `installmentCents` and their two totals,
  *   `cards[].declaredDebtCents` and, when it ever
  *   arrives, `cards[].limitCents`. A magnitude never gets a minus: a negative in that family is a broken answer, and
@@ -195,8 +204,18 @@ interface FinanzasDashboardLabels {
  * `plan.progress.withoutCap.label`, and not `debts.items[].periodicity`, which is free text this build knows no vocabulary
  * for and is therefore OMITTED rather than printed (the document's own reading: a field with no app sentence is not drawn as
  * the server's text). A page whose answer carried prose says ONE sentence of its own
- * ([FinanzasDashboardLabels.serverNotice], the same app sentence the plan page uses, so the two pages cannot drift). The
- * owner's DATA is drawn as data — a category's, a creditor's and a card's name — through C1's `shownData` rule.
+ * ([FinanzasDashboardLabels.serverNotice], the same app sentence the plan page uses, so the two pages cannot drift). Only a
+ * card's `note` is such prose (F8): `withoutCap.label` is a BLOCK label the answer always carries (README:301), so it raises
+ * no notice by itself, which is why an answer with data and no card note says nothing at all.
+ *
+ * **The no-data flag's one rule** (F2/F3, item 6's ruling; review-45028da5dbdb7490 R3-002 and review-5b4799cf92045aea R3-001,
+ * the two opposite advisories): every block that carries a `noDataYet` flag — a `series[]` point, a `cashflow` row, the `plan`
+ * block, `plan.progress` — is drawn figure by figure through ONE helper ([figure]): **under the flag a ZERO is not a
+ * measurement and a NON-ZERO is drawn.** A zero says the app's own no-data word and never `0,00 €`; a figure that is not zero
+ * goes through its own formatter entry as it always did; a `null` keeps the formatter's unknown word. The `cashflow` block's
+ * all-zero row keeps fa36d51's single row (a row of zeros has nothing measured at all), while a row of the same flagged month
+ * that carries any real figure draws all three. A progress STATUS word is derived from the spend, so a status derived from a
+ * zero spend under the flag says the no-data word instead of asserting «dentro del límite» about a month with no data.
  *
  * **What the page does not draw, and why** (the ledger):
  * `headline.marginAfterVariableCents`, `variableEstimateCents` and `countedIncomeCents` are the headline's own breakdown into
@@ -214,7 +233,10 @@ interface FinanzasDashboardLabels {
  * is the plan page's job (C2), which draws the same result block for one month; the plan block here draws the head figures and
  * the progress below says where the plan month stands. `plan.goalMonths`, `positionInGoal` and `openQuestionsCount` are
  * omitted: they count the goal's machinery and the questions finanzas' own prose asks (which this page never draws), and a
- * bare index would point at nothing. The booleans (`beforeStart`, `afterEnd`, `hasGoal`, `metaIncludesSavings`,
+ * bare index would point at nothing. `hasGoal` IS read, but as the first thing the goal's row asks (F1): `false` means there is
+ * no goal, so no goal figure is drawn and the row says [FinanzasDashboardLabels.planNoGoal] instead — README:292 reads
+ * `goalCents: 0` without a goal, and a zero there is the absence of a goal, not a goal of nothing. The other booleans
+ * (`beforeStart`, `afterEnd`, `metaIncludesSavings`,
  * `progress.started`, the debts' `verified`) are not drawn: a boolean has no app word here and is not a figure. `plan.progress`'s
  * `day`/`daysInMonth`/`month` are the calendar position of the block, not the owner's money, and the plan month is already
  * named by the block's heading. `categories.month`/`baseMonths` and `categories.otherCount`/`distinctCategories` are the
@@ -277,9 +299,17 @@ object FinanzasDashboardRows {
             dashboard.debts.items.isEmpty() &&
             dashboard.cards.isEmpty()
 
-    /** L6: whether the answer carries any of finanzas' own prose — a card's note, the words of the uncapped block. */
+    /**
+     * L6: whether the answer carries prose finanzas wrote TO the owner, and which is never drawn. Only a card's `note` is one:
+     * the samples' per-key table reads it as a sentence («`null` when there is nothing to say», `README.md:286`), and the
+     * dashboard's other prose-shaped fields are NOT notices — `plan.progress.withoutCap.label` is a BLOCK label every answer
+     * carries («always `{ spentCents, label }`», `README.md:301`), `debts.items[].periodicity` is a vocabulary word (a value of
+     * every row, `null` in all five), and `headline.verdict`, `monthSource` and a progress `status` are closed enums the page
+     * draws through its own words. So the block label alone raises nothing (F8): a page with data and no card note says no
+     * notice at all.
+     */
     private fun carriesProse(dashboard: FinanzasDashboard): Boolean =
-        dashboard.cards.any { !it.note.isNullOrBlank() } || dashboard.plan.progress.withoutCap.label.isNotBlank()
+        dashboard.cards.any { !it.note.isNullOrBlank() }
 
     /**
      * One page's worth of rows, built from one answer. It is a class instead of a dozen functions so the answer, the language
@@ -331,45 +361,46 @@ object FinanzasDashboardRows {
             }
             // The answer carries the flag in two places of the same block; the block says it once.
             if (plan.noDataYet || plan.progress.noDataYet) text(labels.planState, labels.noDataYet)
-            magnitude(labels.planGoal, plan.goalCents)
-            magnitude(labels.planReserved, plan.reservedCents)
-            signed(labels.planRoom, plan.roomCents)
-            signed(labels.planGap, plan.gapCents)
-            signed(labels.planFreeBeforeSpending, plan.freeBeforeSpendingCents)
-            signed(labels.planNoCutOutcome, plan.noCutOutcomeCents)
-            signed(labels.planWithCutsOutcome, plan.withCutsOutcomeCents)
-            signed(labels.planDistanceToGoal, plan.distanceToGoalCents)
+            // F1: `hasGoal: false` has no goal figure to draw — `goalCents: 0` is the ABSENCE of a goal (README:292) — so the
+            // goal's own row says the app's word instead of a `0,00 €` the owner could read as a goal of nothing. With a goal,
+            // the figure is drawn (or, under the block's no-data flag, its zero is the no-data word, F2/F3).
+            if (plan.hasGoal) magnitude(labels.planGoal, plan.noDataYet, plan.goalCents) else text(labels.planGoal, labels.planNoGoal)
+            magnitude(labels.planReserved, plan.noDataYet, plan.reservedCents)
+            signed(labels.planRoom, plan.noDataYet, plan.roomCents)
+            signed(labels.planGap, plan.noDataYet, plan.gapCents)
+            signed(labels.planFreeBeforeSpending, plan.noDataYet, plan.freeBeforeSpendingCents)
+            signed(labels.planNoCutOutcome, plan.noDataYet, plan.noCutOutcomeCents)
+            signed(labels.planWithCutsOutcome, plan.noDataYet, plan.withCutsOutcomeCents)
+            signed(labels.planDistanceToGoal, plan.noDataYet, plan.distanceToGoalCents)
         }
 
         /** One row per proposed cap: the cap, what went to it, what went over it, and the answer's own status word. */
         private fun progress() {
             val progress = dashboard.plan.progress
             // `withoutCap.label` is finanzas' own prose and is never drawn (L6); its figure has an app label of its own.
-            magnitude(labels.progressWithoutCapSpent, progress.withoutCap.spentCents)
+            magnitude(labels.progressWithoutCapSpent, progress.noDataYet, progress.withoutCap.spentCents)
             for (line in progress.lines) {
                 val name = FinanzasPageRows.shownData(line.category)
-                magnitude(labels.progressCap(name), line.capCents)
-                magnitude(labels.progressSpent(name), line.spentCents)
-                magnitude(labels.progressOver(name), line.overCents)
-                text(labels.progressStatus(name), FinanzasFormat.word(line.status, words))
+                magnitude(labels.progressCap(name), progress.noDataYet, line.capCents)
+                magnitude(labels.progressSpent(name), progress.noDataYet, line.spentCents)
+                magnitude(labels.progressOver(name), progress.noDataYet, line.overCents)
+                status(labels.progressStatus(name), progress.noDataYet, line.spentCents, line.status)
             }
         }
 
         /**
-         * One point per month. A point the answer marks `noDataYet` has no figures to draw — its zeros are not measurements
-         * (S2, and the samples' own `2099-01` proves it) — so it says the app's own word instead, under its month.
+         * One point per month. F2/F3: a point the answer marks `noDataYet` keeps the app's state word AND is drawn figure by
+         * figure — its zeros are not measurements (the app's word, never `0,00 €`) and a figure that is NOT zero, like the
+         * samples' `estimateCents`, is the answer's own and is drawn. The state row stays: it says what the flag says.
          */
         private fun series() {
             for (point in dashboard.series) {
                 val month = month(point.month)
-                if (point.noDataYet) {
-                    text(labels.seriesState(month), labels.noDataYet)
-                    continue
-                }
-                magnitude(labels.seriesIncome(month), point.incomeCents)
-                magnitude(labels.seriesExpense(month), point.expenseCents)
-                magnitude(labels.seriesActualExpense(month), point.actualExpenseCents)
-                magnitude(labels.seriesEstimate(month), point.estimateCents)
+                if (point.noDataYet) text(labels.seriesState(month), labels.noDataYet)
+                magnitude(labels.seriesIncome(month), point.noDataYet, point.incomeCents)
+                magnitude(labels.seriesExpense(month), point.noDataYet, point.expenseCents)
+                magnitude(labels.seriesActualExpense(month), point.noDataYet, point.actualExpenseCents)
+                magnitude(labels.seriesEstimate(month), point.noDataYet, point.estimateCents)
                 if (point.partial) text(labels.seriesState(month), labels.partial)
             }
         }
@@ -378,17 +409,17 @@ object FinanzasDashboardRows {
          * The `cashflow` block's three figures — the month's income, its expense and their signed net — one row each, under
          * their own labels (R2-001), in the answer's order.
          *
-         * R3-002: a month the `series` marks `noDataYet` keeps that state here, because its `0/0/0` is not a measurement (S2,
-         * S2-der) — `dashboard.json` asks `2026-03`, marks `2026-04` `noDataYet` and still answers a `2026-04` cashflow row. The
-         * block says the app's own word ([FinanzasDashboardLabels.noDataYet], the very word the point uses) and no figure at
-         * all, instead of a `0,00 €` net the owner would read as a fact. A cashflow month without a `series` point is marked
-         * absent by nothing and keeps its three figures.
+         * R3-002 and F2/F3: a month the `series` marks `noDataYet` is not measured there, so an ALL-ZERO row (`0/0/0`, exactly
+         * what `dashboard.json` answers for `2026-04`) stays ONE row saying the app's own no-data word and draws no figure.
+         * A row of the same flag that carries ANY non-zero figure has data after all, and then all three figures are the
+         * answer's measurements and are drawn — a zero among them is a measured zero there.
          */
         private fun cashflow() {
             val noData = dashboard.series.filter { it.noDataYet }.map { it.month }.toSet()
             for (row in dashboard.cashflow) {
                 val month = month(row.month)
-                if (row.month in noData) {
+                val allZero = row.incomeCents == 0L && row.expenseCents == 0L && row.netCents == 0L
+                if (row.month in noData && allZero) {
                     text(labels.cashflowNet(month), labels.noDataYet)
                     continue
                 }
@@ -489,6 +520,39 @@ object FinanzasDashboardRows {
 
         private fun signed(label: String, cents: Long?) {
             add(label, FinanzasFormat.money(cents, locale, words))
+        }
+
+        /**
+         * F2/F3 — the ONE rule for every block that carries a `noDataYet` flag (`series[]` points, `cashflow` rows, the `plan`
+         * block and `plan.progress`): **under the flag a ZERO is not a measurement and a NON-ZERO is drawn.** A zero says the
+         * app's own no-data word ([FinanzasDashboardLabels.noDataYet]) and never `0,00 €`/`0 %`; a figure that is NOT zero goes
+         * through its own formatter entry exactly as it would without the flag; a `null` keeps the formatter's unknown word,
+         * because the answer did not carry the figure at all (S2) — three different absences, three different sentences.
+         *
+         * It answers, in one place, the two OPPOSITE advisories this commit was asked to settle: review-45028da5dbdb7490 R3-002
+         * (a flagged month's `0/0/0` was drawn as if it had been measured) and review-5b4799cf92045aea R3-001 (a flagged figure
+         * that was NOT zero was hidden behind the same word). The flag's meaning is decided here and nowhere else: no call site
+         * may draw a flagged figure by itself.
+         */
+        private fun figure(label: String, noData: Boolean, cents: Long?, draw: (Long?) -> FinanzasFormat.Figure) {
+            text(label, if (noData && cents == 0L) labels.noDataYet else draw(cents).text)
+        }
+
+        private fun magnitude(label: String, noData: Boolean, cents: Long?) {
+            figure(label, noData, cents) { FinanzasFormat.magnitude(it, locale, words) }
+        }
+
+        private fun signed(label: String, noData: Boolean, cents: Long?) {
+            figure(label, noData, cents) { FinanzasFormat.money(it, locale, words) }
+        }
+
+        /**
+         * A progress line's STATUS (`dentro | ritmo | pasado`) is derived from the spend, so a status derived from a ZERO spend
+         * under the flag would assert «dentro del límite» about a month with no data at all: it says the no-data word instead
+         * (F2/F3). A line whose spend is not zero has data and keeps the answer's own word.
+         */
+        private fun status(label: String, noData: Boolean, spentCents: Long, status: FinanzasProgressStatus) {
+            text(label, if (noData && spentCents == 0L) labels.noDataYet else FinanzasFormat.word(status, words))
         }
 
         private fun count(label: String, value: Long) {

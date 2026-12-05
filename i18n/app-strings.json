@@ -510,6 +510,7 @@
     "finanzas_dashboard_plan_now": "The plan right now",
     "finanzas_dashboard_plan_month_differs": "The plan is for %1$s, not for the month you asked about",
     "finanzas_dashboard_plan_state": "How the plan is going",
+    "finanzas_dashboard_plan_no_goal": "No savings goal",
     "finanzas_dashboard_partial": "partial",
     "finanzas_dashboard_no_data": "There is no finance data yet.",
     "finanzas_dashboard_month_no_data": "There is no data for this month yet.",
