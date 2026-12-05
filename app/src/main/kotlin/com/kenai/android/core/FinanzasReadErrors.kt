@@ -8,12 +8,12 @@ package com.kenai.android.core
  * - [NotRecognised] — a `401` whose scheme is `Bearer`: finanzas does not know this device token.
  * - [RateLimited] — `429` in both of its shapes (the JSON one with `Retry-After`, and the tunnel's plain-text
  *   `Too many requests`): one wait for the owner.
- * - [Busy] — `503` (`database_busy` / `tokens_busy`) and `500`: finanzas answered and could not do it.
+ * - [Busy] — `503` only (`database_busy` / `tokens_busy`): finanzas answered and could not do it.
  * - [Offline] — `502`, `504`, `520..530` and no answer at all: «sin conexión», and nothing else is this.
  * - [ParameterRefused] — `400`: finanzas refused a parameter. It carries no payload on purpose, so the server's English
  *   prose can never reach the owner; the app's own Spanish sentence is T4's.
- * - [NotUnderstood] — `404`, `405`, any other status, and a `200` whose body is not this app's envelope: finanzas answered
- *   something this app does not understand, which is never drawn as an empty list.
+ * - [NotUnderstood] — `404`, `405`, `500`, any other status, and a `200` whose body is not this app's envelope: finanzas
+ *   answered something this app does not understand, which is never drawn as an empty list.
  *
  * Nothing here retries, waits or writes: the caller decides, and [RateLimited.retryAfterSeconds] is the only number kept.
  */
@@ -49,8 +49,9 @@ object FinanzasReadErrors {
         // A parameter finanzas refused (a `mes` it does not accept): our sentence, and not one character of its own.
         400 -> FinanzasReadResult.ParameterRefused
         429 -> FinanzasReadResult.RateLimited(FinanzasRetryAfter.clamped(response.retryAfterSeconds))
-        // finanzas answered and could not do it: a 503 says so by code, a 500 by its own error body. Both are «later».
-        500 -> FinanzasReadResult.Busy
+        // A `500` is not named in the table, so it is KN-37 S5's «el resto» (KN-38 L4): the app does not understand it.
+        500 -> FinanzasReadResult.NotUnderstood
+        // finanzas answered and could not do it: a 503 says so by code, and the page offers to come back later.
         503 -> FinanzasReadResult.Busy
         // A gateway that never reached finanzas, or Cloudflare's origin error, is no answer at all: «sin conexión».
         else -> if (unanswered(response.status)) FinanzasReadResult.Offline else FinanzasReadResult.NotUnderstood

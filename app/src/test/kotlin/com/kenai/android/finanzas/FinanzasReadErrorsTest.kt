@@ -62,12 +62,13 @@ class FinanzasReadErrorsTest {
         Case("429 plain text, no header", FinanzasResponse(429, Fixtures.text("error-429-too-many-requests-sintetico.txt")), "wait 60"),
         Case("429 with a shorter wait", FinanzasResponse(429, "", 7), "wait 7"),
         Case("429 whose body says unauthorized", FinanzasResponse(429, """{"ok":false,"error":"unauthorized"}""", 60), "wait 60"),
-        // finanzas failing: a 503 with either code, and its 500. Busy, so the page offers to come back later.
+        // finanzas failing on purpose: a 503 with either code is clearly «later». A 500 is not in KN-37's table by name,
+        // so it is «el resto» and lands in NotUnderstood (KN-38 L4), not in Busy.
         Case("503 database_busy", FinanzasResponse(503, Fixtures.text("error-503-database-busy-sintetico.json")), "Busy"),
         Case("503 tokens_busy", FinanzasResponse(503, Fixtures.text("error-503-tokens-busy-sintetico.json")), "Busy"),
         Case("503 plain text", FinanzasResponse(503, "Service Unavailable"), "Busy"),
-        Case("500 internal error", FinanzasResponse(500, Fixtures.text("error-500-internal-error-sintetico.json")), "Busy"),
-        Case("500 with an empty body", FinanzasResponse(500, ""), "Busy"),
+        Case("500 internal error", FinanzasResponse(500, Fixtures.text("error-500-internal-error-sintetico.json")), "NotUnderstood"),
+        Case("500 with an empty body", FinanzasResponse(500, ""), "NotUnderstood"),
         // The app's own sentence for a parameter finanzas refused: never the server's English text, which is not kept.
         Case("400 malformed mes", FinanzasResponse(400, Fixtures.text("error-400-mes-sintetico.json")), "ParameterRefused"),
         // A read path that is not there, or does not take a GET: finanzas answered something this app does not understand.
