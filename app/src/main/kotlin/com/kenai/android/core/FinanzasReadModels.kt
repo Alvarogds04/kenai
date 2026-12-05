@@ -62,7 +62,7 @@ sealed interface FinanzasRowStatus {
  * `id`, `date`, `concept`, `amountCents`, `status` and `isInternal` are required: a row without one of them is not a row this
  * app reads (the whole answer becomes [FinanzasReadResult.NotUnderstood]) rather than a row with an invented figure. Every
  * other value is `null` when the answer says null or says nothing — a `balanceCents: null` means the statement declares no
- * balance and is never `0` (S2).
+ * balance and is never `0` (S2) — and a present value of another type is an answer this app does not understand (R3-001).
  */
 data class FinanzasMovement(
     val id: Long,
@@ -138,6 +138,7 @@ object FinanzasDecode {
     fun movements(data: JSONObject): FinanzasMovements? {
         val rows = data.optJSONArray("movements") ?: return null
         val total = data.integer("total") ?: return null
+        if (!data.optionalFits("month", ::isText)) return null
         val list = ArrayList<FinanzasMovement>(rows.length())
         for (i in 0 until rows.length()) list += movement(rows.optJSONObject(i) ?: return null) ?: return null
         return FinanzasMovements(data.text("month"), total, list)
@@ -175,6 +176,12 @@ object FinanzasDecode {
     }
 
     private fun movement(row: JSONObject): FinanzasMovement? {
+        // R3-001: the TYPE of every optional field is checked before it is read, so a malformed value is not read as absence.
+        val optionalsFit = row.optionalFits("bank", ::isText) && row.optionalFits("accountName", ::isText) &&
+            row.optionalFits("accountKind", ::isText) && row.optionalFits("balanceCents", ::isInteger) &&
+            row.optionalFits("categoryId", ::isInteger) && row.optionalFits("categoryName", ::isText) &&
+            row.optionalFits("categoryKind", ::isText) && row.optionalFits("groupKey", ::isText)
+        if (!optionalsFit) return null
         return FinanzasMovement(
             id = row.integer("id") ?: return null,
             date = row.text("date") ?: return null,
@@ -207,4 +214,12 @@ object FinanzasDecode {
     private fun JSONObject.text(key: String): String? = opt(key) as? String
 
     private fun JSONObject.flag(key: String): Boolean? = opt(key) as? Boolean
+
+    /** R3-001, three cases kept apart: absent or JSON `null` fits (the answer says nothing), the contract's type fits, and a present value of any other type does NOT — the whole answer is refused, not read as `null`. */
+    private fun JSONObject.optionalFits(key: String, accept: (Any) -> Boolean): Boolean =
+        (if (isNull(key)) null else opt(key))?.let(accept) ?: true
+
+    private fun isText(value: Any): Boolean = value is String
+
+    private fun isInteger(value: Any): Boolean = value is Int || value is Long
 }

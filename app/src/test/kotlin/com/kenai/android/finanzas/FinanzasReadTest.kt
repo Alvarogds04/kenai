@@ -261,16 +261,59 @@ class FinanzasReadTest {
         )
     }
 
+    @Test fun anOptionalValueOfTheWrongTypeIsNotUnderstoodWhileAnExplicitNullStillLoads() {
+        // R3-001: an optional field has THREE cases and they stay three. Absent (where the README's null table allows it) and
+        // JSON `null` both mean «the answer says nothing» (S2); the contract's type is that value; and a present, non-null
+        // value of any OTHER type is not absence — it is an answer this app does not understand, and reading it as `null`
+        // would make malformed financial data indistinguishable from «sin saldo» or «sin categoría».
+        fun body(optionals: String) = """{"ok":true,"data":{"month":"2026-03","total":1,"movements":[{"id":1,"date":"2026-03-01","concept":"Compra de ejemplo 1","amountCents":-1234,"status":"confirmada","isInternal":false$optionals}]}}"""
+        fun result(optionals: String) = FinanzasRead(fake { FinanzasResponse(200, body(optionals)) }).movimientos(base, credentials, FinanzasMonth.parse("2026-03")!!)
+        val explicitNulls = result(""","bank":null,"accountName":null,"accountKind":null,"balanceCents":null,"categoryId":null,"categoryName":null,"categoryKind":null,"groupKey":null""")
+        assertTrue("a JSON null is a null value, not a wrong type: $explicitNulls", explicitNulls is FinanzasReadResult.Loaded)
+        val nullRow = (explicitNulls as FinanzasReadResult.Loaded<FinanzasMovements>).data.movements.single()
+        assertNull(nullRow.balanceCents)
+        assertNull(nullRow.categoryId)
+        assertNull(nullRow.categoryName)
+        assertNull(nullRow.categoryKind)
+        // An absent key stays allowed exactly as it is today: this fix refuses a wrong value, it does not make absence strict.
+        val absent = result("")
+        assertTrue("an absent optional key still loads: $absent", absent is FinanzasReadResult.Loaded)
+        assertNull((absent as FinanzasReadResult.Loaded<FinanzasMovements>).data.movements.single().balanceCents)
+        // Every optional field of a row, with the wrong types these bytes could carry: a string for a number, a float for an
+        // integer, a number or a boolean for a string, an object and an array.
+        val wrongTypes = mapOf(
+            "bank" to listOf("1234", "true", "{\"extra\":1}", "[]"),
+            "accountName" to listOf("1234", "{}"),
+            "accountKind" to listOf("1234", "[]"),
+            "balanceCents" to listOf("\"423100\"", "423100.5", "true", "{}", "[]"),
+            "categoryId" to listOf("\"5\"", "5.5", "true", "{}"),
+            "categoryName" to listOf("15", "false"),
+            "categoryKind" to listOf("1", "[]"),
+            "groupKey" to listOf("12", "{}"),
+        )
+        for ((field, values) in wrongTypes) {
+            for (value in values) assertEquals("«$field»: $value is not the type the contract spells", FinanzasReadResult.NotUnderstood, result(""","$field":$value"""))
+        }
+        // The answer's own `month` is optional too (`empty-db-movimientos.json` answers `null`): a number is no month.
+        assertEquals(
+            "the answer's month is a string or null, never a number",
+            FinanzasReadResult.NotUnderstood,
+            FinanzasRead(fake { FinanzasResponse(200, """{"ok":true,"data":{"month":202603,"total":0,"movements":[]}}""") }).movimientos(base, credentials, FinanzasMonth.parse("2026-03")!!),
+        )
+    }
+
     @Test fun onlyACalendarMonthInTheContractsShapeCanEverReachTheTransport() {
         // S11: `mes` is validated as YYYY-MM BEFORE it is appended, so a month that is not one is never sent. The typed
-        // value class means no caller can hold an invalid one, and the String door refuses to answer with a call.
-        for (typed in listOf("", "2026-3", "2026-13", "2026-00", "26-03", "2026-03-01", " 2026-03", "2026-03\n", "2026/03", "mes")) {
+        // value class means no caller can hold an invalid one, and the String door refuses to answer with a call. Year 0000 is
+        // not a real year of the contract, so it is refused too (R3-002); every other four-digit year is not this type's to
+        // judge (1999 and 2100 are accepted below).
+        for (typed in listOf("", "2026-3", "2026-13", "2026-00", "26-03", "2026-03-01", " 2026-03", "2026-03\n", "2026/03", "mes", "0000-01", "0000-12")) {
             assertNull("«$typed» is not a calendar month", FinanzasMonth.parse(typed))
             val transport = fake { FinanzasResponse(200, Fixtures.text("movimientos-mes.json")) }
             assertEquals("«$typed» never reaches the wire", FinanzasReadResult.BadMonth, FinanzasRead(transport).movimientos(base, credentials, typed))
             assertEquals("and nothing was called for «$typed»", 0, transport.calls)
         }
-        for (typed in listOf("2026-03", "2026-01", "2026-12", "2099-01")) assertEquals(typed, FinanzasMonth.parse(typed)?.value)
+        for (typed in listOf("2026-03", "2026-01", "2026-12", "2099-01", "1999-05", "2100-01")) assertEquals(typed, FinanzasMonth.parse(typed)?.value)
     }
 
     @Test fun everyMovementsReadCarriesTheInternalFlagAndNothingElseIsAsked() {
