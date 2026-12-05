@@ -470,13 +470,18 @@ object FinanzasPlanDecode {
         if (!node.optionalFits("endDate", ::isText)) return null
         if (!node.optionalFits("monthlyToClearByEndDateCents", ::isInteger)) return null
         if (!node.optionalFits("priorityDebtLine", ::isObject)) return null
+        // R1-001/R3-001: `priorityDebtLine` is the tree's only OPTIONAL NESTED OBJECT, so its three cases stay apart — absent
+        // or JSON `null` is `null`, a present object is its decoded line, and a present object the line decoder cannot read
+        // refuses the WHOLE plan. `optJSONObject(key)?.let(::line)` alone collapses the third case into the first and drops a
+        // real debt line silently, leaving the block's own `totalCents` beside a «no line» that the answer never said.
+        val priorityDebtLine = node.optJSONObject("priorityDebtLine")?.let { line(it) ?: return null }
         return FinanzasPlanPriorityDebts(
                 lines = node.rows("lines", ::line) ?: return null,
                 totalCents = node.integer("totalCents") ?: return null,
                 ladder = node.rows("ladder", ::ladderStep) ?: return null,
                 endDate = node.text("endDate"),
                 monthlyToClearByEndDateCents = node.integer("monthlyToClearByEndDateCents"),
-                priorityDebtLine = node.optJSONObject("priorityDebtLine")?.let(::line),
+                priorityDebtLine = priorityDebtLine,
         )
     }
 

@@ -396,6 +396,49 @@ class FinanzasPlanReadTest {
         assertEquals("and the known words still decode to their own case", FinanzasTier.Flexible, plan.nonEssential.flexible.tier)
     }
 
+    @Test fun aPresentPriorityDebtLineThatCannotBeReadRefusesTheWholePlanAndIsNeverDropped() {
+        // R1-001 / R3-001: `priorityDebts.priorityDebtLine` is an OPTIONAL NESTED OBJECT, so it has three cases and the
+        // decoder keeps them apart. Reading it as `optJSONObject(key)?.let(::line)` collapses the third case into the
+        // first: a line that is there but unreadable becomes `null`, which the page draws as «no priority debt line» —
+        // the opposite of what the answer says. Here the sample's own line (50 000 cents, the same figure as the block's
+        // `totalCents`) is broken one required key at a time, and the whole plan is refused every time.
+        val line = { data: JSONObject -> data.getJSONObject("priorityDebts").getJSONObject("priorityDebtLine") }
+        val unreadable = mutableListOf<Pair<String, (JSONObject) -> Unit>>()
+        for (key in listOf("source", "label", "amountCents", "detail")) {
+            unreadable += "the line without `$key`" to { data -> line(data).remove(key) }
+        }
+        unreadable += "the line as an empty object" to { data -> data.getJSONObject("priorityDebts").put("priorityDebtLine", JSONObject()) }
+        unreadable += "the line's amountCents as text" to { data -> line(data).put("amountCents", "50000") }
+        unreadable += "the line's label as a number" to { data -> line(data).put("label", 50000) }
+        for ((name, edit) in unreadable) assertEquals(name, FinanzasReadResult.NotUnderstood, answer(patched(edit)))
+    }
+
+    @Test fun theSamePriorityDebtLineExplicitlyNullOrAbsentStillLoadsWithNoLine() {
+        // The contrast that keeps the test above from being satisfied by refusing everything: absent and explicit JSON
+        // `null` are the document's two «no line supplied» cases and both load, with the line unknown and the block's own
+        // figures untouched.
+        val explicitNull = plan(patched({ data -> data.getJSONObject("priorityDebts").put("priorityDebtLine", JSONObject.NULL) }))
+        assertNull(explicitNull.priorityDebts.priorityDebtLine)
+        assertEquals("the block's other figures are untouched", 50000L, explicitNull.priorityDebts.totalCents)
+        val absent = plan(without("plan.json", "priorityDebts.priorityDebtLine"))
+        assertNull(absent.priorityDebts.priorityDebtLine)
+        assertEquals(50000L, absent.priorityDebts.totalCents)
+    }
+
+    @Test fun everyOtherNestedObjectOfThePlanIsRequiredAndRefusesTheAnswerWhenItCannotBeRead() {
+        // The audit of the decoders' object reads: every OTHER nested object of `/plan` is REQUIRED, so an object that is
+        // present and unreadable already refuses the whole answer (`?: return null` propagates, never `?.let` alone). Pinned
+        // so a later refactor cannot quietly turn one of them into the optional shape this unit fixed above.
+        val required = listOf<Pair<String, (JSONObject) -> Unit>>(
+            "oneOffs.debtDue" to { data -> data.getJSONObject("oneOffs").put("debtDue", JSONObject()) },
+            "nonEssential.flexible" to { data -> data.getJSONObject("nonEssential").put("flexible", JSONObject()) },
+            "nonEssential.prescindible" to { data -> data.getJSONObject("nonEssential").put("prescindible", JSONObject()) },
+            "projection.totals" to { data -> data.getJSONObject("projection").put("totals", JSONObject()) },
+            "unknowns.categoryConfidence" to { data -> data.getJSONObject("unknowns").put("categoryConfidence", JSONObject()) },
+        )
+        for ((name, edit) in required) assertEquals(name, FinanzasReadResult.NotUnderstood, answer(patched(edit)))
+    }
+
     @Test fun thePlanIsAskedWithoutAMonthAndWithoutAnyQueryAtAll() {
         // L5, S11: `/plan` NEVER carries `mes` — the month is the server's (the goal's start, `monthSource`) and the page
         // writes it visibly. There is therefore no month to validate and no 400 to invent here.
