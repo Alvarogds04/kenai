@@ -57,6 +57,9 @@ class FinanzasFormatTest {
         override val monthMeta = "W-month-meta"
         override val monthDefault = "W-month-default"
         override val accountCuenta = "W-account-cuenta"
+        override val accountCredito = "W-account-credito"
+        override val accountPrepago = "W-account-prepago"
+        override val accountDebito = "W-account-debito"
         override val noMovements = "W-empty-month"
         override val noMonths = "W-empty-list"
     }
@@ -558,10 +561,15 @@ class FinanzasFormatTest {
     }
 
     @Test fun aFreeAccountKindIsNeverShownRaw() {
-        // `accountKind` is free text: the samples carry only `cuenta`, so that is the one known word and everything else is
-        // the app's unknown, never the server's string.
+        // `accountKind` is free text: the samples' field table names FOUR kinds — «always (`cuenta`, `credito`, `prepago`,
+        // `debito`)» (README:184 of the samples folder) — so the four get the app's own words and EVERYTHING ELSE, including
+        // a `null`, is the unknown word, never the server's string.
         assertEquals(W.accountCuenta, FinanzasFormat.accountKind("cuenta", W))
+        assertEquals(W.accountCredito, FinanzasFormat.accountKind("credito", W))
+        assertEquals(W.accountPrepago, FinanzasFormat.accountKind("prepago", W))
+        assertEquals(W.accountDebito, FinanzasFormat.accountKind("debito", W))
         assertEquals(W.unknown, FinanzasFormat.accountKind("Cuenta de ahorro", W))
+        assertEquals(W.unknown, FinanzasFormat.accountKind(null, W))
         assertTrue(FinanzasFormat.accountKind("ZZRAWZZ", W).none { it.isDigit() })
     }
 
@@ -572,7 +580,8 @@ class FinanzasFormatTest {
             W.unknown, W.expense, W.income, W.transfer, W.investment, W.statusConfirmed, W.statusSuggested,
             W.statusUncategorised, W.tierEssential, W.tierFlexible, W.tierPrescindible, W.capProposed, W.capChosen,
             W.verdictPositive, W.verdictNegative, W.progressWithin, W.progressPace, W.progressOver, W.monthExplicit,
-            W.monthMeta, W.monthDefault, W.accountCuenta, W.noMovements, W.noMonths,
+            W.monthMeta, W.monthDefault, W.accountCuenta, W.accountCredito, W.accountPrepago, W.accountDebito,
+            W.noMovements, W.noMonths,
         )
         assertEquals("the fake words are not a detector: two of them are the same", words.size, words.distinct().size)
     }

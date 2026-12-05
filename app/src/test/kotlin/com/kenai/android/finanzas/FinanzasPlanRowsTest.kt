@@ -59,6 +59,9 @@ class FinanzasPlanRowsTest {
         override val monthMeta = "W-month-meta"
         override val monthDefault = "W-month-default"
         override val accountCuenta = "W-account"
+        override val accountCredito = "W-account-credito"
+        override val accountPrepago = "W-account-prepago"
+        override val accountDebito = "W-account-debito"
         override val noMovements = "W-no-movements"
         override val noMonths = "W-no-months"
     }

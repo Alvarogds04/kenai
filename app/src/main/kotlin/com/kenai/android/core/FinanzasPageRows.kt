@@ -1,5 +1,6 @@
 package com.kenai.android.core
 
+import java.text.BreakIterator
 import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
@@ -351,8 +352,10 @@ object FinanzasPageRows {
      * `0,00 €` — the answer said zero, which is a figure (S2). Its tone stays the default: [FinanzasTone] only hints a
      * DIRECTION, and an unknown balance has none.
      *
-     * The account and the bank are the ONE pair of lines a row may not have: they are drawn only when the answer carries them
-     * (see [data]). An absent account is not an unknown account — there is nothing to say, and no line is drawn.
+     * The date, the concept, the account and the bank are the lines a row may NOT have: they are drawn only when the answer
+     * carries them after [shownData]'s cleaning (see [data]) — a blank-after-cleaning date or concept draws NO line at all,
+     * never a label over an empty value. An absent account is not an unknown account — there is nothing to say, and no line
+     * is drawn.
      */
     private fun movementRow(
         movement: FinanzasMovement,
@@ -367,8 +370,10 @@ object FinanzasPageRows {
             else -> FinanzasTone.IN
         }
         val lines = buildList {
-            add(FinanzasPageLine(labels.columnDate, shownData(movement.date)))
-            add(FinanzasPageLine(labels.columnConcept, shownData(movement.concept)))
+            // The never-draw-an-empty-value rule of [data] reaches the row's own opening lines too: a date or a concept that
+            // is blank once [shownData] has cleaned it draws NO line, never a label over an empty value (S2/never-empty).
+            data(labels.columnDate, movement.date)?.let(::add)
+            data(labels.columnConcept, movement.concept)?.let(::add)
             add(FinanzasPageLine(labels.columnAmount, amount.text, tone))
             add(FinanzasPageLine(labels.columnSign, amount.word, tone))
             add(FinanzasPageLine(labels.columnStatus, FinanzasFormat.word(movement.status, words)))
@@ -432,7 +437,9 @@ object FinanzasPageRows {
     /**
      * The owner's data, ready for one line: every character that is not part of the text the owner can READ is dropped, then
      * every run of whitespace and every control character becomes ONE space, the ends are trimmed, and a value longer than
-     * [MAX_DATA] is cut there and ended with [ELLIPSIS] — never in the middle of a pair of surrogate halves. Nothing else is
+     * [MAX_DATA] is cut at the last character boundary [BreakIterator] names and ended with [ELLIPSIS]: never in the middle
+     * of a pair of surrogate halves, never between a joiner and the character it joins — whatever the 80 units would split is
+     * dropped whole before the ellipsis. Nothing else is
      * done to it: `<`, `%s` and `{x}` are the owner's characters and are drawn as they are, never escaped, never expanded and
      * never executed (L6). Internal because a page's own label can carry the owner's data (C2's category and cut lines) and
      * must pass it through THIS rule, not a second copy of it.
@@ -462,7 +469,20 @@ object FinanzasPageRows {
         // F17: nothing the owner can read — only whitespace and/or the two joiners — is blank, however long it is.
         if (trimmed.none { it.code != ZWNJ && it.code != ZWJ && !isBlank(it) }) return ""
         if (trimmed.length <= MAX_DATA) return trimmed
-        val cut = if (Character.isHighSurrogate(trimmed[MAX_DATA - 1])) MAX_DATA - 1 else MAX_DATA
+        // The cut falls on a CHARACTER boundary ([BreakIterator]'s own character break), then walks BACKWARD over whatever
+        // the 80 units would split: a pair of surrogate halves straddling the cut, a joiner dangling at its end, or a ZWJ
+        // sequence it would cut in half — any partly drawn one is dropped WHOLE before the [ELLIPSIS], so the owner never
+        // reads half one of their own characters (F14).
+        val breaker = BreakIterator.getCharacterInstance()
+        breaker.setText(trimmed)
+        var cut = breaker.preceding(MAX_DATA + 1)
+        while (cut > 0) {
+            val splitsNext = trimmed[cut].code == ZWNJ || trimmed[cut].code == ZWJ // the kept end is joined to what follows
+            val danglingLast = trimmed[cut - 1].code == ZWNJ || trimmed[cut - 1].code == ZWJ // a trailing invisible joiner
+            val halfPair = Character.isHighSurrogate(trimmed[cut - 1]) // its low half was cut off
+            if (!splitsNext && !danglingLast && !halfPair) break
+            cut -= 1
+        }
         return trimmed.substring(0, cut) + ELLIPSIS
     }
 

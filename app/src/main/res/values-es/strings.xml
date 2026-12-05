@@ -425,6 +425,9 @@
     <string name="finanzas_month_meta">el mes de la meta</string>
     <string name="finanzas_month_default">el mes que eligió finanzas</string>
     <string name="finanzas_account_cuenta">cuenta</string>
+    <string name="finanzas_account_credito">crédito</string>
+    <string name="finanzas_account_prepago">prepago</string>
+    <string name="finanzas_account_debito">débito</string>
     <string name="finanzas_empty_movements">sin movimientos este mes</string>
     <string name="finanzas_empty_months">sin meses</string>
     <string name="finanzas_state_loading">Cargando…</string>

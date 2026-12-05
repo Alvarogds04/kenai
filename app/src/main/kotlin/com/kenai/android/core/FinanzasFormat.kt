@@ -75,8 +75,21 @@ interface FinanzasWords {
     /** «el mes que eligió finanzas» — `finanzas_month_default`. The plan's `defecto` and the dashboard's `default`. */
     val monthDefault: String
 
-    /** «cuenta» — `finanzas_account_cuenta`. The one `accountKind` a sample proves; every other is [unknown]. */
+    /**
+     * «cuenta» — `finanzas_account_cuenta`. One of the FOUR kinds the samples' field table names for
+     * `movements[].accountKind` — «always (`cuenta`, `credito`, `prepago`, `debito`)» (README:184 of the samples folder);
+     * every other value, including `null`, stays the [unknown] word.
+     */
     val accountCuenta: String
+
+    /** «crédito»/«credit» — `finanzas_account_credito`. The `credito` of `accountKind` (README:184), never drawn raw. */
+    val accountCredito: String
+
+    /** «prepago»/«prepaid» — `finanzas_account_prepago`. The `prepago` of `accountKind` (README:184), never drawn raw. */
+    val accountPrepago: String
+
+    /** «débito»/«debit» — `finanzas_account_debito`. The `debito` of `accountKind` (README:184), never drawn raw. */
+    val accountDebito: String
 
     /** «sin movimientos este mes» — `finanzas_empty_movements`. */
     val noMovements: String
@@ -294,10 +307,18 @@ object FinanzasFormat {
     }
 
     /**
-     * `accountKind`, which is free text and therefore never drawn raw: `cuenta` is the one word a sample proves (the contract
-     * names no vocabulary for this field) and everything else — including `null` — is the unknown word.
+     * `accountKind`, which is free text and therefore never drawn raw: the samples' field table names the vocabulary the
+     * route answers — «always (`cuenta`, `credito`, `prepago`, `debito`)» (README:184 of the samples folder) — so those four
+     * get the app's own words through the existing catalogue members, and everything else — including a value the contract
+     * never named and a `null` — is the unknown word.
      */
-    fun accountKind(raw: String?, words: FinanzasWords): String = if (raw == "cuenta") words.accountCuenta else words.unknown
+    fun accountKind(raw: String?, words: FinanzasWords): String = when (raw) {
+        "cuenta" -> words.accountCuenta
+        "credito" -> words.accountCredito
+        "prepago" -> words.accountPrepago
+        "debito" -> words.accountDebito
+        else -> words.unknown
+    }
 
     /**
      * The sentence of a page that answered no rows (S2-der): «sin movimientos este mes» for `/movimientos` (`movements` empty

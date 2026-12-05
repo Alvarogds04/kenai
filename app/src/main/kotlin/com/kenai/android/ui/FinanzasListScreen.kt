@@ -49,7 +49,8 @@ import com.kenai.android.core.TypeScale
  * page that chooses its month — movimientos, and the dashboard when C4 draws it with this same [FinanzasMonthField] — is handed
  * the callback and draws the field above its rows; meses and categorias are handed `null` and draw no field at all, so no page
  * can pretend it asks finanzas about a month it never sends. The field is drawn on a [FinanzasPageView.Message] too: a month that
- * finanzas refused (a `400` the model turns into [com.kenai.android.core.FinanzasReadResult.BadMonth]) or a read on its way must
+ * finanzas refused (a `400`, which the model turns into [com.kenai.android.core.FinanzasReadResult.ParameterRefused], not into
+ * [com.kenai.android.core.FinanzasReadResult.BadMonth] — that one is the model's own answer to a month the app could not validate) or a read on its way must
  * never take away the way to choose another month. What is typed goes to [onChooseMonth] as it is — the model validates it, and
  * the page says so in its own sentence (S7) — and the month the page is about is still on the page twice over: in the view's own
  * title and in the field's value.

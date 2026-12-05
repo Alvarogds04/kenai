@@ -35,6 +35,9 @@ class ResourcesFinanzasWords(private val text: (Int) -> String) : FinanzasWords 
     override val monthMeta: String get() = text(R.string.finanzas_month_meta)
     override val monthDefault: String get() = text(R.string.finanzas_month_default)
     override val accountCuenta: String get() = text(R.string.finanzas_account_cuenta)
+    override val accountCredito: String get() = text(R.string.finanzas_account_credito)
+    override val accountPrepago: String get() = text(R.string.finanzas_account_prepago)
+    override val accountDebito: String get() = text(R.string.finanzas_account_debito)
     override val noMovements: String get() = text(R.string.finanzas_empty_movements)
     override val noMonths: String get() = text(R.string.finanzas_empty_months)
 

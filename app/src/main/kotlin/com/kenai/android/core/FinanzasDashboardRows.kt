@@ -95,14 +95,15 @@ interface FinanzasDashboardLabels {
      * nothing, and no goal figure is drawn. It is not [noDataYet] (the month has no rows) and not [FinanzasWords.unknown] (the
      * figure is unknown): three states, three sentences.
      *
-     * It deliberately has NO default value and NO production implementation: the only implementer is the test fake, and the
-     * production adapter is C3's, not written yet. A default here would let that adapter forget the sentence silently, so the
-     * compiler keeps asking for it until C3 binds it to the catalogue key `finanzas_dashboard_plan_no_goal`.
+     * It deliberately has NO default value: a default would let an implementation forget the sentence silently, so the
+     * compiler asks for it on every implementer. C3 did bind it: the production adapter (`app/ResourcesFinanzasDashboardLabels.kt`)
+     * answers this member with the catalogue key `finanzas_dashboard_plan_no_goal`.
      * `FinanzasLabelsTableTest` lists every member of the label interfaces with its key by reflection, so a member without a
      * table row, a row whose member is gone, or a key missing from either catalogue fails that test.
      *
      * R3-001 of review-94fc6eaee82d0a1d read this member as breaking an existing production implementation of the interface;
-     * its premise was not true — there is exactly one implementer, the test fake, and it carries the sentence.
+     * it was answered, not changed: the missing default IS the guard, and the sentence now lives in C3's adapter, which
+     * `FinanzasLabelsBindingTest` reads against the table.
      */
     val planNoGoal: String
     val planGoal: String
@@ -249,14 +250,24 @@ interface FinanzasDashboardLabels {
  * card's `note` is such prose (F8): `withoutCap.label` is a BLOCK label the answer always carries (README:301), so it raises
  * no notice by itself, which is why an answer with data and no card note says nothing at all.
  *
- * **The no-data flag's one rule** (F2/F3, item 6's ruling; review-45028da5dbdb7490 R3-002 and review-5b4799cf92045aea R3-001,
- * the two opposite advisories): every block that carries a `noDataYet` flag — a `series[]` point, a `cashflow` row, the `plan`
- * block, `plan.progress` — is drawn figure by figure through ONE helper ([figure]): **under the flag a zero of a MOVEMENTS-
- * DERIVED figure says the app's own no-data word and a CONFIGURED figure keeps its zero** (review-cfe7cab00a7ce891 R3-001),
- * and a figure that is not zero is drawn as it arrives; the `cashflow` block's
- * all-zero row keeps fa36d51's single row (a row of zeros has nothing measured at all), while a row of the same flagged month
- * that carries any real figure draws all three. A progress STATUS word is derived from the spend, so a status derived from a
- * zero spend under the flag says the no-data word instead of asserting «dentro del límite» about a month with no data.
+ * **The no-data flag's one rule** (F2/F3; review-cfe7cab00a7ce891 R3-001): the flag's substitution covers exactly the two
+ * blocks whose zeros ARE the month's own measurements — a `series[]` point and `plan.progress` — through ONE helper
+ * ([figure]): **under the flag a zero of the month's own figures says the app's own no-data word, a CONFIGURED figure keeps
+ * its zero, and a figure that is not zero is drawn as it arrives**. A progress STATUS word is derived from the spend, so a
+ * status derived from a zero spend under the flag says the no-data word instead of asserting «dentro del límite» about a
+ * month with no data.
+ *
+ * **The flag never reaches the plan block's own figures or the `cashflow` rows.** The samples' README reads
+ * `plan.noDataYet` per key — «always booleans; `true` when the month has no movement at all» (README:297 of the samples'
+ * folder) — and the deployed sample answers `plan.noDataYet: true` WITH `roomCents: 10000`, `gapCents: 1000`,
+ * `freeBeforeSpendingCents: 10000`, `noCutOutcomeCents: -11000`, `withCutsOutcomeCents: -1000` and
+ * `distanceToGoalCents: 2950` (`dashboard.json`): the block's projections are the plan's own answer, not the month's rows,
+ * so they are drawn AS ANSWERED — a real `0,00 €` is drawn as such (a goal reached, a gap of nothing) and only a `null` is
+ * the unknown word (S2, S4). The block says the flag ONCE, on its own state row. And the `/dashboard` table names NO flag
+ * on `cashflow`: «`data.cashflow` | **empty** without history» (README:274) — the flag lives on a `series[]` point
+ * (README:268), and the README's own convention is that «a real zero is not the same as no data» (README:319), so the
+ * marker alone — the series point's state row — separates the two, and a `cashflow` row (the sample's `2026-04` row
+ * answers `0/0/0`) is drawn as answered, zeros included.
  *
  * **What the page does not draw, and why** (the ledger):
  * F5 changed this ledger: `headline.marginAfterVariableCents` and `variableEstimateCents` ARE drawn now, right under
@@ -423,16 +434,20 @@ object FinanzasDashboardRows {
             // The answer carries the flag in two places of the same block; the block says it once.
             if (plan.noDataYet || plan.progress.noDataYet) text(labels.planState, labels.noDataYet)
             // F1: `hasGoal: false` has no goal figure to draw — `goalCents: 0` is the ABSENCE of a goal (README:292) — so the
-            // goal's own row says the app's word instead of a `0,00 €` the owner could read as a goal of nothing. With a goal the
-            // figure is drawn as the answer carries it: the goal and the reservation are CONFIGURED, so the flag does not reach them.
+            // goal's own row says the app's word instead of a `0,00 €` the owner could read as a goal of nothing.
             if (plan.hasGoal) magnitude(labels.planGoal, plan.goalCents) else text(labels.planGoal, labels.planNoGoal)
             magnitude(labels.planReserved, plan.reservedCents)
-            signed(labels.planRoom, plan.noDataYet, plan.roomCents)
-            signed(labels.planGap, plan.noDataYet, plan.gapCents)
-            signed(labels.planFreeBeforeSpending, plan.noDataYet, plan.freeBeforeSpendingCents)
-            signed(labels.planNoCutOutcome, plan.noDataYet, plan.noCutOutcomeCents)
-            signed(labels.planWithCutsOutcome, plan.noDataYet, plan.withCutsOutcomeCents)
-            signed(labels.planDistanceToGoal, plan.noDataYet, plan.distanceToGoalCents)
+            // S4, NOT F2/F3: the projections are the block's own answer even when the plan month has no rows — the deployed
+            // sample answers `plan.noDataYet: true` WITH `roomCents: 10000`, `gapCents: 1000`, `freeBeforeSpendingCents:
+            // 10000`, `noCutOutcomeCents: -11000`, `withCutsOutcomeCents: -1000` and `distanceToGoalCents: 2950`
+            // (`dashboard.json`; the flag is the plan month's «no movement at all», README:297 of the samples folder) — so
+            // they are drawn AS ANSWERED: a real `0,00 €` is drawn as such and only a `null` is the unknown word (S2).
+            signed(labels.planRoom, plan.roomCents)
+            signed(labels.planGap, plan.gapCents)
+            signed(labels.planFreeBeforeSpending, plan.freeBeforeSpendingCents)
+            signed(labels.planNoCutOutcome, plan.noCutOutcomeCents)
+            signed(labels.planWithCutsOutcome, plan.withCutsOutcomeCents)
+            signed(labels.planDistanceToGoal, plan.distanceToGoalCents)
         }
 
         /** One row per proposed cap: the cap, what went to it, what went over it, and the answer's own status word. */
@@ -468,22 +483,18 @@ object FinanzasDashboardRows {
 
         /**
          * The `cashflow` block's three figures — the month's income, its expense and their signed net — one row each, under
-         * their own labels (R2-001), in the answer's order.
-         *
-         * R3-002 and F2/F3: a month the `series` marks `noDataYet` is not measured there, so an ALL-ZERO row (`0/0/0`, exactly
-         * what `dashboard.json` answers for `2026-04`) stays ONE row saying the app's own no-data word and draws no figure.
-         * A row of the same flag that carries ANY non-zero figure has data after all, and then all three figures are the
-         * answer's measurements and are drawn — a zero among them is a measured zero there.
+         * their own labels (R2-001), in the answer's order, NEVER substituted. The `/dashboard` answer carries a
+         * `noDataYet` flag on a `series[]` point (README:268 of the samples' folder) and NO flag on `cashflow`
+         * («`data.cashflow` | **empty** without history», README:274); the README's own convention is that «a real zero is
+         * not the same as no data» (README:319), so the marker stays on the series point's own state row and the block
+         * draws EVERY row AS ANSWERED — the `0/0/0` row of `dashboard.json`'s `2026-04` (whose series point carries the
+         * flag) is three measured zeros. The samples also list month `2026-04`, one with only internal rows, still counted:
+         * its cashflow zero may be a computed zero (README:149/:202), and an UNDOCUMENTED flag-on-cashflow extension never
+         * hides it behind the app's no-data word.
          */
         private fun cashflow() {
-            val noData = dashboard.series.filter { it.noDataYet }.map { it.month }.toSet()
             for (row in dashboard.cashflow) {
                 val month = month(row.month)
-                val allZero = row.incomeCents == 0L && row.expenseCents == 0L && row.netCents == 0L
-                if (row.month in noData && allZero) {
-                    text(labels.cashflowNet(month), labels.noDataYet)
-                    continue
-                }
                 magnitude(labels.cashflowIncome(month), row.incomeCents)
                 magnitude(labels.cashflowExpense(month), row.expenseCents)
                 signed(labels.cashflowNet(month), row.netCents)
@@ -584,17 +595,20 @@ object FinanzasDashboardRows {
         }
 
         /**
-         * F2/F3 — the ONE rule for every block that carries a `noDataYet` flag (`series[]` points, `cashflow` rows, the `plan`
-         * block and `plan.progress`): **under the flag a ZERO of a MOVEMENTS-DERIVED figure is not a measurement and a NON-ZERO
-         * is drawn, while a CONFIGURED figure keeps its zero (R3-001).** A zero says the app's own no-data word
-         * ([FinanzasDashboardLabels.noDataYet]) and never `0,00 €`/`0 %`; a figure that is NOT zero goes through its own
-         * formatter entry exactly as it would without the flag; a `null` keeps the formatter's unknown word, because the
-         * answer did not carry the figure at all (S2) — three different absences, three different sentences.
+         * F2/F3 — the flag's substitution for the ONLY two blocks the samples' README marks with a `noDataYet` flag that
+         * governs them, a `series[]` point (README:268) and `plan.progress` (README:303): **under the flag a ZERO of the
+         * month's own figures is not a measurement and a NON-ZERO is drawn, while a CONFIGURED figure keeps its zero
+         * (R3-001).** A zero says the app's own no-data word ([FinanzasDashboardLabels.noDataYet]) and never
+         * `0,00 €`/`0 %`; a figure that is NOT zero goes through its own formatter entry exactly as it would without the
+         * flag; a `null` keeps the formatter's unknown word, because the answer did not carry the figure at all (S2) —
+         * three different absences, three different sentences.
          *
-         * It answers, in one place, the two OPPOSITE advisories this commit was asked to settle: review-45028da5dbdb7490 R3-002
-         * (a flagged month's `0/0/0` was drawn as if it had been measured) and review-5b4799cf92045aea R3-001 (a flagged figure
-         * that was NOT zero was hidden behind the same word). The flag's meaning is decided here and nowhere else: no call site
-         * may draw a MOVEMENTS-DERIVED flagged figure by itself, and no CONFIGURED figure is ever routed through this rule.
+         * The rule answers the two OPPOSITE advisories this commit was asked to settle: review-45028da5dbdb7490 R3-002
+         * (a flagged month's `0/0/0` was drawn as if it had been measured) and review-5b4799cf92045aea R3-001 (a flagged
+         * figure that was NOT zero was hidden behind the same word), and this fix NARROWS it to the two blocks above: the
+         * plan block's projections are the plan's own answer beside a flagged month (`dashboard.json` answers
+         * `plan.noDataYet: true` WITH `roomCents: 10000`, README:297) and `cashflow` carries no flag at all (README:274),
+         * so neither of the two is routed through this rule any more.
          *
          * **What the flag does NOT cover** (R3-001): a figure the owner or the plan CONFIGURED exists with no movement at all, so
          * its zero is a value; those call sites keep the plain entry. The ledger, read from the producer, never guessed:
@@ -604,8 +618,9 @@ object FinanzasDashboardRows {
          * `plan.freeBeforeSpendingCents`/`noCutOutcomeCents`/`withCutsOutcomeCents`/`distanceToGoalCents`: movements — `plan.ts:2903–2907`.
          * `progress.withoutCap.spentCents`/`lines[].spentCents`/`overCents`: movements — `dashboard.ts:404`/`:406`/`:418`.
          * `series[]`'s `incomeCents`/`expenseCents`/`actualExpenseCents`/`estimateCents`: movements — `dashboard.ts:766–768`.
-         * Unflagged, so not routed here: `cashflow[]`/`categories.lines[]` are movements too (`dashboard.ts:830`); `debts`,
-         * `cards` and `position` are declared balances no month's row moves.
+         * NOT routed here: the plan block's projections just listed (the plan's own answer for the block, drawn as answered),
+         * `cashflow[]`/`categories.lines[]` which are movements too (`dashboard.ts:830`) with no flag the README names on
+         * cashflow (README:274), and `debts`, `cards` and `position`, declared balances no month's row moves.
          */
         private fun figure(label: String, noData: Boolean, cents: Long?, draw: (Long?) -> FinanzasFormat.Figure) {
             text(label, if (noData && cents == 0L) labels.noDataYet else draw(cents).text)

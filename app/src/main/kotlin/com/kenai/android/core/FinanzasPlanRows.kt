@@ -35,7 +35,7 @@ interface FinanzasPlanLabels {
     /**
      * F11: the label of the row that says there is NO fixed income recorded. Drawn only when `income.hasFixedIncome` is
      * `false`, because BOTH documents say that is what a `false` is for: the samples' README — «always boolean; `false` says the
-     * output must tell it» (`/home/alvaro/Apps/finanzas/odd/api-samples/README.md:230`) — and the producer's own KDoc —
+     * output must tell it» (`/home/alvaro/Apps/finanzas/odd/api-samples/README.md:231`) — and the producer's own KDoc —
      * «`false` means no recurring income is flagged `fijo`: the output has to say it»
      * (`/home/alvaro/Apps/finanzas/src/core/plan.ts:1071-1072`). «Ingresos fijos 0,00 €» alone only implies it.
      */

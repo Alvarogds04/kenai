@@ -247,6 +247,11 @@ class FinanzasLabelsTableTest {
         row("monthMeta", "finanzas_month_meta"),
         row("monthDefault", "finanzas_month_default"),
         row("accountCuenta", "finanzas_account_cuenta"),
+        // The vocabulary the samples' field table names for `movements[].accountKind` (README:184 of the samples folder):
+        // four kinds, one word each, everything else still the unknown word.
+        row("accountCredito", "finanzas_account_credito"),
+        row("accountPrepago", "finanzas_account_prepago"),
+        row("accountDebito", "finanzas_account_debito"),
         row("noMovements", "finanzas_empty_movements"),
         row("noMonths", "finanzas_empty_months"),
     )

@@ -425,6 +425,9 @@
     <string name="finanzas_month_meta">the goal\'s month</string>
     <string name="finanzas_month_default">the month finanzas chose</string>
     <string name="finanzas_account_cuenta">account</string>
+    <string name="finanzas_account_credito">credit</string>
+    <string name="finanzas_account_prepago">prepaid</string>
+    <string name="finanzas_account_debito">debit</string>
     <string name="finanzas_empty_movements">no movements this month</string>
     <string name="finanzas_empty_months">no months</string>
     <string name="finanzas_state_loading">Loading…</string>

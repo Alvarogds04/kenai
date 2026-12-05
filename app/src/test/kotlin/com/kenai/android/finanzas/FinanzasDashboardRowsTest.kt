@@ -140,6 +140,9 @@ class FinanzasDashboardRowsTest {
         override val monthMeta = "W-month-meta"
         override val monthDefault = "W-month-default"
         override val accountCuenta = "W-account"
+        override val accountCredito = "W-account-credito"
+        override val accountPrepago = "W-account-prepago"
+        override val accountDebito = "W-account-debito"
         override val noMovements = "W-no-movements"
         override val noMonths = "W-no-months"
     }
@@ -299,8 +302,13 @@ class FinanzasDashboardRowsTest {
                 D.cashflowIncome("marzo de 2026") to "2.500,00 €",
                 D.cashflowExpense("marzo de 2026") to "1.042,34 €",
                 D.cashflowNet("marzo de 2026") to "1.457,66 €",
-                // R3-002: the month the series marks `noDataYet` keeps that state here — no figure, no `0,00 €` net.
-                D.cashflowNet("abril de 2026") to D.noDataYet,
+                // A `cashflow` row carries NO flag of its own: the samples' README documents `noDataYet` on a series
+                // point only (README:268) and documents cashflow as «empty without history» with no flag (README:274),
+                // so the flagged month's 0/0/0 row is drawn AS ANSWERED — three measured zeros — and the series'
+                // own state row above is the one sentence that says the month has no data (README:319).
+                D.cashflowIncome("abril de 2026") to "0,00 €",
+                D.cashflowExpense("abril de 2026") to "0,00 €",
+                D.cashflowNet("abril de 2026") to "0,00 €",
                 D.categoriesTotal to "1.042,34 €",
                 D.categoryAmount("Vivienda") to "700,00 €",
                 D.categoryShare("Vivienda") to "67,16 %",
@@ -351,10 +359,11 @@ class FinanzasDashboardRowsTest {
         // of its own instead of drawing either.
         assertEquals(D.serverNotice, view.note)
         // Every figure the page draws is one the answer carried, drawn by the formatter: nothing is summed or re-derived.
-        // 93 from C2b's page + F5's two breakdown rows + F6's one window row (the sample answers `afterEnd: true`).
-        assertEquals(96, pairs(view).size)
+        // 93 from C2b's page + F5's two breakdown rows + F6's one window row (the sample answers `afterEnd: true`),
+        // + the two extra rows April's cashflow now draws beside its net: a cashflow row carries no flag of its own.
+        assertEquals(98, pairs(view).size)
         assertEquals(answer.month, "2026-03")
-        assertEquals(96, view.rows.size)
+        assertEquals(98, view.rows.size)
     }
 
     @Test fun thePageDrawsNoFigureTheAnswerDidNotCarry() {
@@ -651,34 +660,37 @@ class FinanzasDashboardRowsTest {
         assertNotEquals(D.noDataYet, D.partial)
     }
 
-    // ── R3-002: a month's absence reaches the cashflow row too, never its zero ───────────────────
+    // ── A `cashflow` row is drawn as the answer carries it: cashflow has no `noDataYet` of its own ──
 
-    @Test fun aCashflowMonthTheSeriesMarksWithoutDataSaysTheAppWordAndDrawsNoZero() {
+    @Test fun aCashflowRowIsAlwaysDrawnAsTheAnswerCarriesItEvenThroughAFlaggedMonth() {
         val answer = march()
         val view = loaded()
-        // `dashboard.json`'s `2026-04` point is `noDataYet` and its cashflow row answers 0/0/0: those zeros are not measurements.
+        // `dashboard.json`'s `2026-04` point is `noDataYet` in the SERIES and its cashflow row answers 0/0/0. The samples'
+        // README puts the flag on a series point only (README:268) and documents NO flag on cashflow — «`data.cashflow` |
+        // **empty** without history» (README:274) — so that all-zero row may be a computed zero and is drawn as answered:
+        // the marker that says the month has no data stays on the series point's own row (README:319: «a real zero is not
+        // the same as no data»). The cashflow block never borrows a series flag again.
         assertTrue(answer.series.first { it.month == "2026-04" }.noDataYet)
-        assertEquals(D.noDataYet, valueOf(view, D.cashflowNet("abril de 2026")))
-        // The same month draws NO figure at all — not the `0,00 €` net, not a zero income or expense — so the page never shows
-        // April as both «sin datos todavía» and a measured zero.
-        val april = pairs(view).filter { (label, _) -> label.endsWith("abril de 2026)") && label.startsWith("D-cashflow") }
-        assertTrue("the April cashflow block is missing: ${pairs(view)}", april.isNotEmpty())
-        assertTrue("a month without data drew a cashflow figure: $april", april.none { (_, drawn) -> drawn.any { it.isDigit() } })
-        assertTrue("a month without data drew a zero: $april", april.none { (_, drawn) -> drawn == "0,00 €" })
-        // A month WITH data keeps its own three figures: the absence is the month's, never the block's.
+        assertEquals("0,00 €", valueOf(view, D.cashflowIncome("abril de 2026")))
+        assertEquals("0,00 €", valueOf(view, D.cashflowExpense("abril de 2026")))
+        assertEquals("0,00 €", valueOf(view, D.cashflowNet("abril de 2026")))
+        // The month's own state lives where the README puts it: the series point's row, and nowhere else.
+        assertEquals(D.noDataYet, valueOf(view, D.seriesState("abril de 2026")))
+        // A month WITH data keeps its own three figures, exactly as it did before.
         assertEquals("2.500,00 €", valueOf(view, D.cashflowIncome("marzo de 2026")))
         assertEquals("1.042,34 €", valueOf(view, D.cashflowExpense("marzo de 2026")))
         assertEquals("1.457,66 €", valueOf(view, D.cashflowNet("marzo de 2026")))
-        // A cashflow month with NO `series` point is not marked absent by anything, so it keeps the figures it carries.
+        // A cashflow month with NO `series` point is marked by nothing and keeps the figures it carries.
         val unmarked = answer.copy(cashflow = answer.cashflow + FinanzasDashboardCashflow("2026-05", 100000, 40000, 60000))
         assertEquals("600,00 €", valueOf(loaded(answer = unmarked), D.cashflowNet("mayo de 2026")))
     }
 
-    @Test fun aNoDataMonthWhoseCashflowCarriesARealFigureDrawsAllThreeFigures() {
+    @Test fun aCashflowZeroIsARealZeroWhateverTheSeriesMarks() {
         val answer = march()
         assertTrue(answer.series.first { it.month == "2026-04" }.noDataYet)
-        // A CONSTRUCTED answer: the month is still flagged no data and the cashflow row carries a real income. The row then HAS
-        // data, so all three of its figures are drawn — the zero expense among them, which is a measured zero there.
+        // A CONSTRUCTED answer: a month flagged no data whose cashflow carries a real income — every figure is drawn as it
+        // arrives, and the zero expense among them is a measured zero, because cashflow never substitutes for a flag the
+        // answer does not carry on it (README:274 of the samples folder: no flag is documented there).
         val mixed = answer.copy(
             cashflow = answer.cashflow.map {
                 if (it.month == "2026-04") it.copy(incomeCents = 100000, expenseCents = 0, netCents = 100000) else it
@@ -688,17 +700,19 @@ class FinanzasDashboardRowsTest {
         assertEquals("1.000,00 €", valueOf(view, D.cashflowIncome("abril de 2026")))
         assertEquals("0,00 €", valueOf(view, D.cashflowExpense("abril de 2026")))
         assertEquals("1.000,00 €", valueOf(view, D.cashflowNet("abril de 2026")))
-        // A negative net under the same flag keeps its minus: the row has data and the signed family draws the answer's sign.
+        // A negative net keeps its minus: the signed family draws the answer's sign, never a second one.
         val negative = answer.copy(
             cashflow = answer.cashflow.map {
                 if (it.month == "2026-04") it.copy(expenseCents = 50000, netCents = -50000) else it
             },
         )
         assertEquals(minus + "500,00 €", valueOf(loaded(answer = negative), D.cashflowNet("abril de 2026")))
-        // The ALL-ZERO row of the same flag is still ONE row saying the app's word (fa36d51's behaviour, kept).
+        // The sample's own ALL-ZERO row (2026-04, 0/0/0 in `dashboard.json`) is three figure rows of `0,00 €`, never one
+        // no-data word row: a real zero stays a figure, and the series' state row above says the month is empty (README:319).
         val zeroed = pairs(loaded()).filter { (label, _) -> label.startsWith("D-cashflow") && label.endsWith("abril de 2026)") }
-        assertEquals("the all-zero row is not one row: $zeroed", 1, zeroed.size)
-        assertEquals(D.noDataYet, zeroed.single().second)
+        assertEquals("the all-zero row is not three rows: $zeroed", 3, zeroed.size)
+        assertTrue("a no-data word was drawn on the cashflow block: $zeroed", zeroed.none { (_, drawn) -> drawn == D.noDataYet })
+        for ((label, drawn) in zeroed) assertEquals("$label drew something other than the measured zero", "0,00 €", drawn)
     }
 
     // ── F1: no goal means no goal figure; F2/F3: the plan block and the progress under their own flags ─
@@ -719,20 +733,26 @@ class FinanzasDashboardRowsTest {
         assertTrue("the no-goal word was drawn with a goal", pairs(withGoal).none { (_, value) -> value == D.planNoGoal })
     }
 
-    @Test fun thePlanBlockUnderItsNoDataFlagDrawsOnlyTheFiguresTheAnswerMeasured() {
+    @Test fun thePlanBlockDrawsItsProjectionsEvenWhenItsMonthHasNoDataYet() {
         val answer = march()
         assertTrue(answer.plan.noDataYet)
         assertTrue(answer.plan.progress.noDataYet)
         val view = loaded()
-        // The figures that are NOT zero are the answer's own and are still drawn (goal 120000, room 10000).
+        // The projections are the answer's own figures and are drawn whatever the plan month's flag says: the deployed
+        // sample answers `plan.noDataYet: true` WITH `roomCents: 10000`, `gapCents: 1000`, `noCutOutcomeCents: -11000` and
+        // `distanceToGoalCents: 2950` (`dashboard.json`; the samples' README reads the flag as «true when the month has no
+        // movement at all», README:297 of the samples folder), so the block draws them AS ANSWERED, not as no-data words.
         assertEquals("1.200,00 €", valueOf(view, D.planGoal))
         assertEquals("100,00 €", valueOf(view, D.planRoom))
-        // Every MOVEMENTS-DERIVED zero of the flagged plan block is the app's word, never a `0,00 €` read as a measurement.
+        assertEquals("10,00 €", valueOf(view, D.planGap))
+        // A PROJECTION at a real zero is drawn as the zero it is — never the no-data word — and only a `null`
+        // (the distance without a goal) is the unknown word (S2). The block's ONE state row still says the flag.
         val zeroed = answer.copy(plan = answer.plan.copy(roomCents = 0, gapCents = 0))
         val zeroedView = loaded(answer = zeroed)
-        assertEquals(D.noDataYet, valueOf(zeroedView, D.planRoom))
-        assertEquals(D.noDataYet, valueOf(zeroedView, D.planGap))
+        assertEquals("0,00 €", valueOf(zeroedView, D.planRoom))
+        assertEquals("0,00 €", valueOf(zeroedView, D.planGap))
         assertEquals("1.200,00 €", valueOf(zeroedView, D.planGoal))
+        assertEquals(D.noDataYet, valueOf(zeroedView, D.planState))
         // A progress zero is no measurement either, and its STATUS word — `dentro | ritmo | pasado`, derived from the spend —
         // no longer asserts «dentro del límite» about a month with no data at all.
         for (label in listOf(D.progressWithoutCapSpent, D.progressSpent("Compras"), D.progressOver("Compras"))) {
@@ -754,11 +774,14 @@ class FinanzasDashboardRowsTest {
     }
 
     /**
-     * R3-001 of review-cfe7cab00a7ce891: the flag says the plan MONTH has no rows; it does not make every zero in the block an
-     * unknown. A CONFIGURED figure (the goal at `dashboard.ts:700`, the reservation at `dashboard.ts:710` → `plan.ts:2505`, a cap
-     * at `plan.ts:979`) keeps its own value, a real `0,00 €` included, while a MOVEMENTS-DERIVED zero is the absence of data.
+     * The flag says the plan MONTH has no movement rows; it governs the PROGRESS zeros (the month's own spend) and never
+     * makes the block's own figures unknown: a CONFIGURED figure (the goal at `dashboard.ts:700`, the reservation at
+     * `dashboard.ts:710` → `plan.ts:2505`, a cap at `plan.ts:979`) AND a PROJECTED one (`plan.roomCents` at `plan.ts:2515`,
+     * the four outcomes at `plan.ts:2903–2907`) keep their own values, a real `0,00 €` included — the deployed sample draws
+     * `plan.noDataYet: true` beside `roomCents: 10000`, `gapCents: 1000`, `noCutOutcomeCents: -11000` and
+     * `distanceToGoalCents: 2950` (`dashboard.json`; the flag is the plan month's, README:297 of the samples folder).
      */
-    @Test fun aConfiguredPlanFigureKeepsItsOwnZeroUnderTheNoDataFlag() {
+    @Test fun aPlanProjectionUnderTheNoDataFlagIsDrawnExactlyAsTheAnswerCarriedIt() {
         val answer = march()
         assertTrue(answer.plan.noDataYet && answer.plan.progress.noDataYet)
         val zeroed = answer.copy(
@@ -769,22 +792,30 @@ class FinanzasDashboardRowsTest {
             ),
         )
         val view = loaded(answer = zeroed)
-        // CONFIGURED: a plan that reserves nothing, a goal of nothing and a cap of nothing are three real zeros the owner set.
+        // CONFIGURED: a plan that reserves nothing, a goal of nothing and a cap of nothing are real zeros the owner set.
         for (label in listOf(D.planGoal, D.planReserved, D.progressCap("Compras"), D.progressCap("Ocio"))) {
             assertEquals("$label turned a configured zero into missing data", "0,00 €", valueOf(view, label))
         }
-        // MOVEMENTS: the same zeros, under the same flag, are still the app's own word and never a `0,00 €`.
+        // PROJECTED: the room, the gap, the free-before-spending, the two outcomes and the distance to the goal are the
+        // plan's own answer for this block even when its month has no rows — every one is a real `0,00 €` here, never the
+        // no-data word (S4: «tal como los calcula finanzas»; a reached-goal zero must not hide behind it).
         for (label in listOf(
-            D.planRoom, D.planGap, D.planFreeBeforeSpending, D.planNoCutOutcome, D.planWithCutsOutcome,
-            D.planDistanceToGoal, D.progressWithoutCapSpent, D.progressSpent("Compras"), D.progressOver("Compras"),
+            D.planRoom, D.planGap, D.planFreeBeforeSpending, D.planNoCutOutcome, D.planWithCutsOutcome, D.planDistanceToGoal,
         )) {
+            assertEquals("$label turned a projected zero into missing data", "0,00 €", valueOf(view, label))
+        }
+        // PROGRESS is where the flag still reaches in: the month's own spend of a flagged month was never measured.
+        for (label in listOf(D.progressWithoutCapSpent, D.progressSpent("Compras"), D.progressOver("Compras"))) {
             assertEquals("$label drew a zero as a measurement", D.noDataYet, valueOf(view, label))
         }
-        // The flag is still the month's own state; a configured figure that is NOT zero arrives as the answer carries it.
+        // The flag is still the block's ONE state row, and every non-zero figure arrives as the answer carries it.
         assertEquals(D.noDataYet, valueOf(view, D.planState))
         val measured = loaded()
         assertEquals("1.200,00 €", valueOf(measured, D.planGoal))
         assertEquals("50,00 €", valueOf(measured, D.progressCap("Compras")))
+        assertEquals("100,00 €", valueOf(measured, D.planRoom))
+        assertEquals(minus + "110,00 €", valueOf(measured, D.planNoCutOutcome))
+        assertEquals("29,50 €", valueOf(measured, D.planDistanceToGoal))
     }
 
     @Test fun theEmptyAnswerNoLongerDrawsAZeroForEveryFigureItDoesNotHave() {
@@ -792,19 +823,20 @@ class FinanzasDashboardRowsTest {
         // to say `0,00 €`. What is left is what no flag covers (headline, categories, debts, position).
         val view = loaded(answer = dashboard("empty-db-dashboard.json"))
         val zeros = pairs(view).filter { (_, value) -> value == "0,00 €" }
-        // 11 from C2b's page + the headline's two F5 rows: that block carries no `noDataYet` flag at all, so its zeros are the
-        // answer's own measurements of an empty database and are drawn as such, like the three the baseline already drew.
-        assertEquals(zeros.joinToString(", ") { it.first }, 13, zeros.size)
+        // 16 from C2b's page + the headline's two F5 rows: the plan block's five projections (room, gap, free-before-
+        // spending, the two outcomes) answer their zeros as the block's own answer even with `plan.noDataYet: true`
+        // (README:297 of the samples folder: the flag is the plan month's «no movement at all»), and only the PROGRESS
+        // figures — and a `null` distance — stay on the flag's words.
+        assertEquals(zeros.joinToString(", ") { it.first }, 18, zeros.size)
         // R3-001: the reservation is CONFIGURED (`plan.ts:2505`), so «nothing reserved» is a real `0,00 €` the baseline drew.
         assertEquals("0,00 €", valueOf(view, D.planReserved))
-        for (label in listOf(
-            D.planRoom, D.planGap, D.planFreeBeforeSpending, D.planNoCutOutcome,
-            D.planWithCutsOutcome, D.progressWithoutCapSpent,
-        )) {
-            assertTrue("a flagged block drew a zero: $label", valueOf(view, label) != "0,00 €")
+        for (label in listOf(D.planRoom, D.planGap, D.planFreeBeforeSpending, D.planNoCutOutcome, D.planWithCutsOutcome)) {
+            assertEquals("$label hid a projected zero behind the flag", "0,00 €", valueOf(view, label))
         }
         assertEquals(D.planNoGoal, valueOf(view, D.planGoal))
-        assertEquals(D.noDataYet, valueOf(view, D.planRoom))
+        // PROGRESS stays on the flag: the empty month's uncapped spend was never measured, and the flag row is still drawn
+        // once. An absent figure is still the unknown word, never a zero and never the flag word.
+        assertEquals(D.noDataYet, valueOf(view, D.progressWithoutCapSpent))
         // The flag is still drawn once as the block's state, and an absent figure is still the unknown word, never a zero.
         assertEquals(D.noDataYet, valueOf(view, D.planState))
         assertEquals(W.unknown, valueOf(view, D.planDistanceToGoal))

@@ -60,6 +60,9 @@ class FinanzasPageRowsTest {
         override val monthMeta = "W-month-meta"
         override val monthDefault = "W-month-default"
         override val accountCuenta = "W-account"
+        override val accountCredito = "W-account-credito"
+        override val accountPrepago = "W-account-prepago"
+        override val accountDebito = "W-account-debito"
         override val noMovements = "W-no-movements"
         override val noMonths = "W-no-months"
     }
@@ -376,6 +379,25 @@ class FinanzasPageRowsTest {
         assertEquals(FinanzasTone.IN, tone(view, 6, L.columnAmount))
     }
 
+    /**
+     * The kinds the samples' field table names (README:184 of the samples folder) flow through the page as words, and
+     * everything else stays the unknown word: `accountKind` is free text and is never drawn raw.
+     */
+    @Test fun anAccountKindTheVocabularyNamesDrawsItsOwnWordAndWhateverElseIsUnknown() {
+        assertEquals(W.accountCredito, line(rows(view(FinanzasReadState.Loaded(
+            movementsOf(movement(-1234).copy(accountKind = "credito")),
+        ))), 0, L.columnAccount))
+        assertEquals(W.accountPrepago, line(rows(view(FinanzasReadState.Loaded(
+            movementsOf(movement(-1234).copy(accountKind = "prepago")),
+        ))), 0, L.columnAccount))
+        assertEquals(W.accountDebito, line(rows(view(FinanzasReadState.Loaded(
+            movementsOf(movement(-1234).copy(accountKind = "debito")),
+        ))), 0, L.columnAccount))
+        assertEquals(W.unknown, line(rows(view(FinanzasReadState.Loaded(
+            movementsOf(movement(-1234).copy(accountKind = "Cuenta de ahorro")),
+        ))), 0, L.columnAccount))
+    }
+
     @Test fun anInternalRowIsATraspasoThatKeepsItsOwnSign() {
         val row = rows(loaded())
         // The sample's `-50000` internal row: `money()`'s own text, minus included, and the traspaso word — never a gasto.
@@ -553,12 +575,53 @@ class FinanzasPageRowsTest {
         // A pair that ends exactly at the cut stays whole: the cut falls after it, not inside it.
         assertEquals("x".repeat(78) + "\uD83D\uDE00" + "…", FinanzasPageRows.shownData("x".repeat(78) + "\uD83D\uDE00" + "y"))
 
+        // A ZWJ sequence straddling the cut is dropped WHOLE too: the cut falls back to the last character boundary,
+        // never between the joiner and the character it joins, and never inside a pair.
+        val cutJoined = FinanzasPageRows.shownData("a".repeat(77) + "\uD83D\uDC69\u200D\uD83D\uDCBB" + "y")
+        assertEquals("a".repeat(77) + "…", cutJoined)
+        assertEquals(78, cutJoined.length)
+        assertTrue("a broken cut left a dangling joiner: $cutJoined", cutJoined.none { it.code == 0x200D })
+        // ... and when the whole sequence ends inside the kept part, it stays there whole.
+        assertEquals(
+            "a".repeat(75) + "\uD83D\uDC69\u200D\uD83D\uDCBB" + "…",
+            FinanzasPageRows.shownData("a".repeat(75) + "\uD83D\uDC69\u200D\uD83D\uDCBB" + "y"),
+        )
+
         // An entry that is nothing but controls is blank once cleaned, exactly as a blank one is today: the line is there and
         // empty, and a joined list drops it instead of leaving a comma behind (tested on the two pages that join names).
         assertEquals("", FinanzasPageRows.shownData(controls.joinToString("")))
         assertEquals("", FinanzasPageRows.shownData("\u202E \u200B"))
         val blank = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1, concept = "\u202E\u200B\uFEFF")))))
-        assertEquals("", line(blank, 0, L.columnConcept))
+        assertTrue(
+            "a blank concept drew a line: ${blank.rows[0].lines}",
+            blank.rows[0].lines.none { it.label == L.columnConcept },
+        )
+    }
+
+    /**
+     * The movement's own lines obey the NEVER-DRAW-AN-EMPTY-VALUE rule its account lines already obey: a date or a concept
+     * that is blank once [FinanzasPageRows.shownData] has cleaned it draws NO line at all — never a label over an empty
+     * value — and the rest of the row (amount, word, status, category, account kind, balance) is drawn as the answer says.
+     */
+    @Test fun aMovementWhoseDateOrConceptIsBlankAfterCleaningDrawsNoSuchLine() {
+        val blankConcept = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234, concept = "\u202E\u200B")))))
+        assertTrue(
+            "a blank concept drew a line: ${blankConcept.rows[0].lines}",
+            blankConcept.rows[0].lines.none { it.label == L.columnConcept },
+        )
+        assertEquals(7, blankConcept.rows[0].lines.size)
+        assertEquals("2026-03-01", line(blankConcept, 0, L.columnDate))
+        val blankDate = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234).copy(date = "  ")))))
+        assertTrue(
+            "a blank date drew a line: ${blankDate.rows[0].lines}",
+            blankDate.rows[0].lines.none { it.label == L.columnDate },
+        )
+        assertEquals("Fila de ejemplo", line(blankDate, 0, L.columnConcept))
+        // Both blank: only the six lines the answer measures are left — never a label over nothing.
+        val bothBlank = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234).copy(date = "\t", concept = "\uFEFF")))))
+        assertEquals(6, bothBlank.rows[0].lines.size)
+        assertTrue(bothBlank.rows[0].lines.none { it.label == L.columnDate })
+        assertTrue(bothBlank.rows[0].lines.none { it.label == L.columnConcept })
     }
 
     /**
@@ -600,12 +663,13 @@ class FinanzasPageRowsTest {
             )
             assertEquals("a control next to a ZWNJ reached the line: $control", persian, FinanzasPageRows.shownData("$control$persian"))
         }
-        // And a value that is nothing but the stripped controls is still the empty string, exactly as before this change.
+        // And a value that is nothing but the stripped controls is still the empty string, exactly as F17 says.
         assertEquals("", FinanzasPageRows.shownData("\u202A\u2066\u200B\uFEFF\u200E"))
+        // ... and on a row an empty value is NO line at all, never a label over nothing (the never-empty rule).
         val blank = rows(view(FinanzasReadState.Loaded(movementsOf(
             movement(-1, concept = "\u202A\u2066\u200B\uFEFF"),
         ))))
-        assertEquals("", line(blank, 0, L.columnConcept))
+        assertTrue("a blank concept drew a line: ${blank.rows[0].lines}", blank.rows[0].lines.none { it.label == L.columnConcept })
     }
 
     // ── F17: what is invisible and is NOT a joiner is not the owner's text ─────────────────────────
