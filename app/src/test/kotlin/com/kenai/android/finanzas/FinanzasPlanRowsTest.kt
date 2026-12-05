@@ -171,7 +171,7 @@ class FinanzasPlanRowsTest {
         state: FinanzasReadState,
         locale: Locale = es,
         planLabels: FinanzasPlanLabels = P,
-    ): FinanzasPageView = FinanzasPageRows.of(state, FinanzasPage.PLAN, locale, W, L, planLabels)
+    ): FinanzasPageView = FinanzasPageRows.of(state, FinanzasPage.PLAN, locale, W, L, planLabels, FakeDashboardLabels())
 
     private fun rows(state: FinanzasReadState, locale: Locale = es): FinanzasPageView.Rows {
         val view = view(state, locale)

@@ -121,8 +121,9 @@ interface FinanzasLabels {
  * to [FinanzasReadResult.Offline] alone. `Empty` is the page's own empty sentence ([FinanzasFormat.emptyPage]) with no figure
  * in it, `MoreThanShown` says how many rows are shown and that there are more (S3, and never draws `total` as a complete
  * list), `Inconsistent` says the answer does not add up and draws nothing, and every `Unavailable` cause gets its one
- * sentence. The pages are [FinanzasPage]; the PLAN page is delegated to [FinanzasPlanRows] (C2), which owns its figures and
- * its own labels, and the dashboard is C2b: this file draws it as nothing yet — never a figure of a page it does not present.
+ * sentence. The pages are [FinanzasPage]; the PLAN page is delegated to [FinanzasPlanRows] (C2) and the DASHBOARD page to
+ * [FinanzasDashboardRows] (C2b), which own their figures and their own labels: this file draws neither — never a figure of a
+ * page it does not present — and hands both the answer and the state's own note.
  */
 object FinanzasPageRows {
     /** The longest piece of the owner's data a line draws before the ellipsis: one row, one line, never a wall of text. */
@@ -159,14 +160,16 @@ object FinanzasPageRows {
         words: FinanzasWords,
         labels: FinanzasLabels,
         planLabels: FinanzasPlanLabels,
+        dashboardLabels: FinanzasDashboardLabels,
     ): FinanzasPageView = when (state) {
-        FinanzasReadState.NotAsked -> rows(page, null, locale, words, labels, null, planLabels)
+        FinanzasReadState.NotAsked -> rows(page, null, locale, words, labels, null, planLabels, dashboardLabels)
         // A read on its way: the sentence and nothing else, so a figure of the last answer is never left standing (S8).
         is FinanzasReadState.Loading -> FinanzasPageView.Message(labels.loading, FinanzasSeverity.PROGRESS)
-        is FinanzasReadState.Loaded -> rows(page, state.answer, locale, words, labels, null, planLabels)
-        is FinanzasReadState.Empty -> rows(page, state.answer, locale, words, labels, FinanzasFormat.emptyPage(page, words), planLabels)
+        is FinanzasReadState.Loaded -> rows(page, state.answer, locale, words, labels, null, planLabels, dashboardLabels)
+        is FinanzasReadState.Empty ->
+            rows(page, state.answer, locale, words, labels, FinanzasFormat.emptyPage(page, words), planLabels, dashboardLabels)
         is FinanzasReadState.MoreThanShown ->
-            rows(page, state.answer, locale, words, labels, labels.moreThanShown(shownRows(state.answer)), planLabels)
+            rows(page, state.answer, locale, words, labels, labels.moreThanShown(shownRows(state.answer)), planLabels, dashboardLabels)
         // Understood and contradictory: neither figure is dropped to 0 nor drawn as if they agreed.
         is FinanzasReadState.Inconsistent -> FinanzasPageView.Message(labels.inconsistent, FinanzasSeverity.WARNING)
         FinanzasReadState.NoKey -> FinanzasPageView.Message(labels.noKey, FinanzasSeverity.WARNING)
@@ -198,11 +201,12 @@ object FinanzasPageRows {
 
     /**
      * A page of rows: the title of the page (and of its month, when it has one), the columns, the rows the answer carries in
-     * the order it carries them, and the one note the state adds. An answer that is not this page's answer, and the dashboard
-     * C2b has not drawn yet, answer the page's title and no row at all.
+     * the order it carries them, and the one note the state adds. An answer that is not this page's answer answers the page's
+     * title and no row at all.
      *
-     * The PLAN page is C2's and is delegated whole to [FinanzasPlanRows], which builds its title, its columns, its rows and its
-     * own note; the state's note wins when the state has one (a page that is not loaded says why, and never draws a figure).
+     * The PLAN page is C2's and the DASHBOARD page is C2b's, each delegated whole to its presenter, which builds its title, its
+     * columns, its rows and its own note; the state's note wins when the state has one (a page that is not loaded says why, and
+     * never draws a figure).
      */
     private fun rows(
         page: FinanzasPage,
@@ -212,10 +216,15 @@ object FinanzasPageRows {
         labels: FinanzasLabels,
         note: String?,
         planLabels: FinanzasPlanLabels,
+        dashboardLabels: FinanzasDashboardLabels,
     ): FinanzasPageView {
         if (page == FinanzasPage.PLAN) {
             val plan = FinanzasPlanRows.of((answer as? FinanzasAnswer.Plan)?.answer, locale, words, labels, planLabels)
             return note?.let { plan.copy(note = it) } ?: plan
+        }
+        if (page == FinanzasPage.DASHBOARD) {
+            val dashboard = FinanzasDashboardRows.of((answer as? FinanzasAnswer.Dashboard)?.answer, locale, words, labels, dashboardLabels)
+            return note?.let { dashboard.copy(note = it) } ?: dashboard
         }
         val body = answer?.let { body(it, page, locale, words, labels) }
         return FinanzasPageView.Rows(
@@ -243,7 +252,7 @@ object FinanzasPageRows {
         FinanzasPage.CATEGORIAS -> (answer as? FinanzasAnswer.Categories)?.answer?.let { categories ->
             null to categories.categories.map { categoryRow(it, words, labels) }
         }
-        // C2b of T5: the dashboard. Nothing is drawn from an answer this commit does not present.
+        // Both are delegated above, whole; nothing of them is drawn on this path.
         FinanzasPage.PLAN, FinanzasPage.DASHBOARD -> null
     }
 

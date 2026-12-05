@@ -156,6 +156,7 @@ class FinanzasPageRowsTest {
     private val W = FakeWords()
     private val L = FakeLabels()
     private val P = FakePlanLabels()
+    private val D = FakeDashboardLabels()
     private val es: Locale = Locale.forLanguageTag("es")
     private val en: Locale = Locale.ENGLISH
     private val minus = "\u2212"
@@ -176,7 +177,7 @@ class FinanzasPageRowsTest {
         state: FinanzasReadState,
         page: FinanzasPage = FinanzasPage.MOVIMIENTOS,
         locale: Locale = es,
-    ): FinanzasPageView = FinanzasPageRows.of(state, page, locale, W, L, P)
+    ): FinanzasPageView = FinanzasPageRows.of(state, page, locale, W, L, P, D)
 
     private fun loaded(page: FinanzasPage = FinanzasPage.MOVIMIENTOS, locale: Locale = es): FinanzasPageView =
         view(FinanzasReadState.Loaded(answerFor(page)), page, locale)

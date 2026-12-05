@@ -1,0 +1,825 @@
+package com.kenai.android.finanzas
+
+import com.kenai.android.core.FinanzasAnswer
+import com.kenai.android.core.FinanzasDashboard
+import com.kenai.android.core.FinanzasDashboardDecode
+import com.kenai.android.core.FinanzasDashboardLabels
+import com.kenai.android.core.FinanzasDashboardMonthSource
+import com.kenai.android.core.FinanzasDashboardRows
+import com.kenai.android.core.FinanzasDecode
+import com.kenai.android.core.FinanzasFormat
+import com.kenai.android.core.FinanzasLabels
+import com.kenai.android.core.FinanzasMonth
+import com.kenai.android.core.FinanzasPage
+import com.kenai.android.core.FinanzasPageRows
+import com.kenai.android.core.FinanzasPageView
+import com.kenai.android.core.FinanzasPlanLabels
+import com.kenai.android.core.FinanzasProgressStatus
+import com.kenai.android.core.FinanzasReadResult
+import com.kenai.android.core.FinanzasReadState
+import com.kenai.android.core.FinanzasVerdict
+import com.kenai.android.core.FinanzasWords
+import java.io.File
+import java.util.Locale
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The dashboard page's own words, one per member, in ONE place because C1's and C2's page tests must hand the dashboard
+ * presenter its labels too and draw none of them: their assertions are about the list and plan pages.
+ */
+internal class FakeDashboardLabels : FinanzasDashboardLabels {
+    override val columnFigure = "D-col-figure"
+    override val columnAmount = "D-col-amount"
+    override val monthSource = "D-month-source"
+    override val planHeading = "D-plan-now"
+    override fun planMonthDiffers(planMonth: String): String = "D-plan-differs($planMonth)"
+    override val noDataYet = "D-no-data-yet"
+    override val partial = "D-partial"
+    override val serverNotice = "D-notice"
+    override val noData = "D-no-data"
+    override val monthNoData = "D-month-no-data"
+    override val headlineAvailable = "D-available"
+    override val headlineStartingLiquid = "D-starting-liquid"
+    override val headlineCommitted = "D-committed"
+    override val headlineVerdict = "D-verdict"
+    override val planState = "D-plan-state"
+    override val planGoal = "D-plan-goal"
+    override val planReserved = "D-plan-reserved"
+    override val planRoom = "D-plan-room"
+    override val planGap = "D-plan-gap"
+    override val planFreeBeforeSpending = "D-plan-free-before"
+    override val planNoCutOutcome = "D-plan-no-cut"
+    override val planWithCutsOutcome = "D-plan-with-cuts"
+    override val planDistanceToGoal = "D-plan-distance"
+    override val progressWithoutCapSpent = "D-progress-without-cap"
+    override fun progressCap(name: String): String = "D-progress-cap($name)"
+    override fun progressSpent(name: String): String = "D-progress-spent($name)"
+    override fun progressOver(name: String): String = "D-progress-over($name)"
+    override fun progressStatus(name: String): String = "D-progress-status($name)"
+    override fun seriesState(month: String): String = "D-series-state($month)"
+    override fun seriesIncome(month: String): String = "D-series-income($month)"
+    override fun seriesActualExpense(month: String): String = "D-series-actual($month)"
+    override fun seriesEstimate(month: String): String = "D-series-estimate($month)"
+    override fun cashflowNet(month: String): String = "D-cashflow-net($month)"
+    override val categoriesTotal = "D-categories-total"
+    override fun categoryAmount(name: String): String = "D-category-amount($name)"
+    override fun categoryShare(name: String): String = "D-category-share($name)"
+    override fun categoryMedian(name: String): String = "D-category-median($name)"
+    override val categoryNoHistory = "D-no-history"
+    override val debtsTotalOutstanding = "D-debts-total"
+    override val debtsMonthlyInstallments = "D-debts-installments"
+    override val debtsUnknownCount = "D-debts-unknown-count"
+    override fun debtOutstanding(name: String): String = "D-debt-outstanding($name)"
+    override fun debtInstallment(name: String): String = "D-debt-installment($name)"
+    override val debtNoInstallment = "D-no-installment"
+    override fun cardDeclaredDebt(name: String): String = "D-card-debt($name)"
+    override fun cardLimit(name: String): String = "D-card-limit($name)"
+    override val cardLimitUnknown = "D-card-limit-unknown"
+    override fun cardStatementBalance(name: String): String = "D-card-statement($name)"
+    override fun cardEvidenceDifference(name: String): String = "D-card-difference($name)"
+    override val positionTengo = "D-position-tengo"
+    override val positionDebo = "D-position-debo"
+    override val positionNeto = "D-position-neto"
+    override val positionNetoIncomplete = "D-position-neto-incomplete"
+    override val positionPorPercibir = "D-position-por-percibir"
+    override val positionTengoUnknown = "D-position-tengo-unknown"
+    override val positionDeboUnknown = "D-position-debo-unknown"
+    override val positionPorPercibirUnknown = "D-position-por-percibir-unknown"
+    override val dataPendingMovements = "D-data-pending"
+    override val dataAccountsWithoutBalance = "D-data-accounts"
+    override val dataUnverifiedDebts = "D-data-unverified"
+    override val dataPartialMonths = "D-data-partial-months"
+    override val dataIncompleteMonths = "D-data-incomplete-months"
+    override val dataCardsWithoutDeclaredDebt = "D-data-cards"
+}
+
+/**
+ * KN-38 T5/C2b (S1, S2, S4, S9, S10, S11, L4, L6): what the DASHBOARD page SAYS, decided in pure code. Every figure below is
+ * the sample's own — the tests decode the REAL fixtures with the REAL decoder — and the page's words are unique fakes, so a
+ * swapped entry, a recomputed number, a hand-formatted figure, a server sentence or a raw enum cannot pass.
+ *
+ * The whole page is pinned as an ordered list of `label to value` pairs: a figure the fixture does not carry, a figure drawn
+ * through the wrong formatter entry and a figure that vanished all fail the same assertion.
+ */
+class FinanzasDashboardRowsTest {
+    private class FakeWords : FinanzasWords {
+        override val unknown = "W-unknown"
+        override val expense = "W-expense"
+        override val income = "W-income"
+        override val transfer = "W-transfer"
+        override val investment = "W-investment"
+        override val statusConfirmed = "W-confirmed"
+        override val statusSuggested = "W-suggested"
+        override val statusUncategorised = "W-uncategorised"
+        override val tierEssential = "W-essential"
+        override val tierFlexible = "W-flexible"
+        override val tierPrescindible = "W-prescindible"
+        override val capProposed = "W-proposed"
+        override val capChosen = "W-chosen"
+        override val verdictPositive = "W-positive"
+        override val verdictNegative = "W-negative"
+        override val progressWithin = "W-within"
+        override val progressPace = "W-pace"
+        override val progressOver = "W-over"
+        override val monthExplicit = "W-month-explicit"
+        override val monthMeta = "W-month-meta"
+        override val monthDefault = "W-month-default"
+        override val accountCuenta = "W-account"
+        override val noMovements = "W-no-movements"
+        override val noMonths = "W-no-months"
+    }
+
+    /** Only the two page-title sentences are read from C1's interface: the dashboard draws no list state of its own. */
+    private class FakeLabels : FinanzasLabels {
+        override fun pageTitle(page: FinanzasPage): String = "L-page-" + page.name.lowercase()
+        override fun pageTitleWithMonth(page: FinanzasPage, month: String): String = pageTitle(page) + "@" + month
+        override val columnDate = "L-col-date"
+        override val columnConcept = "L-col-concept"
+        override val columnAmount = "L-col-amount"
+        override val columnSign = "L-col-sign"
+        override val columnStatus = "L-col-status"
+        override val columnCategory = "L-col-category"
+        override val columnAccount = "L-col-account"
+        override val columnBalance = "L-col-balance"
+        override val columnMonth = "L-col-month"
+        override val columnCount = "L-col-count"
+        override val columnIncome = "L-col-income"
+        override val columnExpense = "L-col-expense"
+        override val columnNet = "L-col-net"
+        override val columnPending = "L-col-pending"
+        override val columnKind = "L-col-kind"
+        override val loading = "L-loading"
+        override val noKey = "L-no-key"
+        override val keyUnreadable = "L-key-unreadable"
+        override val badMonth = "L-bad-month"
+        override val inconsistent = "L-inconsistent"
+        override val refused = "L-refused"
+        override val busyLater = "L-busy-later"
+        override val accessDenied = "L-access"
+        override val tokenRejected = "L-token"
+        override val offline = "L-offline"
+        override val notUnderstood = "L-not-understood"
+        override fun moreThanShown(shown: Long): String = "L-more($shown)"
+        override fun busy(seconds: Long): String = "L-busy($seconds)"
+    }
+
+    private val W = FakeWords()
+    private val L = FakeLabels()
+    private val D = FakeDashboardLabels()
+    private val P = noopPlan()
+    private val es: Locale = Locale.forLanguageTag("es")
+    private val en: Locale = Locale.ENGLISH
+    private val minus = FinanzasFormat.MINUS.toString()
+
+    private fun data(name: String): JSONObject = JSONObject(Fixtures.text(name)).getJSONObject("data")
+
+    private fun dashboard(name: String): FinanzasDashboard = requireNotNull(FinanzasDashboardDecode.dashboard(data(name))) {
+        "$name is not the dashboard answer this app reads"
+    }
+
+    private fun march(): FinanzasDashboard = dashboard("dashboard.json")
+
+    private fun direct(dashboard: FinanzasDashboard?, locale: Locale = es): FinanzasPageView.Rows =
+        FinanzasDashboardRows.of(dashboard, locale, W, L, D)
+
+    private fun view(
+        state: FinanzasReadState,
+        locale: Locale = es,
+    ): FinanzasPageView = FinanzasPageRows.of(state, FinanzasPage.DASHBOARD, locale, W, L, P, D)
+
+    private fun loaded(locale: Locale = es, answer: FinanzasDashboard = march()): FinanzasPageView.Rows {
+        val view = view(FinanzasReadState.Loaded(FinanzasAnswer.Dashboard(answer)), locale)
+        assertTrue("a page of rows was expected, got $view", view is FinanzasPageView.Rows)
+        return view as FinanzasPageView.Rows
+    }
+
+    /** The page as an ordered list of `label to value`: the whole page, not a sample of it. */
+    private fun pairs(view: FinanzasPageView.Rows): List<Pair<String, String>> =
+        view.rows.flatMap { row -> row.lines.map { it.label to it.value } }
+
+    private fun valueOf(view: FinanzasPageView.Rows, label: String): String =
+        requireNotNull(view.rows.firstOrNull { row -> row.lines.any { it.label == label } }) {
+            "the page does not draw «$label»: ${pairs(view)}"
+        }.lines.first { it.label == label }.value
+
+    private fun values(view: FinanzasPageView.Rows): List<String> =
+        listOf(view.title) + listOfNotNull(view.note) + view.rows.flatMap { row -> row.lines.map { it.value } }
+
+    private fun figures(view: FinanzasPageView.Rows): List<String> = values(view).filter { text -> text.any { it.isDigit() } }
+
+    private fun mag(cents: Long?, locale: Locale = es): String = FinanzasFormat.magnitude(cents, locale, W).text
+
+    private fun signed(cents: Long?, locale: Locale = es): String = FinanzasFormat.money(cents, locale, W).text
+
+    private fun month(raw: String?): String = FinanzasPageRows.monthLabel(raw, es, W.unknown)
+
+    // ── The whole page, pinned ────────────────────────────────────────────────────────────────────
+
+    @Test fun theDashboardPageDrawsTheAnswersOwnFiguresUnderTheirOwnLabels() {
+        val answer = march()
+        val view = loaded()
+        assertEquals("L-page-dashboard@marzo de 2026", view.title)
+        assertEquals(listOf(D.columnFigure, D.columnAmount), view.header)
+        assertEquals(
+            listOf(
+                D.monthSource to W.monthExplicit,
+                D.headlineAvailable to "5.776,00 €",
+                D.headlineStartingLiquid to "4.231,00 €",
+                D.headlineCommitted to "955,00 €",
+                D.headlineVerdict to W.verdictPositive,
+                // S11: the inner plan is the plan of NOW (2026-06), never the asked month's (2026-03), and the page says so.
+                D.planHeading to "junio de 2026",
+                D.planMonthDiffers("junio de 2026") to "marzo de 2026",
+                D.planState to D.noDataYet,
+                D.planGoal to "1.200,00 €",
+                D.planReserved to "1.200,00 €",
+                D.planRoom to "100,00 €",
+                D.planGap to "10,00 €",
+                D.planFreeBeforeSpending to "100,00 €",
+                D.planNoCutOutcome to minus + "110,00 €",
+                D.planWithCutsOutcome to minus + "10,00 €",
+                D.planDistanceToGoal to "29,50 €",
+                D.progressWithoutCapSpent to "0,00 €",
+                D.progressCap("Compras") to "50,00 €",
+                D.progressSpent("Compras") to "0,00 €",
+                D.progressOver("Compras") to "0,00 €",
+                D.progressStatus("Compras") to W.progressWithin,
+                D.progressCap("Ocio") to "100,00 €",
+                D.progressSpent("Ocio") to "0,00 €",
+                D.progressOver("Ocio") to "0,00 €",
+                D.progressStatus("Ocio") to W.progressWithin,
+                D.seriesIncome("enero de 2026") to "2.500,00 €",
+                D.seriesActualExpense("enero de 2026") to "391,00 €",
+                D.seriesEstimate("enero de 2026") to "0,00 €",
+                D.seriesIncome("febrero de 2026") to "2.500,00 €",
+                D.seriesActualExpense("febrero de 2026") to "848,00 €",
+                D.seriesEstimate("febrero de 2026") to "391,00 €",
+                D.seriesIncome("marzo de 2026") to "2.500,00 €",
+                D.seriesActualExpense("marzo de 2026") to "1.042,34 €",
+                D.seriesEstimate("marzo de 2026") to "594,50 €",
+                // The sample's `2026-04` point is `noDataYet`: its zeros are not figures and the page says the app's word.
+                D.seriesState("abril de 2026") to D.noDataYet,
+                D.cashflowNet("enero de 2026") to "2.109,00 €",
+                D.cashflowNet("febrero de 2026") to "1.652,00 €",
+                D.cashflowNet("marzo de 2026") to "1.457,66 €",
+                D.cashflowNet("abril de 2026") to "0,00 €",
+                D.categoriesTotal to "1.042,34 €",
+                D.categoryAmount("Vivienda") to "700,00 €",
+                D.categoryShare("Vivienda") to "67,16 %",
+                D.categoryMedian("Vivienda") to D.categoryNoHistory,
+                D.categoryAmount("Ocio") to "150,00 €",
+                D.categoryShare("Ocio") to "14,39 %",
+                D.categoryMedian("Ocio") to "60,00 €",
+                D.categoryAmount("Suministros") to "95,00 €",
+                D.categoryShare("Suministros") to "9,11 %",
+                D.categoryMedian("Suministros") to D.categoryNoHistory,
+                D.categoryAmount("Restauración") to "85,00 €",
+                D.categoryShare("Restauración") to "8,16 %",
+                D.categoryMedian("Restauración") to D.categoryNoHistory,
+                D.categoryAmount("Sin categoría") to "12,34 €",
+                D.categoryShare("Sin categoría") to "1,18 %",
+                D.categoryMedian("Sin categoría") to "19,50 €",
+                D.debtsTotalOutstanding to "2.450,00 €",
+                D.debtsMonthlyInstallments to "135,00 €",
+                D.debtsUnknownCount to "0",
+                D.debtOutstanding("Acreedor de ejemplo A") to "900,00 €",
+                D.debtInstallment("Acreedor de ejemplo A") to "90,00 €",
+                D.debtOutstanding("Acreedor de ejemplo B") to "450,00 €",
+                D.debtInstallment("Acreedor de ejemplo B") to "45,00 €",
+                D.debtOutstanding("Tarjeta de ejemplo") to "600,00 €",
+                // `installmentCents: null` is «sin cuota» — a debt with no installment, not an unknown amount.
+                D.debtInstallment("Tarjeta de ejemplo") to D.debtNoInstallment,
+                D.debtOutstanding("Acreedor de ejemplo C") to "300,00 €",
+                D.debtInstallment("Acreedor de ejemplo C") to D.debtNoInstallment,
+                D.debtOutstanding("Acreedor de ejemplo D") to "200,00 €",
+                D.debtInstallment("Acreedor de ejemplo D") to D.debtNoInstallment,
+                D.cardDeclaredDebt("Tarjeta de ejemplo") to "600,00 €",
+                // `limitCents` is always null in this server: «límite desconocido», never `0,00 €` and never no line.
+                D.cardLimit("Tarjeta de ejemplo") to D.cardLimitUnknown,
+                D.cardStatementBalance("Tarjeta de ejemplo") to minus + "300,00 €",
+                D.cardEvidenceDifference("Tarjeta de ejemplo") to "300,00 €",
+                D.positionTengo to "4.231,00 €",
+                D.positionDebo to "2.450,00 €",
+                D.positionNeto to "1.781,00 €",
+                D.positionPorPercibir to "0,00 €",
+                D.dataPendingMovements to "3",
+                D.dataUnverifiedDebts to "Acreedor de ejemplo B",
+                D.dataIncompleteMonths to "febrero de 2026, abril de 2026",
+                D.dataCardsWithoutDeclaredDebt to "0",
+            ),
+            pairs(view),
+        )
+        // L6: the answer carries the card's own Spanish note and the uncapped block's label, and the page says ONE sentence
+        // of its own instead of drawing either.
+        assertEquals(D.serverNotice, view.note)
+        // Every figure the page draws is one the answer carried, drawn by the formatter: nothing is summed or re-derived.
+        assertEquals(80, pairs(view).size)
+        assertEquals(answer.month, "2026-03")
+        assertEquals(80, view.rows.size)
+    }
+
+    @Test fun thePageDrawsNoFigureTheAnswerDidNotCarry() {
+        val answer = march()
+        val view = loaded()
+        val allowed = mutableSetOf<String>()
+        fun both(one: Long?, other: Long? = null) {
+            allowed += mag(one)
+            allowed += signed(one)
+            if (other != null) {
+                allowed += mag(other)
+                allowed += signed(other)
+            }
+        }
+        both(answer.headline.availableToSpendCents)
+        both(answer.headline.startingLiquidCents)
+        both(answer.headline.committedCents)
+        both(answer.plan.goalCents)
+        both(answer.plan.reservedCents)
+        both(answer.plan.roomCents)
+        both(answer.plan.gapCents)
+        both(answer.plan.freeBeforeSpendingCents)
+        both(answer.plan.noCutOutcomeCents)
+        both(answer.plan.withCutsOutcomeCents)
+        both(answer.plan.distanceToGoalCents)
+        both(answer.plan.progress.withoutCap.spentCents)
+        both(answer.categories.totalCents)
+        both(answer.debts.totalOutstandingCents)
+        both(answer.debts.monthlyInstallmentsCents)
+        both(answer.position.tengoCents)
+        both(answer.position.deboCents)
+        both(answer.position.netoCents)
+        both(answer.position.porPercibirCents)
+        for (point in answer.series) both(point.incomeCents, point.estimateCents)
+        for (point in answer.series) allowed += mag(point.actualExpenseCents)
+        for (row in answer.cashflow) both(row.netCents)
+        for (line in answer.plan.progress.lines) both(line.capCents, line.spentCents)
+        for (line in answer.plan.progress.lines) allowed += mag(line.overCents)
+        for (line in answer.categories.lines) {
+            both(line.amountCents)
+            allowed += FinanzasFormat.percentage(line.shareBasisPoints, es, W).text
+            allowed += line.medianCents?.let { mag(it) } ?: D.categoryNoHistory
+        }
+        for (debt in answer.debts.items) both(debt.outstandingCents, debt.installmentCents)
+        for (card in answer.cards) both(card.declaredDebtCents, card.statementBalanceCents)
+        for (card in answer.cards) both(card.evidenceDifferenceCents)
+        // Counts, and the months the answer names: the only other digit-bearing strings the page may say.
+        allowed += FinanzasPageRows.digits(answer.debts.unknownCount)
+        allowed += FinanzasPageRows.digits(answer.dataQuality.pendingMovements)
+        allowed += FinanzasPageRows.digits(answer.dataQuality.cardsWithoutDeclaredDebt)
+        val months = listOf(answer.month, answer.plan.month, answer.plan.progress.month, answer.categories.month) +
+            answer.series.map { it.month } + answer.cashflow.map { it.month } + answer.plan.months.map { it.month } +
+            answer.baseMonths + answer.dataQuality.partialMonths + answer.dataQuality.incompleteMonths
+        allowed += months.map { month(it) }
+        allowed += "L-page-dashboard@" + month(answer.month)
+        allowed += answer.dataQuality.incompleteMonths.joinToString(", ") { month(it) }
+        allowed += answer.dataQuality.partialMonths.joinToString(", ") { month(it) }
+        assertEquals(
+            "a figure outside the answer's own fields: ${figures(view)}",
+            emptyList<String>(),
+            figures(view).filter { it !in allowed },
+        )
+        assertTrue("the page draws figures, so the check is not vacuous", figures(view).size >= 40)
+    }
+
+    // ── S11: the inner plan is always «el plan de ahora» ──────────────────────────────────────────
+
+    @Test fun theInnerPlanIsAlwaysThePlanOfNowAndSaysWhenItsMonthIsNotTheOneAsked() {
+        val answer = march()
+        val view = loaded()
+        // The sample asks 2026-03 and the plan answers 2026-06: two months, and the page names BOTH.
+        assertTrue(answer.planMonthDiffersFromTheMonthAsked)
+        assertEquals("junio de 2026", valueOf(view, D.planHeading))
+        assertEquals("marzo de 2026", valueOf(view, D.planMonthDiffers("junio de 2026")))
+        assertNotEquals(valueOf(view, D.planHeading), valueOf(view, D.planMonthDiffers("junio de 2026")))
+        // The block is labelled as the plan of now even when the two months happen to be equal — it is always the plan of now.
+        val same = answer.copy(plan = answer.plan.copy(month = answer.month))
+        assertTrue(!same.planMonthDiffersFromTheMonthAsked)
+        val equal = loaded(answer = same)
+        assertEquals("marzo de 2026", valueOf(equal, D.planHeading))
+        // ... and then there is NO months-differ row: the comparison decides it, and the row's absence is pinned by the page.
+        assertTrue(
+            "a months-differ row survived equal months: ${pairs(equal)}",
+            pairs(equal).none { (label, _) -> label.startsWith("D-plan-differs") },
+        )
+        assertTrue(pairs(equal).any { (label, _) -> label == D.planState })
+        // A month the build cannot name is never drawn raw: C1's own label answers the unknown word on both rows (S5).
+        val odd = answer.copy(plan = answer.plan.copy(month = "ZZRAWZZ-06"))
+        val oddView = loaded(answer = odd)
+        assertEquals(W.unknown, valueOf(oddView, D.planHeading))
+        // The sentence's own slot is the plan's month, which could not be named; its value is the month actually asked.
+        assertEquals("marzo de 2026", valueOf(oddView, D.planMonthDiffers(W.unknown)))
+        assertTrue("a raw month reached the page: ${values(oddView)}", values(oddView).none { it.contains("ZZRAWZZ") })
+    }
+
+    // ── S10: which formatter entry each family got, and why ───────────────────────────────────────
+
+    @Test fun aSignedFigureKeepsItsMinusAndAMagnitudeNeverGetsOne() {
+        val view = loaded()
+        // `cards[0].statementBalanceCents` is -30000 in the sample: a SIGNED figure, drawn through `money`, minus included.
+        assertEquals(minus + "300,00 €", valueOf(view, D.cardStatementBalance("Tarjeta de ejemplo")))
+        assertEquals(FinanzasFormat.MINUS, valueOf(view, D.cardStatementBalance("Tarjeta de ejemplo")).first())
+        // The same in the plan block's two outcomes, which the sample answers negative.
+        assertEquals(minus + "110,00 €", valueOf(view, D.planNoCutOutcome))
+        assertEquals(minus + "10,00 €", valueOf(view, D.planWithCutsOutcome))
+        // A cashflow net that is negative says so: it is the signed family, and a minus of its own is drawn once.
+        val answer = march()
+        val negativeNet = answer.copy(
+            cashflow = answer.cashflow.map { if (it.month == "2026-01") it.copy(netCents = -210900) else it },
+        )
+        assertEquals(minus + "2.109,00 €", valueOf(loaded(answer = negativeNet), D.cashflowNet("enero de 2026")))
+        // A MAGNITUDE is never given a minus the contract does not carry (S10): negative bytes in that family are refused as
+        // an unknown, never drawn as the minus `money` would draw.
+        val broken = answer.copy(
+            categories = answer.categories.copy(
+                totalCents = -104234,
+                lines = answer.categories.lines.map { it.copy(amountCents = -70000) },
+            ),
+            series = answer.series.map { it.copy(incomeCents = -250000) },
+        )
+        val brokenView = loaded(answer = broken)
+        assertEquals(W.unknown, valueOf(brokenView, D.categoriesTotal))
+        assertEquals(W.unknown, valueOf(brokenView, D.categoryAmount("Vivienda")))
+        assertEquals(W.unknown, valueOf(brokenView, D.seriesIncome("enero de 2026")))
+        for (label in listOf(D.categoriesTotal, D.categoryAmount("Vivienda"), D.seriesIncome("enero de 2026"))) {
+            assertTrue("$label carries a minus a magnitude must not have", valueOf(brokenView, label).none { it == FinanzasFormat.MINUS })
+        }
+        // An amount that is a real zero is still a figure: the answer said zero, and zero is a figure (S2).
+        assertEquals("0,00 €", valueOf(view, D.progressSpent("Compras")))
+        assertNotEquals(W.unknown, valueOf(view, D.progressSpent("Compras")))
+    }
+
+    @Test fun aShareIsAPercentageOfTheAnswersOwnBasisPoints() {
+        val view = loaded()
+        // `shareBasisPoints` is basis points: 6716 is 67,16 %, and a factor of 100 is the difference between a share and a
+        // figure nobody sent.
+        assertEquals("67,16 %", valueOf(view, D.categoryShare("Vivienda")))
+        assertEquals("1,18 %", valueOf(view, D.categoryShare("Sin categoría")))
+        assertEquals("67.16%", valueOf(loaded(en), D.categoryShare("Vivienda")))
+        // A whole share never says its decimals, and a real zero is a percentage of zero, not an unknown.
+        val whole = march().copy(
+            categories = march().categories.copy(lines = listOf(march().categories.lines.first().copy(shareBasisPoints = 10000))),
+        )
+        assertEquals("100 %", valueOf(loaded(answer = whole), D.categoryShare("Vivienda")))
+        val zero = march().copy(
+            categories = march().categories.copy(lines = listOf(march().categories.lines.first().copy(shareBasisPoints = 0))),
+        )
+        assertEquals("0 %", valueOf(loaded(answer = zero), D.categoryShare("Vivienda")))
+        // A negative share is a broken answer: the formatter refuses it, and no minus is drawn.
+        val negative = march().copy(
+            categories = march().categories.copy(lines = listOf(march().categories.lines.first().copy(shareBasisPoints = -6716))),
+        )
+        assertEquals(W.unknown, valueOf(loaded(answer = negative), D.categoryShare("Vivienda")))
+    }
+
+    @Test fun aCountIsDrawnAsDigitsAndNeverAsMoney() {
+        val view = loaded()
+        assertEquals("0", valueOf(view, D.debtsUnknownCount))
+        assertEquals("3", valueOf(view, D.dataPendingMovements))
+        assertEquals("0", valueOf(view, D.dataCardsWithoutDeclaredDebt))
+        for (label in listOf(D.debtsUnknownCount, D.dataPendingMovements, D.dataCardsWithoutDeclaredDebt)) {
+            val drawn = valueOf(view, label)
+            assertTrue("$label is a count: $drawn", drawn.all { it.isDigit() })
+        }
+    }
+
+    // ── S2: an absent figure is the app's own word, never a zero ──────────────────────────────────
+
+    @Test fun anAbsentLimitSaysLimitUnknownAndNeverZero() {
+        val view = loaded()
+        val answer = march()
+        assertNull(answer.cards.single().limitCents)
+        assertEquals(D.cardLimitUnknown, valueOf(view, D.cardLimit("Tarjeta de ejemplo")))
+        assertTrue("a null limit was drawn as a figure", valueOf(view, D.cardLimit("Tarjeta de ejemplo")).none { it.isDigit() })
+        // R3-001: the line is always there, so a reader cannot take the missing line for a limit of nothing.
+        assertTrue(pairs(view).any { (label, _) -> label == D.cardLimit("Tarjeta de ejemplo") })
+        // A limit the answer DOES carry is a magnitude, drawn as money is drawn — and it is a different string from the word.
+        val withLimit = answer.copy(cards = answer.cards.map { it.copy(limitCents = 50000) })
+        val limitDrawn = valueOf(loaded(answer = withLimit), D.cardLimit("Tarjeta de ejemplo"))
+        assertEquals("500,00 €", limitDrawn)
+        assertNotEquals(D.cardLimitUnknown, limitDrawn)
+        // A category's `medianCents: null` is «sin historial», never `0,00 €` either (S2).
+        assertNull(answer.categories.lines.first().medianCents)
+        assertEquals(D.categoryNoHistory, valueOf(view, D.categoryMedian("Vivienda")))
+        // And a debt's outstanding amount that was never declared is the unknown word, never a zero (S2).
+        val undeclared = answer.copy(debts = answer.debts.copy(items = answer.debts.items.map { it.copy(outstandingCents = null) }))
+        assertEquals(W.unknown, valueOf(loaded(answer = undeclared), D.debtOutstanding("Acreedor de ejemplo A")))
+    }
+
+    @Test fun aPointWithoutDataSaysSoAndDrawsNoFigureWhileAPartialPointKeepsItsFigures() {
+        // `dashboard.json`'s last point (2026-04) is `noDataYet`: the page draws the app's word and no figure of that month.
+        val view = loaded()
+        assertEquals(D.noDataYet, valueOf(view, D.seriesState("abril de 2026")))
+        for (label in listOf(D.seriesIncome("abril de 2026"), D.seriesActualExpense("abril de 2026"), D.seriesEstimate("abril de 2026"))) {
+            assertTrue("a point with no data drew a figure: $label", pairs(view).none { (drawn, _) -> drawn == label })
+        }
+        // A `partial` point keeps its figures — they are measurements, the month is not over — and says the app's word too.
+        val answer = march()
+        val partial = answer.copy(
+            series = answer.series.map { if (it.month == "2026-03") it.copy(partial = true) else it },
+        )
+        val partialView = loaded(answer = partial)
+        assertEquals("1.042,34 €", valueOf(partialView, D.seriesActualExpense("marzo de 2026")))
+        assertEquals(D.partial, valueOf(partialView, D.seriesState("marzo de 2026")))
+        assertNotEquals(D.noDataYet, D.partial)
+        // The other sample's month has no data at all, and its own last point says so in the same words.
+        val noData = loaded(answer = dashboard("dashboard-sin-datos.json"))
+        assertEquals(D.monthNoData, noData.note)
+        assertEquals(D.noDataYet, valueOf(noData, D.seriesState("enero de 2099")))
+    }
+
+    // ── L6: finanzas' prose is data, and the page says only its own sentence ─────────────────────
+
+    @Test fun noServerProseEverReachesThePage() {
+        val sentinel = "ZZRAWZZ"
+        val answer = march()
+        val hostile = answer.copy(
+            cards = answer.cards.map { it.copy(note = "$sentinel la tarjeta dice $sentinel") },
+            plan = answer.plan.copy(
+                progress = answer.plan.progress.copy(
+                    withoutCap = answer.plan.progress.withoutCap.copy(label = "$sentinel sin clasificar"),
+                ),
+            ),
+            debts = answer.debts.copy(items = answer.debts.items.map { it.copy(periodicity = "$sentinel periodicity") }),
+        )
+        val view = loaded(answer = hostile)
+        // Not one character of the server's own prose is drawn: not a card's note, not the uncapped block's label, and not the
+        // free `periodicity`, which this build knows no vocabulary for and therefore omits (L6, Q12).
+        assertTrue("server prose reached the page: ${values(view)}", values(view).none { it.contains(sentinel) })
+        assertTrue("server prose reached a label: ${pairs(view)}", pairs(view).none { (label, _) -> label.contains(sentinel) })
+        // The page says ONE sentence of its own instead, and it carries no figure and no name of the server's.
+        assertEquals(D.serverNotice, view.note)
+        assertTrue("the notice carries a figure", view.note!!.none { it.isDigit() })
+        // The figures of the answer are still the answer's own: hiding a note hides no figure (S4).
+        assertEquals("600,00 €", valueOf(view, D.cardDeclaredDebt("Tarjeta de ejemplo")))
+    }
+
+    @Test fun anAnswerWithoutProseCarriesNoNotice() {
+        val answer = march()
+        val quiet = answer.copy(
+            cards = answer.cards.map { it.copy(note = null) },
+            plan = answer.plan.copy(progress = answer.plan.progress.copy(withoutCap = answer.plan.progress.withoutCap.copy(label = ""))),
+        )
+        assertNull(direct(quiet).note)
+        assertEquals("600,00 €", valueOf(direct(quiet), D.cardDeclaredDebt("Tarjeta de ejemplo")))
+    }
+
+    // ── Rule 5: the two empty answers have their own sentence ────────────────────────────────────
+
+    @Test fun theEmptyAnswersSayItInTheAppsOwnWords() {
+        // `empty-db-dashboard.json`: no series, no cashflow, no category line, no debt and no card. Its own sentence.
+        val empty = dashboard("empty-db-dashboard.json")
+        val emptyView = loaded(answer = empty)
+        assertEquals(D.noData, emptyView.note)
+        assertEquals("diciembre de 2026", valueOf(emptyView, D.planHeading))
+        // The asked month is the plan's month here, so no months-differ row: the comparison decides it, not the sample.
+        assertTrue(pairs(emptyView).none { (label, _) -> label.startsWith("D-plan-differs") })
+        assertTrue("the empty sentence carries a figure", emptyView.note!!.none { it.isDigit() })
+        // `dashboard-sin-datos.json`: the asked month has no data, and the sentence is the month's own.
+        val noData = dashboard("dashboard-sin-datos.json")
+        assertEquals(D.monthNoData, loaded(answer = noData).note)
+        assertNotEquals(D.noData, D.monthNoData)
+        assertTrue("the two empty sentences are one", D.noData != D.monthNoData)
+        // A real answer with data says neither: the sample with figures and a card note says its prose notice instead.
+        assertEquals(D.serverNotice, loaded().note)
+        // And the formatter's list-page empty sentence is still not the dashboard's: an empty dashboard is not an empty list.
+        assertNull(FinanzasFormat.emptyPage(FinanzasPage.DASHBOARD, W))
+        assertEquals(W.noMovements, FinanzasFormat.emptyPage(FinanzasPage.MOVIMIENTOS, W))
+    }
+
+    // ── Rule 4: an incomplete position says so in the app's words, and counts what is missing ─────
+
+    @Test fun anIncompletePositionSaysSoInItsOwnLabelAndCountsWhatIsMissing() {
+        val answer = march()
+        val incomplete = answer.copy(
+            position = answer.position.copy(netoIncomplete = true, tengoUnknownCount = 2, porPercibirUnknownCount = 1),
+        )
+        val view = loaded(answer = incomplete)
+        // The net's own row changes its words: never a bare number, never the same label as a complete position.
+        assertEquals("1.781,00 €", valueOf(view, D.positionNetoIncomplete))
+        assertNotEquals(D.positionNeto, D.positionNetoIncomplete)
+        assertTrue("a complete and an incomplete position read the same", pairs(view).none { (label, _) -> label == D.positionNeto })
+        // The counts the answer carries are COUNTS, drawn as digits, and a count of zero is no row at all.
+        assertEquals("2", valueOf(view, D.positionTengoUnknown))
+        assertEquals("1", valueOf(view, D.positionPorPercibirUnknown))
+        assertTrue(pairs(view).none { (label, _) -> label == D.positionDeboUnknown })
+        for (label in listOf(D.positionTengoUnknown, D.positionPorPercibirUnknown)) {
+            val drawn = valueOf(view, label)
+            assertTrue("$label is a count: $drawn", drawn.all { it.isDigit() })
+        }
+        // The complete sample keeps the plain label and adds no count row.
+        val complete = loaded()
+        assertEquals("1.781,00 €", valueOf(complete, D.positionNeto))
+        assertTrue(pairs(complete).none { (label, _) -> label.startsWith("D-position-") && label.endsWith("-unknown") })
+    }
+
+    // ── Every state C1 owns still decides the page, and a loading page carries no row ──────────────
+
+    @Test fun everyStateThatIsNotAnAnswerIsC1sSentenceAndNeverAFigure() {
+        val empty = FinanzasAnswer.Dashboard(march())
+        // Loading draws the one sentence and NO row: no stale figure of the last answer survives (S8).
+        val loading = view(FinanzasReadState.Loading(FinanzasMonth.parse("2026-03")))
+        assertTrue("a loading page is one sentence: $loading", loading is FinanzasPageView.Message)
+        assertEquals("L-loading", (loading as FinanzasPageView.Message).text)
+        assertTrue(loading.text.none { it.isDigit() })
+        // The states that say why there are no rows are C1's, byte for byte, and are not the page's own note.
+        assertEquals("L-no-key", (view(FinanzasReadState.NoKey) as FinanzasPageView.Message).text)
+        assertEquals("L-key-unreadable", (view(FinanzasReadState.KeyUnreadable) as FinanzasPageView.Message).text)
+        assertEquals("L-inconsistent", (view(FinanzasReadState.Inconsistent(empty)) as FinanzasPageView.Message).text)
+        assertEquals("L-offline", (view(FinanzasReadState.Unavailable(FinanzasReadResult.Offline)) as FinanzasPageView.Message).text)
+        // Nothing was asked yet: the page's title and no row at all, still under the page's own two columns.
+        val notAsked = view(FinanzasReadState.NotAsked) as FinanzasPageView.Rows
+        assertEquals("L-page-dashboard", notAsked.title)
+        assertTrue(notAsked.rows.isEmpty())
+        assertNull(notAsked.note)
+        assertEquals(listOf(D.columnFigure, D.columnAmount), notAsked.header)
+    }
+
+    @Test fun anAnswerThatIsNotADashboardIsNotDrawnAsOne() {
+        // C1 delegates the DASHBOARD page to this presenter, which draws no row for an answer of another route: a months answer
+        // must never become the dashboard's figure.
+        val other = FinanzasReadState.Loaded(FinanzasAnswer.Months(requireNotNull(FinanzasDecode.months(data("meses.json")))))
+        val view = view(other)
+        assertTrue("a page of rows was expected, got $view", view is FinanzasPageView.Rows)
+        view as FinanzasPageView.Rows
+        assertEquals("L-page-dashboard", view.title)
+        assertTrue(view.rows.isEmpty())
+        assertNull(view.note)
+    }
+
+    // ── S5: a word this build does not know is the unknown word, never its bytes ──────────────────
+
+    @Test fun anUnknownWordOfTheAnswerNeverReachesThePage() {
+        val sentinel = "ZZRAWZZ"
+        val answer = march()
+        val weird = answer.copy(
+            monthSource = FinanzasDashboardMonthSource.Unknown(sentinel),
+            headline = answer.headline.copy(verdict = FinanzasVerdict.Unknown(sentinel)),
+            plan = answer.plan.copy(
+                progress = answer.plan.progress.copy(
+                    lines = answer.plan.progress.lines.map { it.copy(status = FinanzasProgressStatus.Unknown(sentinel)) },
+                ),
+            ),
+        )
+        val view = loaded(answer = weird)
+        assertEquals(W.unknown, valueOf(view, D.monthSource))
+        assertEquals(W.unknown, valueOf(view, D.headlineVerdict))
+        assertEquals(W.unknown, valueOf(view, D.progressStatus("Compras")))
+        assertTrue("an unknown enum reached the page: ${values(view)}", values(view).none { it.contains(sentinel) })
+        // A monthSource the answer states is its own word, and the two are never one string.
+        assertEquals(W.monthExplicit, valueOf(loaded(), D.monthSource))
+        assertEquals(W.monthDefault, valueOf(loaded(answer = dashboard("empty-db-dashboard.json")), D.monthSource))
+        assertEquals(3, setOf(W.unknown, W.monthExplicit, W.monthDefault).size)
+    }
+
+    // ── Both languages, pinned ────────────────────────────────────────────────────────────────────
+
+    @Test fun theSameFiguresAndTheSameSentencesInBothLanguages() {
+        val spanish = loaded()
+        val english = loaded(en)
+        // One block of each family, per language: the sign, the thousands separator, the decimal mark, a percentage, a month
+        // label and a count.
+        assertEquals(minus + "300,00 €", valueOf(spanish, D.cardStatementBalance("Tarjeta de ejemplo")))
+        assertEquals(minus + "300.00 €", valueOf(english, D.cardStatementBalance("Tarjeta de ejemplo")))
+        assertEquals("2.109,00 €", valueOf(spanish, D.cashflowNet("enero de 2026")))
+        assertEquals("2,109.00 €", valueOf(english, D.cashflowNet(FinanzasPageRows.monthLabel("2026-01", en, W.unknown))))
+        assertEquals("67,16 %", valueOf(spanish, D.categoryShare("Vivienda")))
+        assertEquals("67.16%", valueOf(english, D.categoryShare("Vivienda")))
+        assertEquals("junio de 2026", valueOf(spanish, D.planHeading))
+        assertEquals("June 2026", valueOf(english, D.planHeading))
+        assertEquals("marzo de 2026", valueOf(spanish, D.planMonthDiffers("junio de 2026")))
+        assertEquals("March 2026", valueOf(english, D.planMonthDiffers("June 2026")))
+        assertEquals("3", valueOf(english, D.dataPendingMovements))
+        // The page's own words are the app's in both languages: the fakes say the same thing, and only the layout changes.
+        assertEquals(spanish.rows.size, english.rows.size)
+        assertEquals(spanish.title, "L-page-dashboard@marzo de 2026")
+        assertEquals(english.title, "L-page-dashboard@March 2026")
+    }
+
+    // ── The words themselves: the dashboard page's catalogue, in both languages ───────────────────
+
+    private fun catalogue(path: String): Map<String, String> {
+        val strings = JSONObject(File(path).readText()).getJSONObject("strings")
+        return strings.keys().asSequence().associateWith { strings.getString(it) }
+    }
+
+    @Test fun theDashboardPagesOwnWordsAreInBothCatalogues() {
+        val english = catalogue("../i18n/app-strings.json")
+        val spanish = catalogue("../i18n/app-strings.es.json")
+        val expected = mapOf(
+            "finanzas_dashboard_plan_now" to ("The plan right now" to "El plan de ahora"),
+            "finanzas_dashboard_plan_month_differs" to (
+                "The plan is for %1\$s, not for the month you asked about" to "El plan es de %1\$s, no del mes que preguntaste"
+                ),
+            "finanzas_dashboard_partial" to ("partial" to "parcial"),
+            "finanzas_dashboard_card_limit_unknown" to ("limit unknown" to "límite desconocido"),
+            "finanzas_dashboard_category_no_history" to ("no history" to "sin historial"),
+            "finanzas_dashboard_debt_no_installment" to ("no installment" to "sin cuota"),
+            "finanzas_dashboard_headline_available" to ("Available to spend" to "Disponible para gastar"),
+            "finanzas_dashboard_position_neto" to ("Net position" to "Posición neta"),
+            "finanzas_dashboard_position_neto_incomplete" to ("Net position (incomplete)" to "Posición neta (incompleta)"),
+            "finanzas_dashboard_data_incomplete_months" to ("Months with incomplete data" to "Meses con datos incompletos"),
+        )
+        for ((key, pair) in expected) {
+            assertEquals("$key (en)", pair.first, english[key])
+            assertEquals("$key (es)", pair.second, spanish[key])
+        }
+        // The two empty sentences are two different sentences, in both catalogues, and neither carries a figure.
+        for ((name, strings) in listOf("app-strings.json" to english, "app-strings.es.json" to spanish)) {
+            val noData = strings.getValue("finanzas_dashboard_no_data")
+            val monthNoData = strings.getValue("finanzas_dashboard_month_no_data")
+            assertNotEquals("$name: the two empty sentences are one", noData, monthNoData)
+            for (sentence in listOf(noData, monthNoData)) {
+                assertTrue("$name: an empty sentence carries a figure: $sentence", sentence.none { it.isDigit() })
+            }
+            // L6: the notice names nothing of finanzas' prose and is not a command.
+            val notice = strings.getValue("finanzas_plan_server_notice")
+            assertTrue("$name: the notice is a command", !notice.contains("finanzas "))
+            assertTrue("$name: the notice carries a figure", notice.none { it.isDigit() })
+        }
+        // The plan's own sentence is the dashboard's too: one shared app notice, so the two pages cannot drift.
+        assertNotEquals(english.getValue("finanzas_plan_server_notice"), spanish.getValue("finanzas_plan_server_notice"))
+        // The words this page shares with the plan page are the SAME keys, not a second copy (rule 4: reuse what fits).
+        for (shared in listOf(
+            "finanzas_plan_column_figure", "finanzas_plan_column_amount", "finanzas_plan_month_source",
+            "finanzas_plan_no_data_yet", "finanzas_plan_server_notice", "finanzas_plan_goal_meta",
+            "finanzas_plan_goal_reserved", "finanzas_plan_room", "finanzas_plan_shortfall",
+            "finanzas_plan_free_before_spending", "finanzas_plan_no_cut_outcome", "finanzas_plan_with_cuts_outcome",
+            "finanzas_plan_distance_to_goal", "finanzas_plan_category_habitual",
+        )) {
+            assertTrue("$shared is missing from the English catalogue", english.getValue(shared).isNotBlank())
+            assertTrue("$shared is missing from the Spanish catalogue", spanish.getValue(shared).isNotBlank())
+        }
+        // Every key of the page exists in BOTH catalogues with the same placeholders, which is what gen-strings enforces.
+        val keys = english.keys.filter { it.startsWith("finanzas_dashboard_") }
+        assertTrue("the page's keys are there: $keys", keys.size >= 45)
+        for (key in keys) {
+            assertTrue("$key is missing from the Spanish catalogue", key in spanish)
+            assertEquals(
+                "the placeholders of $key differ",
+                Regex("""%(\d+\$)?[a-zA-Z%]""").findAll(english.getValue(key)).map { it.value }.toList(),
+                Regex("""%(\d+\$)?[a-zA-Z%]""").findAll(spanish.getValue(key)).map { it.value }.toList(),
+            )
+        }
+    }
+
+    /** A plan-label table the dashboard never reads: C1's entry point asks for both presenters' labels. */
+    private fun noopPlan(): FinanzasPlanLabels = object : FinanzasPlanLabels {
+        override val columnFigure = "P-col-figure"
+        override val columnAmount = "P-col-amount"
+        override val tierNone = "P-tier-none"
+        override val noDataYet = "P-no-data"
+        override val serverNotice = "P-notice"
+        override val goalMeta = "P-goal-meta"
+        override val goalSaving = "P-goal-saving"
+        override val goalReserved = "P-goal-reserved"
+        override val goalTotal = "P-goal-total"
+        override val incomeTotal = "P-income-total"
+        override val incomeSavings = "P-income-savings"
+        override val fixedTotal = "P-fixed-total"
+        override val fixedDuplicates = "P-fixed-duplicates"
+        override val essentialTotal = "P-essential-total"
+        override val flexibleTotal = "P-flexible-total"
+        override val prescindibleTotal = "P-prescindible-total"
+        override val nonEssentialTotal = "P-non-essential-total"
+        override val unclassifiedTotal = "P-unclassified-total"
+        override val excludedTotal = "P-excluded-total"
+        override val excludedCategories = "P-excluded-categories"
+        override val oneOffTotal = "P-one-off-total"
+        override val debtDueTotal = "P-debt-due-total"
+        override val priorityDebtsTotal = "P-priority-debts-total"
+        override val debtsEndDate = "P-debts-end-date"
+        override val debtsMonthlyToClear = "P-debts-monthly-to-clear"
+        override val habitualNonEssential = "P-habitual-non-essential"
+        override val room = "P-room"
+        override val shortfall = "P-shortfall"
+        override val shortfallNoFreeSpending = "P-shortfall-no-free"
+        override val freeBeforeSpending = "P-free-before-spending"
+        override val noCutOutcome = "P-no-cut-outcome"
+        override val withCutsOutcome = "P-with-cuts-outcome"
+        override val distanceToGoal = "P-distance-to-goal"
+        override val cutsNeeded = "P-cuts-needed"
+        override val cutsFreed = "P-cuts-freed"
+        override val cutsGap = "P-cuts-gap"
+        override val optimisticSaving = "P-optimistic-saving"
+        override val possibleSaving = "P-possible-saving"
+        override val paceDays = "P-pace-days"
+        override val roomPerDay = "P-room-per-day"
+        override val habitualPerDay = "P-habitual-per-day"
+        override val latestDataMonth = "P-latest-data-month"
+        override val monthsWithoutData = "P-months-without-data"
+        override val confirmedShare = "P-confirmed-share"
+        override val monthSource = "P-month-source"
+        override fun categoryHabitual(name: String): String = "P-cat-habitual($name)"
+        override fun categoryTier(name: String): String = "P-cat-tier($name)"
+        override fun cutHabitual(name: String): String = "P-cut-habitual($name)"
+        override fun cutCap(name: String): String = "P-cut-cap($name)"
+        override fun cutFreed(name: String): String = "P-cut-freed($name)"
+        override fun cutTier(name: String): String = "P-cut-tier($name)"
+        override fun cutSource(name: String): String = "P-cut-source($name)"
+    }
+}
