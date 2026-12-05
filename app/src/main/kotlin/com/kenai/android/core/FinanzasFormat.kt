@@ -100,6 +100,21 @@ interface FinanzasWords {
  * once (S1, S10).
  * An absent figure is a distinct case, [Figure.Unknown]: never a `0`, never an empty string and never a dash, because a real
  * zero is a figure and an unknown is not (S2).
+ *
+ * **Two languages, and only two.** The app speaks Spanish and English. The LANGUAGE alone decides — the country never does —
+ * so every Spanish tag (`es`, `es-AR`, `es-419`, `Locale("ES")`) gets the Spanish layout, and EVERY other locale gets the
+ * English one: `en`, `en-GB`, `pt-BR`, `fr`, `de`, `ar`, `hi-IN`, a Thai locale that asks for Thai digits, a language this
+ * build has never seen, and `Locale.ROOT`. The English words and the English separators go together, so no page ever mixes
+ * «gasto» with `1,234.56 €`; the digits are always the ASCII ones (this formatter never asks a `NumberFormat` for them), and
+ * the formatter never throws for a locale. [MINUS] and [EURO] are the only two non-ASCII characters it can produce.
+ *
+ * **Two money entries, and the contract decides which one a figure uses.** [money] is the SIGNED entry — `netCents`, a
+ * month's and a category line's balance, a movement's `amountCents` through [movementAmount], and every `result`/`plan`
+ * figure the samples answer negative (`roomCents`, `distanceToGoalCents`, `shortfallCents`, `gapCents`). [magnitude] is the
+ * entry for a family the contract calls a POSITIVE magnitude — `incomeCents`, `expenseCents`, `actualExpenseCents`, a
+ * category line's `amountCents`, a `totalCents` and every other magnitude of `/plan` and `/dashboard` — and it refuses a
+ * negative value instead of drawing a minus the contract does not carry. A page chooses the entry by the family, never by
+ * the value it happens to hold.
  */
 object FinanzasFormat {
     /** The minus of a figure: U+2212, as the contract writes it, never the hyphen-minus of a keypress. */
@@ -139,12 +154,31 @@ object FinanzasFormat {
     /**
      * [cents] in euros, as the [locale] separates them — Spanish `1.234,56 €`, English `1,234.56 €` — with [MINUS] in front
      * of a negative figure. `null` is [Figure.Unknown] with the unknown word, and a real `0` stays `0,00 €`: the answer said
-     * zero, which is a figure. [UNREADABLE] is [Figure.Unknown] too, because it cannot be a figure of the owner. The sign is
-     * the cents' own; a figure the contract calls a magnitude arrives positive and is therefore never drawn with a minus.
+     * zero, which is a figure. [UNREADABLE] is [Figure.Unknown] too, because it cannot be a figure of the owner.
+     *
+     * This is the SIGNED entry: the cents carry their own sign, and it is drawn. A figure of a family the contract calls a
+     * MAGNITUDE goes through [magnitude], never here — a minus that reaches this function in such a family would be drawn.
      */
     fun money(cents: Long?, locale: Locale, words: FinanzasWords): Figure = when (cents) {
         null, UNREADABLE -> Figure.Unknown(words.unknown)
         else -> Figure.Shown(euros(cents, negative = cents < 0, locale))
+    }
+
+    /**
+     * [cents] as a MAGNITUDE — the entry for every figure the contract says cannot be negative (`/meses`'
+     * `incomeCents`/`expenseCents`, a category line's `amountCents`, a `totalCents`, `/dashboard`'s `actualExpenseCents`,
+     * and the plan's and dashboard's totals). For a non-negative figure it answers exactly what [money] answers: the same
+     * text, in both languages, character for character, and a real `0` stays `0,00 €`.
+     *
+     * A NEGATIVE value is refused, and it is refused as an absence: the contract says this family carries no sign, so a minus
+     * in the bytes is a broken answer, and drawing it would show «−1.042,34 €» as the owner's expenses — a made-up figure.
+     * The page draws [FinanzasWords.unknown] instead, with no digit of the value and no minus, exactly as for `null` and
+     * [UNREADABLE]. A magnitude is never given a minus the contract does not carry, and a bad number is never repaired into a
+     * plausible one.
+     */
+    fun magnitude(cents: Long?, locale: Locale, words: FinanzasWords): Figure = when {
+        cents == null || cents == UNREADABLE || cents < 0 -> Figure.Unknown(words.unknown)
+        else -> Figure.Shown(euros(cents, negative = false, locale))
     }
 
     /**
@@ -154,19 +188,25 @@ object FinanzasFormat {
      * there the sign IS the direction: its text keeps the minus its cents carry, drawn exactly as [money] draws it, and an
      * outgoing transfer is never drawn as the same amount as an incoming one of equal magnitude (R3-001). Every other row
      * does carry its direction in [MovementAmount.word] — a negative amount is a gasto (money out of an account) and a
-     * positive or zero one an ingreso — so its text is the magnitude, **without** a minus. An amount that cannot be read
-     * ([UNREADABLE]) is the unknown word in both cases, never a number.
+     * positive one an ingreso — so its text is the magnitude, **without** a minus. A `0` is not negative, so it is an ingreso
+     * drawn as `0,00 €`: the document does not speak of a zero amount and that is the decision taken here — neither a gasto,
+     * which would draw a minus the cents do not carry, nor a traspaso, which would claim a transfer the answer did not claim.
+     * An amount that cannot be read ([UNREADABLE]) is the unknown word **twice** for a row that is not internal: its text and
+     * its direction word, because the app refuses to read the figure and therefore never claims a direction its own reading
+     * did not find. An internal row keeps [FinanzasWords.transfer] whatever its amount: it is a traspaso regardless (S10).
      */
     fun movementAmount(movement: FinanzasMovement, locale: Locale, words: FinanzasWords): MovementAmount {
         val internal = movement.isInternal || movement.status is FinanzasRowStatus.Interno
+        val unreadable = movement.amountCents == UNREADABLE
         val word = when {
             internal -> words.transfer
+            unreadable -> words.unknown
             movement.amountCents < 0 -> words.expense
             else -> words.income
         }
         val text = when {
             internal -> money(movement.amountCents, locale, words).text
-            movement.amountCents == UNREADABLE -> words.unknown
+            unreadable -> words.unknown
             else -> euros(movement.amountCents, negative = false, locale)
         }
         return MovementAmount(text, word)
@@ -257,17 +297,17 @@ object FinanzasFormat {
      * The magnitude of [cents] as a [Long]. Safe for every value this function is reached with: [UNREADABLE] is refused
      * before the digit path, so `-x` cannot overflow here.
      */
-    private fun magnitude(cents: Long): Long = if (cents < 0) -cents else cents
+    private fun unsigned(cents: Long): Long = if (cents < 0) -cents else cents
 
     /** [cents] in euros for [locale]: [MINUS] when [negative], the grouped euros, the decimal separator and two decimals, then the symbol. */
     private fun euros(cents: Long, negative: Boolean, locale: Locale): String {
-        val magnitude = magnitude(cents)
+        val absolute = unsigned(cents)
         val spanish = locale.language == "es"
         return buildString {
             if (negative) append(MINUS)
-            append(grouped((magnitude / 100L).toString(), if (spanish) '.' else ','))
+            append(grouped((absolute / 100L).toString(), if (spanish) '.' else ','))
             append(if (spanish) ',' else '.')
-            append((magnitude % 100L).toString().padStart(2, '0'))
+            append((absolute % 100L).toString().padStart(2, '0'))
             append(' ')
             append(EURO)
         }

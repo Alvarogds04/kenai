@@ -72,6 +72,12 @@ class FinanzasFormatTest {
 
     private fun figure(cents: Long?, locale: Locale = es): FinanzasFormat.Figure = FinanzasFormat.money(cents, locale, W)
 
+    private fun magnitude(cents: Long?, locale: Locale = es): FinanzasFormat.Figure = FinanzasFormat.magnitude(cents, locale, W)
+
+    /** True when [value] draws no number at all: no digit of any script and not the contract's minus (U+2212). */
+    private fun noNumber(value: String): Boolean =
+        value.none { it.isDigit() } && value.none { it == FinanzasFormat.MINUS }
+
     private fun row(name: String): JSONObject = JSONObject(Fixtures.text(name)).getJSONObject("data")
 
     private fun movement(
@@ -142,6 +148,104 @@ class FinanzasFormatTest {
         // The same rule for a row: a movement whose amount cannot be read says the unknown word, and its sign word still shows.
         assertTrue("an unreadable amount prints no digit", FinanzasFormat.movementAmount(movement(Long.MIN_VALUE), es, W).text.none { it.isDigit() })
         assertEquals(W.unknown, FinanzasFormat.movementAmount(movement(Long.MIN_VALUE), es, W).text)
+    }
+
+    // ── A magnitude is read as a magnitude, never as a signed figure ──────────────────────────────
+
+    @Test fun aMagnitudeEqualsMoneyForANonNegativeFigureAndANegativeOneIsNeverDrawn() {
+        // The samples' magnitudes: `/meses` answers `expenseCents` and `incomeCents` positive (S10).
+        val months = requireNotNull(FinanzasDecode.months(row("meses.json"))).months
+        val march = months.single { it.month == "2026-03" }
+        assertEquals(104234L, march.expenseCents)
+        assertEquals(250000L, march.incomeCents)
+        assertEquals("1.042,34 €", magnitude(march.expenseCents).text)
+        assertEquals("2.500,00 €", magnitude(march.incomeCents).text)
+        // For a figure the contract says cannot be negative, `magnitude` IS `money`, character for character, in both languages.
+        for (cents in listOf(march.expenseCents, march.incomeCents, 0L, 1L, 99L, 100L, 123456789L, Long.MAX_VALUE)) {
+            for (locale in listOf(es, en)) {
+                assertTrue("a non-negative magnitude is a figure: $cents in $locale", magnitude(cents, locale) is FinanzasFormat.Figure.Shown)
+                assertEquals("magnitude $cents in $locale", text(cents, locale), magnitude(cents, locale).text)
+            }
+        }
+        // Zero is a figure, and it is drawn as one — never as the unknown word.
+        assertEquals("0,00 €", magnitude(0L).text)
+        assertEquals("0.00 €", magnitude(0L, en).text)
+        // A NEGATIVE value in a magnitude family is a broken answer: no made-up magnitude, no minus the contract does not
+        // carry, and no digit of it is ever printed.
+        for (cents in listOf(-1L, -104234L, -123456789L, Long.MIN_VALUE)) {
+            for (locale in listOf(es, en)) {
+                val drawn = magnitude(cents, locale)
+                assertTrue("a negative magnitude is not a figure: $cents in $locale", drawn is FinanzasFormat.Figure.Unknown)
+                assertEquals("a negative magnitude is the unknown word: $cents in $locale", W.unknown, drawn.text)
+                assertTrue("no digit of a refused magnitude: $cents in $locale", noNumber(drawn.text))
+            }
+        }
+        // And an absent one is the same absent case as everywhere else.
+        val absent = magnitude(null)
+        assertTrue("a null magnitude is the unknown case", absent is FinanzasFormat.Figure.Unknown)
+        assertEquals(W.unknown, absent.text)
+        assertNotEquals("a null magnitude is never 0,00 €", magnitude(0L).text, absent.text)
+        // The families are different entries: `money` still draws the sign a signed figure carries, so the two are not one rule.
+        assertEquals("${minus}1.042,34 €", text(-104234))
+        assertEquals(W.unknown, magnitude(-104234L).text)
+    }
+
+    @Test fun aZeroAmountOfANonInternalRowIsAnIngresoOfZeroEurosAndThatIsTheDecision() {
+        // The document is silent about an amount of exactly 0. The decision taken here: 0 is not negative, so the row is an
+        // ingreso («money in») drawn as `0,00 €` — never a gasto (a minus the cents do not carry) and never a traspaso (a
+        // transfer the answer did not claim).
+        val zero = FinanzasFormat.movementAmount(movement(0), es, W)
+        assertEquals(W.income, zero.word)
+        assertEquals("0,00 €", zero.text)
+        assertEquals(W.income, FinanzasFormat.movementAmount(movement(0), en, W).word)
+        assertEquals("0.00 €", FinanzasFormat.movementAmount(movement(0), en, W).text)
+        assertNotEquals(W.expense, zero.word)
+        assertNotEquals(W.transfer, zero.word)
+        // An internal row of 0 is a traspaso of 0,00 €, as before: internal wins over any sign.
+        assertEquals(W.transfer, FinanzasFormat.movementAmount(movement(0, internal = true), es, W).word)
+    }
+
+    @Test fun anUnreadableAmountClaimsNoDirectionAtAll() {
+        // `Long.MIN_VALUE` cannot be a figure of the owner: the app refuses to read it, so it must not claim a direction the
+        // code itself did not read. The word is the unknown one too, never «gasto», and never a digit of the amount.
+        val outside = FinanzasFormat.movementAmount(movement(Long.MIN_VALUE), es, W)
+        assertEquals(W.unknown, outside.text)
+        assertEquals("an unreadable amount has no direction word either", W.unknown, outside.word)
+        assertNotEquals(W.expense, outside.word)
+        assertNotEquals(W.income, outside.word)
+        assertTrue("no digit of an unreadable amount", noNumber(outside.text))
+        // An INTERNAL row keeps «traspaso»: it is a transfer whatever its amount, because the answer said so.
+        val internalOnly = FinanzasFormat.movementAmount(movement(Long.MIN_VALUE, internal = true), es, W)
+        assertEquals("an internal row is a traspaso whatever its amount", W.transfer, internalOnly.word)
+        assertEquals(W.unknown, internalOnly.text)
+        val byStatus = FinanzasFormat.movementAmount(
+            movement(Long.MIN_VALUE, internal = false, status = FinanzasRowStatus.Interno),
+            es,
+            W,
+        )
+        assertEquals("the status alone makes it a traspaso", W.transfer, byStatus.word)
+        assertEquals(W.unknown, byStatus.text)
+    }
+
+    @Test fun theAppSpeaksTwoLanguagesAndAnyOtherLocaleGetsTheEnglishLayout() {
+        // The app speaks Spanish and English, and only those two. Only the LANGUAGE decides: any `es` tag is Spanish, and
+        // every other locale — including one the app has never seen, ROOT, Arabic, Hindi and a Thai locale asking for Thai
+        // digits — gets the English layout with ASCII digits. Nothing here throws.
+        val figure = 123456789L
+        for (tag in listOf("es", "es-AR", "es-419")) {
+            assertEquals("$tag is Spanish", "1.234.567,89 €", text(figure, Locale.forLanguageTag(tag)))
+        }
+        assertEquals("Locale(\"ES\")", "1.234.567,89 €", text(figure, Locale("ES")))
+        for (tag in listOf("en", "en-GB", "pt-BR", "fr", "fr-FR", "de", "ar", "ar-EG", "hi-IN", "th-TH-u-nu-thai")) {
+            val english = text(figure, Locale.forLanguageTag(tag))
+            assertEquals("$tag gets the English layout", "1,234,567.89 €", english)
+            assertTrue("$tag: only ASCII, the minus and the euro", english.all { it.code < 128 || it == FinanzasFormat.MINUS || it == FinanzasFormat.EURO })
+        }
+        assertEquals("Locale.ROOT gets the English layout", "1,234,567.89 €", text(figure, Locale.ROOT))
+        // A negative figure in an exotic locale is the same plus the contract's minus, with ASCII digits.
+        val negative = text(-123456789L, Locale.forLanguageTag("th-TH-u-nu-thai"))
+        assertEquals("${minus}1,234,567.89 €", negative)
+        assertTrue(negative.all { it.code < 128 || it == FinanzasFormat.MINUS || it == FinanzasFormat.EURO })
     }
 
     @Test fun aFigureBiggerThanADoubleCanHoldIsStillExact() {
@@ -348,16 +452,31 @@ class FinanzasFormatTest {
     }
 
     @Test fun noFigureIsFormattedOutsideTheFormatter() {
-        // T4's own guard: ONE place formats a figure. The finanzas layer — every `Finanzas*.kt` file of the app plus every
-        // file under ui/ that names finanzas — may hand figures to [FinanzasFormat] and draw the text it returns, but may not
-        // format one itself: no NumberFormat/DecimalFormat, no String.format, no `.format(` on an amount, no `€` or U+2212
-        // literal, no `/ 100`/`% 100` on cents. Comments are stripped first, so a KDoc may still say «0,00 €» and explain.
+        // T4's own guard: ONE place formats a figure. Comments are stripped first, so a KDoc may still say «0,00 €» and explain.
+        //
+        // The scan set is every `*.kt` of the app except the formatter itself, and then the files that could hold a figure: a
+        // `Finanzas*` file, a file under any `finanzas/` directory, a file that mentions finanzas at all, and any file under
+        // any `ui/` directory (at any depth, not only the top one) whose code speaks of cents or of the euro. The forbidden
+        // list is a refusal, not a review: a number format, a BigDecimal, a division by 100, a printf pattern, a euro or a
+        // minus written in place, `toDouble()`/`toFloat()` and `.format(` on a figure — each of them format a figure by hand.
         val root = File("src/main/kotlin/com/kenai/android")
         assertTrue("the main sources are here: ${root.absolutePath}", root.isDirectory)
+        fun code(file: File): String = file.readText()
+            .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
+            .split("\n").joinToString("\n") { it.substringBefore("//") }
+        fun segments(file: File): List<String> = file.path.split('/', File.separatorChar).filter { it.isNotEmpty() }
+        fun speaksOfCents(text: String): Boolean = text.contains("cents") || text.contains("Cents")
         val scanned = root.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .filter { it.name != "FinanzasFormat.kt" }
-            .filter { it.name.startsWith("Finanzas") || (it.parentFile?.name == "ui" && it.readText().contains("Finanzas")) }
+            .filter { file ->
+                val directories = segments(file).dropLast(1)
+                val text = code(file)
+                file.name.startsWith("Finanzas") ||
+                    directories.contains("finanzas") ||
+                    file.readText().contains("Finanzas") ||
+                    (directories.contains("ui") && (speaksOfCents(text) || text.contains(FinanzasFormat.EURO)))
+            }
             .sortedBy { it.path }
             .toList()
         // Never vacuous: the decoders, the read model and the screens that will draw these figures are in the scan.
@@ -365,24 +484,42 @@ class FinanzasFormatTest {
             assertTrue("$expected is not in the scan: ${scanned.map { it.name }}", scanned.any { it.name == expected })
         }
         assertTrue("the scan is too small to mean anything: ${scanned.map { it.name }}", scanned.size >= 15)
-        val forbidden = mapOf(
-            "a number format of its own" to Regex("NumberFormat|DecimalFormat"),
-            "a formatted string" to Regex("String\\.format|\\b(cents|euros|amount|balance|importe|saldo)\\w*\\.format\\("),
-            "the euro written in place" to Regex("€"),
-            "a minus written in place" to Regex("\\\\u2212"),
-            "cents turned into euros by hand" to Regex("centsTo"),
-            "cents divided by 100 by hand" to Regex("(?i)cent[^\\n]*[/%] ?100(?![0-9])"),
+        // The euro sign anywhere in the scan: a currency is drawn by the formatter, never typed on a page.
+        val everywhere = mapOf(
+            "a number format of its own" to Regex("NumberFormat|DecimalFormat|java\\.util\\.Formatter|BigDecimal|BigInteger|centsTo|floorDiv"),
+            "cents turned into euros by a division" to Regex("\\.div\\(\\s*100"),
+            "cents divided by 100" to Regex("[/%]\\s*100\\b(?![0-9])"),
+            "a printf pattern for a figure" to Regex("%\\.\\d+f"),
+            "a currency written in place" to Regex(Regex.escape(FinanzasFormat.EURO.toString())),
+            "a currency written as an escape" to Regex("\\\\u20AC"),
+            "a currency built from its code point" to Regex("Char\\(8364\\)"),
+        )
+        // The same, plus what only a money file can legitimately hold nothing of. The `€`/U+2212 literals are narrowed to the
+        // files that speak of cents (a real deviation needs money words; `ui/SettingsScreens.kt` writes a «−» stepper label
+        // that is a duration control, not a figure), and `toDouble()`/`toFloat()`/`.format(` to files that name a *figure*.
+        val moneyFileOnly = mapOf(
+            "the minus written in place" to Regex(Regex.escape(FinanzasFormat.MINUS.toString())),
+            "the minus written as an escape" to Regex("\\\\u2212"),
+            "cents read as a floating point number" to Regex("toDouble\\(\\)|toFloat\\(\\)"),
+        )
+        val figureNameOnly = mapOf(
+            "a formatted string of its own" to Regex("\\.format\\(|String\\.format"),
         )
         val found = mutableListOf<String>()
         for (file in scanned) {
-            val code = file.readText()
-                .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
-                .split("\n").joinToString("\n") { it.substringBefore("//") }
-            for ((what, pattern) in forbidden) {
-                pattern.find(code)?.let { found += "${file.path.removePrefix("src/main/kotlin/com/kenai/android/")}: $what → «${it.value}»" }
+            val text = code(file)
+            val label = file.path.removePrefix(root.path + File.separator).replace(File.separatorChar, '/')
+            val checks = everywhere + (if (speaksOfCents(text)) moneyFileOnly else emptyMap()) +
+                (if (Regex("cents|Cents|amount|balance").containsMatchIn(text)) figureNameOnly else emptyMap())
+            for ((what, pattern) in checks) {
+                pattern.find(text)?.let { found += "$label: $what → «${it.value}»" }
             }
         }
-        assertEquals("${scanned.size} files scanned: ${scanned.map { it.name }}; a figure is formatted outside FinanzasFormat", emptyList<String>(), found)
+        assertEquals(
+            "${scanned.size} files scanned: ${scanned.map { it.path }}; a figure is formatted outside FinanzasFormat",
+            emptyList<String>(),
+            found,
+        )
     }
 
     @Test fun aFreeAccountKindIsNeverShownRaw() {
