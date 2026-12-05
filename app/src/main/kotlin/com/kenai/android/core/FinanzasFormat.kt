@@ -276,6 +276,24 @@ object FinanzasFormat {
     }
 
     /**
+     * A share as the answer carries it, in BASIS POINTS (one hundredth of a percent), drawn as a percentage — never as a
+     * `Double` and never by dividing a formatted figure. 2500 is `25 %`, 1234 is `12,34 %`, 0 is `0 %`, 10000 is `100 %`;
+     * a trailing decimal zero is not drawn, so a whole share never says `25,00 %`.
+     *
+     * It is [money]'s and [magnitude]'s sibling, deliberately: the same locale rule (Spanish `1.234,56 %`, English
+     * `1,234.56%`, every other locale English), the same integer arithmetic (euros and cents are a division and a remainder, and
+     * so are percent and hundredths of a percent), the same [Figure] with the same unknown case. The one convention that is the
+     * symbol's own is the space before it, which Spanish writes and English does not.
+     *
+     * `null` and [UNREADABLE] are [Figure.Unknown], and so is a NEGATIVE share: a share of a total is a family the contract says
+     * carries no sign, so a minus in the bytes is a broken answer and never a figure the app draws (S10).
+     */
+    fun percentage(basisPoints: Long?, locale: Locale, words: FinanzasWords): Figure = when {
+        basisPoints == null || basisPoints == UNREADABLE || basisPoints < 0 -> Figure.Unknown(words.unknown)
+        else -> Figure.Shown(percent(basisPoints, locale))
+    }
+
+    /**
      * `accountKind`, which is free text and therefore never drawn raw: `cuenta` is the one word a sample proves (the contract
      * names no vocabulary for this field) and everything else — including `null` — is the unknown word.
      */
@@ -318,6 +336,25 @@ object FinanzasFormat {
         for ((i, digit) in digits.withIndex()) {
             if (i > 0 && (digits.length - i) % 3 == 0) append(separator)
             append(digit)
+        }
+    }
+
+    /**
+     * [basisPoints] as a percentage for [locale]: the grouped whole percent, the [locale]'s decimal mark and the hundredths
+     * that are left, the symbol and — in Spanish only — one space before it. A hundredths part of `05` is `.05`, and a part of
+     * `50` is `.5`: the trailing zero of a whole share is not drawn. Integer arithmetic only; [UNREADABLE] never reaches here.
+     */
+    private fun percent(basisPoints: Long, locale: Locale): String {
+        val spanish = locale.language == "es"
+        val hundredths = (basisPoints % 100L).toString().padStart(2, '0').trimEnd('0')
+        return buildString {
+            append(grouped((basisPoints / 100L).toString(), if (spanish) '.' else ','))
+            if (hundredths.isNotEmpty()) {
+                append(if (spanish) ',' else '.')
+                append(hundredths)
+            }
+            if (spanish) append(' ')
+            append('%')
         }
     }
 }

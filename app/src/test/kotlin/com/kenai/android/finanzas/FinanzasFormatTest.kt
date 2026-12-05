@@ -451,6 +451,41 @@ class FinanzasFormatTest {
         }
     }
 
+    @Test fun aShareIsAPercentageOfIntegerBasisPointsAndNeverAFloatingPoint() {
+        // C2's one addition to the formatter (S4: nothing is formatted by hand): a share arrives in BASIS POINTS, one
+        // hundredth of a percent, and is drawn as a percentage with integer arithmetic only.
+        fun share(bps: Long?, locale: Locale = es): String = FinanzasFormat.percentage(bps, locale, W).text
+        // Pinned: 2500 is 25 %, 1234 is 12,34 %, 0 is 0 %, 10000 is 100 %.
+        assertEquals("25 %", share(2500L))
+        assertEquals("12,34 %", share(1234L))
+        assertEquals("0 %", share(0L))
+        assertEquals("100 %", share(10000L))
+        assertEquals("0,05 %", share(5L))
+        assertEquals("0,5 %", share(50L))
+        // A whole share never says «25,00 %»: the trailing decimal zero is not drawn, so an off-by-a-hundred reading of the
+        // field cannot hide behind a plausible looking figure.
+        assertNotEquals("25,00 %", share(2500L))
+        assertNotEquals("0,25 %", share(2500L))
+        // The two languages differ exactly as the money does — the decimal mark and the grouping — and the space before the
+        // symbol is the Spanish convention alone.
+        assertEquals("25%", share(2500L, en))
+        assertEquals("12.34%", share(1234L, en))
+        assertEquals("1,234.56%", share(123456L, en))
+        assertEquals("1.234,56 %", share(123456L))
+        // Any other locale is English, exactly as the formatter reads a figure.
+        assertEquals("25%", share(2500L, Locale.forLanguageTag("pt-BR")))
+        // Absence is the unknown word, never 0 % and never a digit (S2); a NEGATIVE share is a broken answer of a family the
+        // contract says has no sign, so it is refused as an absence and never drawn with a minus (S10).
+        for (absent in listOf(null, Long.MIN_VALUE, -1L, -2500L)) {
+            assertTrue("$absent is not a share: ${share(absent)}", FinanzasFormat.percentage(absent, es, W) is FinanzasFormat.Figure.Unknown)
+            assertEquals(W.unknown, share(absent))
+            assertTrue(share(absent), noNumber(share(absent)))
+        }
+        // A real zero is a figure and an unknown is not: the two are never the same string.
+        assertTrue(FinanzasFormat.percentage(0L, es, W) is FinanzasFormat.Figure.Shown)
+        assertNotEquals(share(0L), share(null))
+    }
+
     @Test fun noFigureIsFormattedOutsideTheFormatter() {
         // T4's own guard: ONE place formats a figure. Comments are stripped first, so a KDoc may still say «0,00 €» and explain.
         //

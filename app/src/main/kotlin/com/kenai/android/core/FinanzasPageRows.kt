@@ -121,8 +121,8 @@ interface FinanzasLabels {
  * to [FinanzasReadResult.Offline] alone. `Empty` is the page's own empty sentence ([FinanzasFormat.emptyPage]) with no figure
  * in it, `MoreThanShown` says how many rows are shown and that there are more (S3, and never draws `total` as a complete
  * list), `Inconsistent` says the answer does not add up and draws nothing, and every `Unavailable` cause gets its one
- * sentence. The pages are [FinanzasPage]; the plan and the dashboard are C2 of this unit and this file draws them as nothing
- * yet — never a figure of a page it does not present.
+ * sentence. The pages are [FinanzasPage]; the PLAN page is delegated to [FinanzasPlanRows] (C2), which owns its figures and
+ * its own labels, and the dashboard is C2b: this file draws it as nothing yet — never a figure of a page it does not present.
  */
 object FinanzasPageRows {
     /** The longest piece of the owner's data a line draws before the ellipsis: one row, one line, never a wall of text. */
@@ -158,14 +158,15 @@ object FinanzasPageRows {
         locale: Locale,
         words: FinanzasWords,
         labels: FinanzasLabels,
+        planLabels: FinanzasPlanLabels,
     ): FinanzasPageView = when (state) {
-        FinanzasReadState.NotAsked -> rows(page, null, locale, words, labels, null)
+        FinanzasReadState.NotAsked -> rows(page, null, locale, words, labels, null, planLabels)
         // A read on its way: the sentence and nothing else, so a figure of the last answer is never left standing (S8).
         is FinanzasReadState.Loading -> FinanzasPageView.Message(labels.loading, FinanzasSeverity.PROGRESS)
-        is FinanzasReadState.Loaded -> rows(page, state.answer, locale, words, labels, null)
-        is FinanzasReadState.Empty -> rows(page, state.answer, locale, words, labels, FinanzasFormat.emptyPage(page, words))
+        is FinanzasReadState.Loaded -> rows(page, state.answer, locale, words, labels, null, planLabels)
+        is FinanzasReadState.Empty -> rows(page, state.answer, locale, words, labels, FinanzasFormat.emptyPage(page, words), planLabels)
         is FinanzasReadState.MoreThanShown ->
-            rows(page, state.answer, locale, words, labels, labels.moreThanShown(shownRows(state.answer)))
+            rows(page, state.answer, locale, words, labels, labels.moreThanShown(shownRows(state.answer)), planLabels)
         // Understood and contradictory: neither figure is dropped to 0 nor drawn as if they agreed.
         is FinanzasReadState.Inconsistent -> FinanzasPageView.Message(labels.inconsistent, FinanzasSeverity.WARNING)
         FinanzasReadState.NoKey -> FinanzasPageView.Message(labels.noKey, FinanzasSeverity.WARNING)
@@ -197,8 +198,11 @@ object FinanzasPageRows {
 
     /**
      * A page of rows: the title of the page (and of its month, when it has one), the columns, the rows the answer carries in
-     * the order it carries them, and the one note the state adds. An answer that is not this page's answer, and the two pages
-     * C2 has not drawn yet, answer the page's title and no row at all.
+     * the order it carries them, and the one note the state adds. An answer that is not this page's answer, and the dashboard
+     * C2b has not drawn yet, answer the page's title and no row at all.
+     *
+     * The PLAN page is C2's and is delegated whole to [FinanzasPlanRows], which builds its title, its columns, its rows and its
+     * own note; the state's note wins when the state has one (a page that is not loaded says why, and never draws a figure).
      */
     private fun rows(
         page: FinanzasPage,
@@ -207,7 +211,12 @@ object FinanzasPageRows {
         words: FinanzasWords,
         labels: FinanzasLabels,
         note: String?,
+        planLabels: FinanzasPlanLabels,
     ): FinanzasPageView {
+        if (page == FinanzasPage.PLAN) {
+            val plan = FinanzasPlanRows.of((answer as? FinanzasAnswer.Plan)?.answer, locale, words, labels, planLabels)
+            return note?.let { plan.copy(note = it) } ?: plan
+        }
         val body = answer?.let { body(it, page, locale, words, labels) }
         return FinanzasPageView.Rows(
             title = title(page, body?.first, locale, words, labels),
@@ -234,7 +243,7 @@ object FinanzasPageRows {
         FinanzasPage.CATEGORIAS -> (answer as? FinanzasAnswer.Categories)?.answer?.let { categories ->
             null to categories.categories.map { categoryRow(it, words, labels) }
         }
-        // C2 of T5: the plan and the dashboard. Nothing is drawn from an answer this commit does not present.
+        // C2b of T5: the dashboard. Nothing is drawn from an answer this commit does not present.
         FinanzasPage.PLAN, FinanzasPage.DASHBOARD -> null
     }
 
@@ -339,17 +348,19 @@ object FinanzasPageRows {
 
     /**
      * A COUNT, drawn as the plain digits the formatter uses everywhere — never grouped, never with a currency, because a
-     * count is not money. A count is the answer's own integer: nothing here adds, subtracts or divides.
+     * count is not money. A count is the answer's own integer: nothing here adds, subtracts or divides. Internal because the
+     * plan and the dashboard pages (C2, C2b) draw their own counts through it instead of growing a second one.
      */
-    private fun digits(value: Long): String = value.toString()
+    internal fun digits(value: Long): String = value.toString()
 
     /**
      * The owner's data, ready for one line: every run of whitespace and every control character becomes ONE space, the ends
      * are trimmed, and a value longer than [MAX_DATA] is cut there and ended with [ELLIPSIS] — never in the middle of a pair
      * of surrogate halves. Nothing else is done to it: `<`, `%s` and `{x}` are the owner's characters and are drawn as they
-     * are, never escaped, never expanded and never executed (L6).
+     * are, never escaped, never expanded and never executed (L6). Internal because a page's own label can carry the owner's
+     * data (C2's category and cut lines) and must pass it through THIS rule, not a second copy of it.
      */
-    private fun shownData(text: String): String {
+    internal fun shownData(text: String): String {
         // Every blank becomes one space, and the empty pieces around them are dropped: that collapses a run and trims the ends.
         val trimmed = text.map { if (isBlank(it)) ' ' else it }.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
         if (trimmed.length <= MAX_DATA) return trimmed

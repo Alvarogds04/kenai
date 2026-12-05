@@ -15,6 +15,7 @@ import com.kenai.android.core.FinanzasMovements
 import com.kenai.android.core.FinanzasPage
 import com.kenai.android.core.FinanzasPageRows
 import com.kenai.android.core.FinanzasPageView
+import com.kenai.android.core.FinanzasPlanLabels
 import com.kenai.android.core.FinanzasReadResult
 import com.kenai.android.core.FinanzasReadState
 import com.kenai.android.core.FinanzasRowStatus
@@ -96,8 +97,65 @@ class FinanzasPageRowsTest {
         override fun busy(seconds: Long): String = "L-busy($seconds)"
     }
 
+    /** C2 forced this into C1's test: the plan page's own labels are a second interface and belong to the plan's tests. */
+    private class FakePlanLabels : FinanzasPlanLabels {
+        override val columnFigure = "P-col-figure"
+        override val columnAmount = "P-col-amount"
+        override val tierNone = "P-tier-none"
+        override val noDataYet = "P-no-data"
+        override val serverNotice = "P-notice"
+        override val goalMeta = "P-goal-meta"
+        override val goalSaving = "P-goal-saving"
+        override val goalReserved = "P-goal-reserved"
+        override val goalTotal = "P-goal-total"
+        override val incomeTotal = "P-income-total"
+        override val incomeSavings = "P-income-savings"
+        override val fixedTotal = "P-fixed-total"
+        override val fixedDuplicates = "P-fixed-duplicates"
+        override val essentialTotal = "P-essential-total"
+        override val flexibleTotal = "P-flexible-total"
+        override val prescindibleTotal = "P-prescindible-total"
+        override val nonEssentialTotal = "P-non-essential-total"
+        override val unclassifiedTotal = "P-unclassified-total"
+        override val excludedTotal = "P-excluded-total"
+        override val excludedCategories = "P-excluded-categories"
+        override val oneOffTotal = "P-one-off-total"
+        override val debtDueTotal = "P-debt-due-total"
+        override val priorityDebtsTotal = "P-priority-debts-total"
+        override val debtsEndDate = "P-debts-end-date"
+        override val debtsMonthlyToClear = "P-debts-monthly-to-clear"
+        override val habitualNonEssential = "P-habitual-non-essential"
+        override val room = "P-room"
+        override val shortfall = "P-shortfall"
+        override val shortfallNoFreeSpending = "P-shortfall-no-free"
+        override val freeBeforeSpending = "P-free-before-spending"
+        override val noCutOutcome = "P-no-cut-outcome"
+        override val withCutsOutcome = "P-with-cuts-outcome"
+        override val distanceToGoal = "P-distance-to-goal"
+        override val cutsNeeded = "P-cuts-needed"
+        override val cutsFreed = "P-cuts-freed"
+        override val cutsGap = "P-cuts-gap"
+        override val optimisticSaving = "P-optimistic-saving"
+        override val possibleSaving = "P-possible-saving"
+        override val paceDays = "P-pace-days"
+        override val roomPerDay = "P-room-per-day"
+        override val habitualPerDay = "P-habitual-per-day"
+        override val latestDataMonth = "P-latest-data-month"
+        override val monthsWithoutData = "P-months-without-data"
+        override val confirmedShare = "P-confirmed-share"
+        override val monthSource = "P-month-source"
+        override fun categoryHabitual(name: String): String = "P-category-habitual($name)"
+        override fun categoryTier(name: String): String = "P-category-tier($name)"
+        override fun cutHabitual(name: String): String = "P-cut-habitual($name)"
+        override fun cutCap(name: String): String = "P-cut-cap($name)"
+        override fun cutFreed(name: String): String = "P-cut-freed($name)"
+        override fun cutTier(name: String): String = "P-cut-tier($name)"
+        override fun cutSource(name: String): String = "P-cut-source($name)"
+    }
+
     private val W = FakeWords()
     private val L = FakeLabels()
+    private val P = FakePlanLabels()
     private val es: Locale = Locale.forLanguageTag("es")
     private val en: Locale = Locale.ENGLISH
     private val minus = "\u2212"
@@ -118,7 +176,7 @@ class FinanzasPageRowsTest {
         state: FinanzasReadState,
         page: FinanzasPage = FinanzasPage.MOVIMIENTOS,
         locale: Locale = es,
-    ): FinanzasPageView = FinanzasPageRows.of(state, page, locale, W, L)
+    ): FinanzasPageView = FinanzasPageRows.of(state, page, locale, W, L, P)
 
     private fun loaded(page: FinanzasPage = FinanzasPage.MOVIMIENTOS, locale: Locale = es): FinanzasPageView =
         view(FinanzasReadState.Loaded(answerFor(page)), page, locale)
