@@ -118,6 +118,7 @@ import com.kenai.android.ui.AgentsScreen
 import com.kenai.android.ui.BatteryCard
 import com.kenai.android.ui.DiagnosticsScreen
 import com.kenai.android.ui.FinanzasListPageHost
+import com.kenai.android.ui.FinanzasPlanPageHost
 import com.kenai.android.ui.FinanzasScreen
 import com.kenai.android.ui.LicencesScreen
 import com.kenai.android.ui.AgentSection
@@ -290,8 +291,9 @@ class MainActivity : ComponentActivity() {
                             Screen.CHAT -> ChatScreen(model, onHome = { screen = Screen.HOME }, onSettings = { screen = Screen.SETTINGS })
                             Screen.SESSION -> SessionScreen(model, detailPill.orEmpty(), onBack = { screen = Screen.HOME })
                             Screen.GALLERY -> Gallery(onBack = { screen = Screen.SETTINGS })
-                            // Ajustes › Finanzas (KN-37 T2, KN-38 T5): the connect page it added, then the list pages that page
-                            // opens. The plan and the dashboard are C4 and have no entry here, so no place leads to an undrawn page.
+                            // Ajustes › Finanzas (KN-37 T2, KN-38 T5): the connect page it added, then the pages that page opens.
+                            // The three list pages share one host; the plan is C4a's and has a host of its own, entered with no
+                            // month (L5). The dashboard is C4b's and has no entry, so no place leads to an undrawn page.
                             Screen.SETTINGS -> when (val place = finanzasPlaceNow) {
                                 null -> SettingsScreen(
                                     model, onHistory = { screen = Screen.HISTORY },
@@ -300,11 +302,16 @@ class MainActivity : ComponentActivity() {
                                     onFinanzas = { finanzasPlace = Nav.openFinanzas() },
                                 )
                                 FinanzasPlace.Connect -> FinanzasScreen(model, onBack = { finanzasUp(place) }, onOpenPage = ::openFinanzasPage)
-                                is FinanzasPlace.Page -> FinanzasListPageHost(
-                                    model, place.page, place.month,
-                                    onChooseMonth = { month -> finanzasPlace = Nav.finanzasMonth(place, month) },
-                                    onBack = { finanzasUp(place) },
-                                )
+                                is FinanzasPlace.Page -> when (place.page) {
+                                    // C4a: the plan page draws figures of its own through a host of its own, and the month it
+                                    // shows is the one finanzas answered — no month travels with this place (L5, S11).
+                                    FinanzasPage.PLAN -> FinanzasPlanPageHost(model, onBack = { finanzasUp(place) })
+                                    else -> FinanzasListPageHost(
+                                        model, place.page, place.month,
+                                        onChooseMonth = { month -> finanzasPlace = Nav.finanzasMonth(place, month) },
+                                        onBack = { finanzasUp(place) },
+                                    )
+                                }
                             }
                             // Agents (KN-22 S4): its own tab, and it says what the engine does not send yet instead of hiding.
                             Screen.AGENTS -> AgentsScreen()

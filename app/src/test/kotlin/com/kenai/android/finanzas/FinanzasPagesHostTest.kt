@@ -109,8 +109,8 @@ class FinanzasPagesHostTest {
             .map { it.path.removePrefix("src/main/kotlin/com/kenai/android/") }
             .sorted().toList()
         assertEquals(
-            "the factory is declared in AppModel and asked for by the host, and by nothing else",
-            listOf("app/AppModel.kt", "ui/FinanzasPagesHost.kt"),
+            "the factory is declared in AppModel and asked for by the two hosts of the read half, and by nothing else",
+            listOf("app/AppModel.kt", "ui/FinanzasPagesHost.kt", "ui/FinanzasPlanPageHost.kt"),
             holders,
         )
         assertTrue("the host asks the model it was handed, for the page it draws", host().contains("model.newFinanzasReadModel(page)"))

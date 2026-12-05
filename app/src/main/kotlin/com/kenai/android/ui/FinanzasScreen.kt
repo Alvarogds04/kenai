@@ -48,12 +48,13 @@ import com.kenai.android.core.TypeScale
  * clipboard, they are cleared as soon as the connection exists, and the page stops drawing them while it does. The Keystore
  * and the HTTPS call run in [com.kenai.android.core.FinanzasConnect]'s own thread, never here: this only draws its state.
  *
- * **Once there is a connection, this page is the way into the read half** (KN-38 T5/C3b2b): one entry per list page —
- * movimientos, meses and categorías, with the catalogue's own words and no word typed for them here (L6) — reporting the page
- * the owner tapped through [onOpenPage]. The entries are drawn only while [FinanzasStatus.CONNECTED], because without a
- * connection there is no page to read. Which month a page opens on is not this page's business and no clock is read here: the
- * caller decides, and the movimientos page opens on the phone's calendar month at the tap. The plan and the dashboard are
- * C4's and have no entry, so no tap leads to a page this build cannot draw.
+ * **Once there is a connection, this page is the way into the read half** (KN-38 T5/C3b2b, C4a): one entry per page the
+ * build can draw — movimientos, meses, categorías and the plan, with the catalogue's own words and no word typed for them here
+ * (L6) — reporting the page the owner tapped through [onOpenPage]. The entries are drawn only while
+ * [FinanzasStatus.CONNECTED], because without a connection there is no page to read. Which month a page opens on is not this
+ * page's business and no clock is read here: the caller decides, and the movimientos page opens on the phone's calendar month at
+ * the tap. The plan takes no month at all (L5). The dashboard is C4b's and has no entry yet, so no tap leads to a page this
+ * build cannot draw.
  */
 @Composable
 fun FinanzasScreen(model: AppModel, onBack: () -> Unit, onOpenPage: (FinanzasPage) -> Unit) {
@@ -143,8 +144,9 @@ fun FinanzasScreen(model: AppModel, onBack: () -> Unit, onOpenPage: (FinanzasPag
                 }
             }
         }
-        // C3b2b: the three list pages, one tap each, and only with a connection — without one there is nothing to read and no
-        // page to open. Each row says the catalogue's own name and nothing else: no count, no figure, no word typed here (L6).
+        // C3b2b and C4a: one page per row, one tap each, and only with a connection — without one there is nothing to read
+        // and no page to open. Each row says the catalogue's own name and nothing else: no count, no figure, no word typed
+        // here (L6), and the plan's row is the very same kind of row as the three list pages'.
         if (state.status == FinanzasStatus.CONNECTED) item {
             Panel {
                 PageRow(R.string.finanzas_page_movimientos, FinanzasPage.MOVIMIENTOS, onOpenPage)
@@ -152,6 +154,8 @@ fun FinanzasScreen(model: AppModel, onBack: () -> Unit, onOpenPage: (FinanzasPag
                 PageRow(R.string.finanzas_page_meses, FinanzasPage.MESES, onOpenPage)
                 RowDivider()
                 PageRow(R.string.finanzas_page_categorias, FinanzasPage.CATEGORIAS, onOpenPage)
+                RowDivider()
+                PageRow(R.string.finanzas_page_plan, FinanzasPage.PLAN, onOpenPage)
             }
         }
     }

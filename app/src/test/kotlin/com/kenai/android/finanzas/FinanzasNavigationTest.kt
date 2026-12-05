@@ -163,9 +163,11 @@ class FinanzasNavigationTest {
     }
 
     /**
-     * The activity reaches the list host for a PAGE place, hands it the page and the month the place carries, and reports a
-     * month the host moved to back through the rule. The connect page is drawn for [FinanzasPlace.Connect], and the plan and
-     * the dashboard have no entry yet (C4), so no place of the activity leads anywhere it cannot draw.
+     * The activity reaches the host of a PAGE place, hands it what its page needs, and reports a month the list host moved to
+     * back through the rule. The connect page is drawn for [FinanzasPlace.Connect]; the three list pages go to
+     * [com.kenai.android.ui.FinanzasListPageHost] with the page and the month the place carries; the PLAN page goes to its own
+     * host (C4a) with NO month, because `/plan` is asked without one (L5). The dashboard still has no entry and no host of its
+     * own (C4b), so no place of the activity leads anywhere it cannot draw.
      */
     @Test fun theActivityDrawsTheConnectPageForConnectAndTheHostForAPage() {
         assertTrue("one branch, on the gated place", flat().contains("Screen.SETTINGS -> when (val place = finanzasPlaceNow)"))
@@ -174,20 +176,34 @@ class FinanzasNavigationTest {
             flat().contains("FinanzasPlace.Connect -> FinanzasScreen(model, onBack = { finanzasUp(place) }, onOpenPage = ::openFinanzasPage)"),
         )
         assertTrue(
-            "a page place reaches the list host with its own page and month",
-            flat().contains("is FinanzasPlace.Page -> FinanzasListPageHost( model, place.page, place.month,"),
+            "a page place is one place arm, and it knows which page it is holding",
+            flat().contains("is FinanzasPlace.Page -> when (place.page)"),
+        )
+        assertTrue(
+            "the list host still gets its own page and month",
+            flat().contains("else -> FinanzasListPageHost( model, place.page, place.month,"),
         )
         assertTrue(
             "the month the host moved to goes back through the rule",
             flat().contains("onChooseMonth = { month -> finanzasPlace = Nav.finanzasMonth(place, month) }"),
         )
         assertEquals(
-            "the host's arrow and the connect page's both go up the same way, never straight out of the place",
-            2,
+            "the two hosts' arrows and the connect page's all go up the same way, never straight out of the place",
+            3,
             flat().split("onBack = { finanzasUp(place) }").size - 1,
         )
-        assertFalse("C4 is not wired: no plan entry yet", flat().contains("FinanzasPage.PLAN"))
-        assertFalse("C4 is not wired: no dashboard entry yet", flat().contains("FinanzasPage.DASHBOARD"))
+        // C4a: the PLAN page is wired exactly as the three list pages are — a place, an arm and a host — and carried with no
+        // month, because `/plan` is asked without one (L5).
+        assertTrue(
+            "the plan page has its own arm and its own host, and no month travels with it",
+            flat().contains("FinanzasPage.PLAN -> FinanzasPlanPageHost(model, onBack = { finanzasUp(place) })"),
+        )
+        assertFalse("the plan host is never handed a month", flat().contains("FinanzasPlanPageHost(model, place.month"))
+        // C4b: the dashboard is still not wired — no arm, no host, no entry — so no place leads to a page this build cannot draw.
+        assertFalse("C4b is not wired: no dashboard arm yet", flat().contains("FinanzasPage.DASHBOARD ->"))
+        assertFalse("C4b is not wired: no dashboard host yet", flat().contains("FinanzasDashboardPageHost"))
+        assertFalse("C4b is not wired: no dashboard entry yet", screen().contains("finanzas_page_dashboard"))
+        assertFalse("C4b is not wired: no dashboard place yet", screen().contains("FinanzasPage.DASHBOARD"))
     }
 
     /** Decision A, in the activity: the flag is raised from the gated place, for a page, and handed to the one decision. */
@@ -226,12 +242,12 @@ class FinanzasNavigationTest {
     }
 
     /**
-     * C3b2b, the entries: once there is a connection, the connect page offers ONE entry per list page — movimientos, meses
-     * and categorías, each with the catalogue's existing word and no word typed here (L6) — and it offers them only then: with
-     * no connection there is no page to read and the block is not drawn at all. The plan and the dashboard are C4's and have no
-     * entry, so no tap leads to a page this build cannot draw.
+     * C3b2b and C4a, the entries: once there is a connection, the connect page offers ONE entry per page it can draw — the
+     * three list pages and the plan, each with the catalogue's existing word and no word typed here (L6) — and it offers them
+     * only then: with no connection there is no page to read and the block is not drawn at all. The dashboard is C4b's and has
+     * no entry, so no tap leads to a page this build cannot draw.
      */
-    @Test fun theConnectPageOffersOneEntryPerListPageAndOnlyOnceConnected() {
+    @Test fun theConnectPageOffersOneEntryPerPageAndOnlyOnceConnected() {
         val connect = screen()
         val guard = connect.indexOf("if (state.status == FinanzasStatus.CONNECTED) item {")
         assertTrue("the entries hang off the connection being there", guard > 0)
@@ -241,14 +257,17 @@ class FinanzasNavigationTest {
             FinanzasPage.MOVIMIENTOS to "finanzas_page_movimientos",
             FinanzasPage.MESES to "finanzas_page_meses",
             FinanzasPage.CATEGORIAS to "finanzas_page_categorias",
+            // C4a: the plan is a page of the read half too, and its entry is the very same kind of row.
+            FinanzasPage.PLAN to "finanzas_page_plan",
         )) {
             assertEquals("$key names one entry and one only", 1, after.split(key).size - 1)
             assertFalse("$key is never drawn without a connection", before.contains(key))
             assertEquals("$page is offered once", 1, after.split("FinanzasPage.$page").size - 1)
         }
         assertTrue("the page the owner tapped is reported up", after.contains("onOpenPage("))
-        for (c4 in listOf("finanzas_page_plan", "finanzas_page_dashboard", "FinanzasPage.PLAN", "FinanzasPage.DASHBOARD")) {
-            assertFalse("C4 has no entry yet: $c4", connect.contains(c4))
+        // C4b is not built: the dashboard has no entry, so no tap leads to the page this build cannot draw.
+        for (c4b in listOf("finanzas_page_dashboard", "FinanzasPage.DASHBOARD")) {
+            assertFalse("C4b has no entry yet: $c4b", connect.contains(c4b))
         }
     }
 
@@ -266,6 +285,7 @@ class FinanzasNavigationTest {
         assertTrue("the month is the pure rule's answer, never a hand-built string", main.contains("Nav.finanzasMonthOf(today.year, today.monthValue)"))
         for (quiet in listOf(
             "ui/FinanzasScreen.kt", "ui/FinanzasPagesHost.kt", "ui/FinanzasListScreen.kt",
+            "ui/FinanzasPlanPageHost.kt", "ui/FinanzasPlanScreen.kt",
             "core/FinanzasReadModel.kt", "core/FinanzasPageRows.kt", "core/FinanzasFormat.kt", "core/Navigation.kt",
         )) {
             val src = src(quiet)
@@ -288,8 +308,38 @@ class FinanzasNavigationTest {
         assertTrue("2. the activity answers the callback", main.contains("onOpenPage = ::openFinanzasPage"))
         assertTrue("3. the tap becomes a place through the rule", main.contains("Nav.finanzasPage(page, month)"))
         assertTrue("4. and the place is what the screen shows", main.contains("if (place != null) finanzasPlace = place"))
-        assertTrue("5. the Settings branch draws the host with that page", main.contains("is FinanzasPlace.Page -> FinanzasListPageHost( model, place.page, place.month,"))
+        assertTrue("5. the Settings branch draws the list host with that page", main.contains("else -> FinanzasListPageHost( model, place.page, place.month,"))
         assertTrue("6. the host enters the read model once", src("ui/FinanzasPagesHost.kt").contains("val readModel = remember(page) { model.newFinanzasReadModel(page) { next -> drawn.value = next } }"))
+    }
+
+    /**
+     * C4a, the same acceptance bar for the PLAN page, link by link and for the same reason: no Compose UI test exists here.
+     * An entry on the connect page reports [FinanzasPage.PLAN] up; the activity answers the callback, turns the page into a
+     * place through the one rule — with NO month, because the plan does not choose one (L5) — and keeps it; the Settings
+     * branch draws the PLAN host for a PLAN page place; and that host is the one that enters its read model once.
+     */
+    @Test fun anEntryOnTheConnectPageReachesThePlanHost() {
+        val main = flat()
+        val connect = screen()
+        assertTrue(
+            "1. the plan's entry is one row of the connected block, with the catalogue's own word",
+            connect.substringAfter("if (state.status == FinanzasStatus.CONNECTED) item {")
+                .contains("PageRow(R.string.finanzas_page_plan, FinanzasPage.PLAN, onOpenPage)"),
+        )
+        assertTrue("2. the activity answers the callback", main.contains("onOpenPage = ::openFinanzasPage"))
+        assertTrue("3. the tap becomes a place through the rule", main.contains("Nav.finanzasPage(page, month)"))
+        assertTrue("4. and the place is what the screen shows", main.contains("if (place != null) finanzasPlace = place"))
+        assertTrue(
+            "5. the Settings branch sends a PLAN page place to the plan's own host",
+            main.contains("FinanzasPage.PLAN -> FinanzasPlanPageHost(model, onBack = { finanzasUp(place) })"),
+        )
+        assertTrue(
+            "6. that host enters the read model once, for the plan page",
+            src("ui/FinanzasPlanPageHost.kt").contains("val readModel = remember { model.newFinanzasReadModel(FinanzasPage.PLAN) { next -> drawn.value = next } }"),
+        )
+        // L5 end to end: no month is read at the tap for this page and none is handed to its host.
+        assertTrue("the month is read only for the pages that choose one", main.contains("if (page.choosesTheMonth) Nav.finanzasMonthOf(today.year, today.monthValue) else null"))
+        assertFalse("and the plan host is handed none", main.contains("FinanzasPlanPageHost(model, place.month"))
     }
 
     private fun flat(): String = MAIN.replace(Regex("""\s+"""), " ")
