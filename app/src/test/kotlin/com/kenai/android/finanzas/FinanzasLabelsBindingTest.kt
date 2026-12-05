@@ -1,7 +1,12 @@
 package com.kenai.android.finanzas
 
+import com.kenai.android.app.ResourcesFinanzasDashboardLabels
+import com.kenai.android.app.ResourcesFinanzasLabels
+import com.kenai.android.app.ResourcesFinanzasPlanLabels
+import com.kenai.android.app.ResourcesFinanzasWords
 import com.kenai.android.core.FinanzasDashboardLabels
 import com.kenai.android.core.FinanzasLabels
+import com.kenai.android.core.FinanzasPage
 import com.kenai.android.core.FinanzasPlanLabels
 import com.kenai.android.core.FinanzasWords
 import java.io.File
@@ -29,21 +34,45 @@ import org.junit.Test
  * - an adapter that names a key the generated `strings.xml` does not define, which would not compile at all in a real build —
  *   but a key missing from the catalogue is a missing sentence, and the report has to say so rather than a build error.
  *
- * No Android type is instantiated here: the adapters take a `Resources` and the surface is read as source, exactly as the rest of
- * this suite reads `MainActivity.kt`.
+ * **Two layers, and the second one is why the belt is not enough on its own.** The checks above read the adapters' SOURCE: they
+ * see which keys a member mentions, not which branch uses which key nor whether the sentence's one slot is filled. Swapping two
+ * page-title branches, or dropping the month a month sentence is given, leaves those sets untouched. So the adapters are also
+ * EXERCISED here, built on a fake lookup instead of a `Resources`: every member must return the value of its own row's key, the
+ * five pages must each draw their own title, the three month sentences must carry the month they were given and the two pages
+ * without one must fall back to their plain title, and a member must fill its slot exactly when its sentence has one. The fake
+ * encodes the id it was asked for (and the argument it was handed), so a value says which key was read and what was passed.
+ *
+ * No Android type is instantiated here: the adapters' primary constructor takes two lookups (`(Int) -> String` and
+ * `(Int, Any) -> String`) and the one `Resources` of each file is reached only by its `from(...)` factory, which this test never
+ * calls — a JVM test cannot format a real resource, and does not pretend to.
  */
 class FinanzasLabelsBindingTest {
     /** One member and the keys of its row, as `FinanzasLabelsTableTest` declares them. */
     private data class Row(val member: String, val keys: List<String>)
 
-    /** One interface, the source block of the table that covers it, and the adapter that has to copy it. */
-    private data class Binding(val type: Class<*>, val block: String, val adapter: String)
+    /**
+     * One interface, the source block of the table that covers it, the adapter that has to copy it, and how to build that
+     * adapter on a fake lookup — the seam that makes the behavioural checks below possible without a phone.
+     */
+    private data class Binding(val type: Class<*>, val block: String, val adapter: String, val build: (Catalogue) -> Any)
 
     private val bindings: List<Binding> = listOf(
-        Binding(FinanzasLabels::class.java, "labels", "src/main/kotlin/com/kenai/android/app/ResourcesFinanzasLabels.kt"),
-        Binding(FinanzasPlanLabels::class.java, "planLabels", "src/main/kotlin/com/kenai/android/app/ResourcesFinanzasPlanLabels.kt"),
-        Binding(FinanzasDashboardLabels::class.java, "dashboardLabels", "src/main/kotlin/com/kenai/android/app/ResourcesFinanzasDashboardLabels.kt"),
-        Binding(FinanzasWords::class.java, "words", "src/main/kotlin/com/kenai/android/app/ResourcesFinanzasWords.kt"),
+        Binding(
+            FinanzasLabels::class.java, "labels", "src/main/kotlin/com/kenai/android/app/ResourcesFinanzasLabels.kt",
+            { catalogue -> ResourcesFinanzasLabels(catalogue::text, catalogue::textWith) },
+        ),
+        Binding(
+            FinanzasPlanLabels::class.java, "planLabels", "src/main/kotlin/com/kenai/android/app/ResourcesFinanzasPlanLabels.kt",
+            { catalogue -> ResourcesFinanzasPlanLabels(catalogue::text, catalogue::textWith) },
+        ),
+        Binding(
+            FinanzasDashboardLabels::class.java, "dashboardLabels", "src/main/kotlin/com/kenai/android/app/ResourcesFinanzasDashboardLabels.kt",
+            { catalogue -> ResourcesFinanzasDashboardLabels(catalogue::text, catalogue::textWith) },
+        ),
+        Binding(
+            FinanzasWords::class.java, "words", "src/main/kotlin/com/kenai/android/app/ResourcesFinanzasWords.kt",
+            { catalogue -> ResourcesFinanzasWords(catalogue::text) },
+        ),
     )
 
     private fun source(path: String): String {
@@ -77,14 +106,55 @@ class FinanzasLabelsBindingTest {
         .toSet()
 
     /** Both i18n catalogues: a key is a sentence in the two languages, and the generated XML is only its copy. */
-    private val i18n: Map<String, Set<String>> = mapOf(
-        "app-strings.json" to keysOf("../i18n/app-strings.json"),
-        "app-strings.es.json" to keysOf("../i18n/app-strings.es.json"),
+    private val sentences: Map<String, Map<String, String>> = mapOf(
+        "app-strings.json" to sentencesOf("../i18n/app-strings.json"),
+        "app-strings.es.json" to sentencesOf("../i18n/app-strings.es.json"),
     )
 
-    private fun keysOf(path: String): Set<String> {
+    private val i18n: Map<String, Set<String>> = sentences.mapValues { (_, text) -> text.keys }
+
+    private fun sentencesOf(path: String): Map<String, String> {
         val strings = JSONObject(File(path).readText()).getJSONObject("strings")
-        return strings.keys().asSequence().toSet()
+        return strings.keys().asSequence().associateWith { strings.getString(it) }
+    }
+
+    /**
+     * The fake lookup the four adapters are built on: an id is answered with the NAME of the key the table gave that id, and a
+     * formatted request answers with the name and, in parentheses, the argument it was handed. A member that reads its
+     * neighbour's key therefore answers a value the table does not expect, and a member that drops its argument answers one
+     * without the parentheses. An id no row of the table has is a failure, never an empty sentence.
+     */
+    private class Catalogue(private val names: Map<Int, String>) {
+        fun text(id: Int): String = name(id)
+
+        fun textWith(id: Int, argument: Any): String = "${name(id)}($argument)"
+
+        private fun name(id: Int): String =
+            names[id] ?: throw AssertionError("an adapter asked for resource «$id», which is no key of the table")
+    }
+
+    /** The id the generated `R.string` gives each key of the table, so the fake answers exactly the keys the table names. */
+    private val catalogueIds: Map<Int, String> = run {
+        val strings = Class.forName("com.kenai.android.R\$string")
+        val keys = table.values.flatten().flatMap { it.keys }.toSet()
+        val ids = keys.associate { key -> strings.getField(key).getInt(null) to key }
+        assertEquals("two keys of the table share one resource id: $ids", keys.size, ids.size)
+        ids
+    }
+
+    /** The interface's own method for one table member, so an adapter is exercised through the interface it implements. */
+    private fun methodOf(type: Class<*>, name: String): Method = type.declaredMethods.single {
+        !it.isSynthetic && !it.isBridge && !Modifier.isStatic(it.modifiers) && member(it) == name
+    }
+
+    /**
+     * A representative value for the ONE slot of a sentence: a distinct long for `%1$d`, a distinct text for `%1$s`. It is
+     * different for every member, so two members exchanging their arguments is a failure and not a coincidence.
+     */
+    private fun probe(type: Class<*>, index: Int): Any = when (type) {
+        Long::class.javaPrimitiveType, java.lang.Long::class.java -> 4242L + index
+        String::class.java -> "dato-$index"
+        else -> throw AssertionError("a member takes a ${type.name} this fake has no value for")
     }
 
     /**
@@ -175,4 +245,90 @@ class FinanzasLabelsBindingTest {
             }
         }
     }
+
+    /**
+     * The five pages, each with its OWN sentence: the adapter is exercised, and the five values must be exactly the five keys the
+     * table gives `pageTitle`, one per page — so two swapped branches of the `when` (the same set of keys, the wrong sentence on
+     * the page) fail here even though the belt above still passes.
+     */
+    @Test fun everyPageDrawsItsOwnTitleAndNoneOfItsNeighbours() {
+        val catalogue = Catalogue(catalogueIds)
+        val adapter = ResourcesFinanzasLabels(catalogue::text, catalogue::textWith)
+        val titles = table.getValue("labels").single { it.member == "pageTitle" }.keys
+        val drawn = FinanzasPage.entries.associateWith { page ->
+            val key = "finanzas_page_${page.name.lowercase()}"
+            assertTrue("the table gives $page no title key «$key»", key in titles)
+            invoke(adapter, FinanzasLabels::class.java, "pageTitle", page)
+        }
+        assertEquals("a page draws a sentence that is not a page title", titles.toSet(), drawn.values.toSet())
+        assertEquals("two pages share one sentence", titles.size, drawn.values.toSet().size)
+        for ((page, text) in drawn) assertEquals("$page draws another page's title", "finanzas_page_${page.name.lowercase()}", text)
+    }
+
+    /**
+     * A month page's sentence carries the month it was handed (S11), and a page without one falls back to its plain title.
+     * Which pages are which is read from the table, never listed here: `finanzas_page_<page>_month` absent from its row means the
+     * page has no month sentence, exactly as the adapter's KDoc says. Dropping the month argument answers the bare key and fails.
+     */
+    @Test fun aMonthSentenceCarriesItsMonthAndAPageWithoutOneKeepsItsTitle() {
+        val catalogue = Catalogue(catalogueIds)
+        val adapter = ResourcesFinanzasLabels(catalogue::text, catalogue::textWith)
+        val withMonth = table.getValue("labels").single { it.member == "pageTitleWithMonth" }.keys.toSet()
+        val month = "2026-03"
+        for (page in FinanzasPage.entries) {
+            val drawn = invoke(adapter, FinanzasLabels::class.java, "pageTitleWithMonth", page, month)
+            val key = "finanzas_page_${page.name.lowercase()}_month"
+            if (key in withMonth) {
+                assertEquals("$page must carry the month it was given", "$key($month)", drawn)
+            } else {
+                val title = invoke(adapter, FinanzasLabels::class.java, "pageTitle", page)
+                assertEquals("$page has no month sentence: it keeps its own title, with no argument", title, drawn)
+            }
+        }
+    }
+
+    /**
+     * Every other member, exercised: the key it reads is its row's one key, and it fills that sentence's one slot when it has
+     * one. A member pointed at a neighbour's key answers a value the row does not name; a `%1$d`/`%1$s` member that drops its
+     * argument answers a value without it; two members exchanging their arguments answer the wrong parenthesis.
+     */
+    @Test fun everyOtherMemberDrawsItsRowKeyAndFillsItsSlot() {
+        var index = 0
+        for (binding in bindings) {
+            val catalogue = Catalogue(catalogueIds)
+            val adapter = binding.build(catalogue)
+            for (row in table.getValue(binding.block)) {
+                if (row.member == "pageTitle" || row.member == "pageTitleWithMonth") continue
+                val key = row.keys.single()
+                val arguments = methodOf(binding.type, row.member).parameterTypes.map { probe(it, index++) }
+                val expected = if (arguments.isEmpty()) key else "$key(${arguments.single()})"
+                val drawn = invoke(adapter, binding.type, row.member, *arguments.toTypedArray())
+                assertEquals("${binding.adapter}: ${row.member} does not draw «$key»", expected, drawn)
+            }
+        }
+    }
+
+    /**
+     * The slot and the member that fills it are one decision: a member takes an argument exactly when its sentence has one, so a
+     * sentence that gained `%1$s` without its member passing it (or the reverse: a member formatting a sentence with no slot)
+     * fails here. The two page titles fill a slot with the page or the month rather than the sentence's own vacancy, and their own
+     * tests above cover them.
+     */
+    @Test fun aMemberTakesAnArgumentExactlyWhenItsSentenceHasOneSlot() {
+        for (binding in bindings) {
+            for (row in table.getValue(binding.block)) {
+                if (row.member == "pageTitle" || row.member == "pageTitleWithMonth") continue
+                val key = row.keys.single()
+                val takes = methodOf(binding.type, row.member).parameterCount
+                for ((name, text) in sentences) {
+                    val slots = Regex("""%(\d+\$)?[a-zA-Z%]""").findAll(text.getValue(key)).count()
+                    assertEquals("${binding.adapter}.${row.member}: «$key» has $slots slot(s) in $name and the member takes $takes", slots, takes)
+                }
+            }
+        }
+    }
+
+    /** One member invocation on an adapter, through the interface it implements. */
+    private fun invoke(adapter: Any, type: Class<*>, name: String, vararg arguments: Any?): String =
+        methodOf(type, name).invoke(adapter, *arguments) as String
 }
