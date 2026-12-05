@@ -449,6 +449,8 @@
     <string name="finanzas_column_status">Estado</string>
     <string name="finanzas_column_category">Categoría</string>
     <string name="finanzas_column_account">Tipo de cuenta</string>
+    <string name="finanzas_column_account_name">Cuenta</string>
+    <string name="finanzas_column_bank">Banco</string>
     <string name="finanzas_column_balance">Saldo</string>
     <string name="finanzas_column_month">Mes</string>
     <string name="finanzas_column_count">Movimientos contados</string>
@@ -456,6 +458,7 @@
     <string name="finanzas_column_expense">Gastos</string>
     <string name="finanzas_column_net">Neto</string>
     <string name="finanzas_column_pending">Pendientes</string>
+    <string name="finanzas_month_count_meaning">Movimientos contados es lo que suma en cada mes: deja fuera los traspasos, las inversiones y los movimientos internos, por eso puede ser menor que las filas del mes.</string>
     <string name="finanzas_column_kind">Tipo</string>
     <string name="finanzas_page_plan_month">Plan · %1$s</string>
     <string name="finanzas_plan_column_figure">Concepto</string>
@@ -469,6 +472,8 @@
     <string name="finanzas_plan_goal_total">Total de la meta</string>
     <string name="finanzas_plan_income_total">Ingresos fijos</string>
     <string name="finanzas_plan_income_savings">Ahorro en los ingresos</string>
+    <string name="finanzas_plan_income_fixed">Ingresos fijos registrados</string>
+    <string name="finanzas_plan_no_fixed_income">No hay ninguno registrado</string>
     <string name="finanzas_plan_fixed_total">Gastos fijos</string>
     <string name="finanzas_plan_fixed_duplicates">Grupos de fijos duplicados</string>
     <string name="finanzas_plan_essential_total">Variables esenciales</string>

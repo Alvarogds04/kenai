@@ -55,6 +55,9 @@ class FinanzasLabelsTableTest {
         row("columnStatus", "finanzas_column_status"),
         row("columnCategory", "finanzas_column_category"),
         row("columnAccount", "finanzas_column_account"),
+        // F10: the account its movement belongs to, and its bank, each under its own label.
+        row("columnAccountName", "finanzas_column_account_name"),
+        row("columnBank", "finanzas_column_bank"),
         row("columnBalance", "finanzas_column_balance"),
         row("columnMonth", "finanzas_column_month"),
         row("columnCount", "finanzas_column_count"),
@@ -62,6 +65,8 @@ class FinanzasLabelsTableTest {
         row("columnExpense", "finanzas_column_expense"),
         row("columnNet", "finanzas_column_net"),
         row("columnPending", "finanzas_column_pending"),
+        // F9: the one sentence under the months list that says what `count` counts.
+        row("monthsCountMeaning", "finanzas_month_count_meaning"),
         row("columnKind", "finanzas_column_kind"),
         row("loading", "finanzas_state_loading"),
         row("noKey", "finanzas_state_no_key"),
@@ -91,6 +96,9 @@ class FinanzasLabelsTableTest {
         row("goalTotal", "finanzas_plan_goal_total"),
         row("incomeTotal", "finanzas_plan_income_total"),
         row("incomeSavings", "finanzas_plan_income_savings"),
+        // F11: `hasFixedIncome: false` is a fact the answer carries, so the page says it in its own two words.
+        row("incomeFixed", "finanzas_plan_income_fixed"),
+        row("noFixedIncome", "finanzas_plan_no_fixed_income"),
         row("fixedTotal", "finanzas_plan_fixed_total"),
         row("fixedDuplicates", "finanzas_plan_fixed_duplicates"),
         row("essentialTotal", "finanzas_plan_essential_total"),

@@ -449,6 +449,8 @@
     <string name="finanzas_column_status">Status</string>
     <string name="finanzas_column_category">Category</string>
     <string name="finanzas_column_account">Account kind</string>
+    <string name="finanzas_column_account_name">Account</string>
+    <string name="finanzas_column_bank">Bank</string>
     <string name="finanzas_column_balance">Balance</string>
     <string name="finanzas_column_month">Month</string>
     <string name="finanzas_column_count">Counted movements</string>
@@ -456,6 +458,7 @@
     <string name="finanzas_column_expense">Expenses</string>
     <string name="finanzas_column_net">Net</string>
     <string name="finanzas_column_pending">Pending</string>
+    <string name="finanzas_month_count_meaning">Counted movements is what adds up in each month: it leaves out transfers, investments and internal movements, so it can be fewer than the month\'s rows.</string>
     <string name="finanzas_column_kind">Kind</string>
     <string name="finanzas_page_plan_month">Plan · %1$s</string>
     <string name="finanzas_plan_column_figure">Concept</string>
@@ -469,6 +472,8 @@
     <string name="finanzas_plan_goal_total">Goal total</string>
     <string name="finanzas_plan_income_total">Fixed income</string>
     <string name="finanzas_plan_income_savings">Saved from income</string>
+    <string name="finanzas_plan_income_fixed">Fixed income recorded</string>
+    <string name="finanzas_plan_no_fixed_income">None recorded</string>
     <string name="finanzas_plan_fixed_total">Fixed expenses</string>
     <string name="finanzas_plan_fixed_duplicates">Duplicated fixed groups</string>
     <string name="finanzas_plan_essential_total">Essential variable</string>

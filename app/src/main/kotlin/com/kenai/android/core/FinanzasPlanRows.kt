@@ -31,6 +31,19 @@ interface FinanzasPlanLabels {
     val goalTotal: String
     val incomeTotal: String
     val incomeSavings: String
+
+    /**
+     * F11: the label of the row that says there is NO fixed income recorded. Drawn only when `income.hasFixedIncome` is
+     * `false`, because BOTH documents say that is what a `false` is for: the samples' README — «always boolean; `false` says the
+     * output must tell it» (`/home/alvaro/Apps/finanzas/odd/api-samples/README.md:230`) — and the producer's own KDoc —
+     * «`false` means no recurring income is flagged `fijo`: the output has to say it»
+     * (`/home/alvaro/Apps/finanzas/src/core/plan.ts:1071-1072`). «Ingresos fijos 0,00 €» alone only implies it.
+     */
+    val incomeFixed: String
+
+    /** F11: what that row says, in the app's own words and with no figure in it: the flag is a FACT the answer carries, not an
+     * amount, and a zero here would be the app inventing one (S2, S4). */
+    val noFixedIncome: String
     val fixedTotal: String
     val fixedDuplicates: String
     val essentialTotal: String
@@ -50,15 +63,27 @@ interface FinanzasPlanLabels {
 
     /**
      * `result.shortfallCents`, which the contract calls SIGNED and the sample answers `-23000`: the month's own outcome
-     * once the habitual non-essential spending is counted (in `plan.json` it is the very figure `noCutOutcomeCents` carries).
+     * once the habitual non-essential spending is counted, and it may carry a minus.
+     *
+     * **What the producer says it is** (`/home/alvaro/Apps/finanzas/src/core/plan.ts:1131-1147`, computed at `:2899-2904`):
+     * `room - nonEssentialTotal`. That is the SAME formula `result.noCutOutcomeCents` is built from
+     * (`noCutOutcomeCents = room - nonEssentialTotal`, `:2901`), so the two keys are ONE number: the page keeps two rows only
+     * because the contract names two keys, and never claims they can differ. An earlier wording said no sentence tied them;
+     * the producer's own formula does.
+     *
      * Its word is therefore an OUTCOME word and never one that says something is missing: a «falta» over a minus would say
      * two opposite things at once (F7's finding, `aSignedShortfallIsAnOutcomeAndOnlyThePositiveFigureKeepsTheMissingWord`).
      */
     val shortfall: String
 
     /**
-     * `result.shortfallWithNoFreeSpendingCents`, answered POSITIVE (`+2000` in `plan.json`) and drawn through `money` like the
-     * rest of `result.*`, which the contract says «may be negative»: the one figure of the block whose word says what it is.
+     * `result.shortfallWithNoFreeSpendingCents`: how much short the month is even with zero free spending — the producer's
+     * own meaning for the row, in this app's words.
+     *
+     * **What its formula guarantees** (`/home/alvaro/Apps/finanzas/src/core/plan.ts:1131-1147`, computed at `:2899-2904`):
+     * `max(0, -room)`, so it is NEVER negative, unlike `shortfallCents` above. A minus on this row would be an answer that
+     * breaks its own contract, and the row is drawn through `money` all the same, because the samples' per-key table calls
+     * the whole `result.*` block «may be negative» and the FAMILY — never the value in hand — picks the formatter entry (S10).
      */
     val shortfallNoFreeSpending: String
     val freeBeforeSpending: String
@@ -131,8 +156,10 @@ interface FinanzasPlanLabels {
  * their per-row figures have no app label, and the dashboard's plan window (C2b) shows the months one by one. The three
  * `answers.*` are OMITTED: they are the owner's answers to the plan's own questions, `null` in both samples, and the app has no
  * sentence for what one of their numbers means — three «desconocido» rows that say nothing would be worse than no row. The
- * booleans (`income.hasFixedIncome`, `goal.metaIncludesSavings`, `unknowns.metaSet`, `unknowns.fixedIncomeFlagged`) are not
- * drawn: a boolean has no app word here and is not a figure. `unknowns.baseMonthsRequested`/`baseMonthsUsed`,
+ * booleans (`goal.metaIncludesSavings`, `unknowns.metaSet`, `unknowns.fixedIncomeFlagged`) are not drawn: a boolean has no app
+ * word here and is not a figure. `income.hasFixedIncome` is the ONE boolean the page DOES draw (F11): it is not a figure either,
+ * so it is drawn as a sentence of the app's own and only when it is `false` — README `:230` and `plan.ts:1071-1072` both say a
+ * `false` «has to say it». `unknowns.baseMonthsRequested`/`baseMonthsUsed`,
  * `fixedGroupsNotCounted`, `partialBaseMonths` and `coverageGaps` are counts about the plan's own machinery, and the two
  * sentences that matter to the owner — the last month with data and the months without data — are drawn instead.
  */
@@ -211,6 +238,10 @@ object FinanzasPlanRows {
         private fun income() {
             magnitude(labels.incomeTotal, plan.income.totalCents)
             magnitude(labels.incomeSavings, plan.income.savingCents)
+            // F11: no fixed income is a FACT the answer carries, not a zero. Both documents say a `false` has to be told — the
+            // samples' README (`odd/api-samples/README.md:230`) and the producer (`src/core/plan.ts:1071-1072`) — so the page
+            // says it in its own words instead of leaving «Ingresos fijos 0,00 €» to imply it. A `true` adds no row at all.
+            if (!plan.income.hasFixedIncome) text(labels.incomeFixed, labels.noFixedIncome)
         }
 
         private fun fixed() {

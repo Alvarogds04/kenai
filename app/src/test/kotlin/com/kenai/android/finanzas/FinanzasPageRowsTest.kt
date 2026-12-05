@@ -74,6 +74,8 @@ class FinanzasPageRowsTest {
         override val columnStatus = "L-col-status"
         override val columnCategory = "L-col-category"
         override val columnAccount = "L-col-account"
+        override val columnAccountName = "L-col-account-name"
+        override val columnBank = "L-col-bank"
         override val columnBalance = "L-col-balance"
         override val columnMonth = "L-col-month"
         override val columnCount = "L-col-count"
@@ -82,6 +84,7 @@ class FinanzasPageRowsTest {
         override val columnNet = "L-col-net"
         override val columnPending = "L-col-pending"
         override val columnKind = "L-col-kind"
+        override val monthsCountMeaning = "L-months-count-meaning"
         override val loading = "L-loading"
         override val noKey = "L-no-key"
         override val keyUnreadable = "L-key-unreadable"
@@ -110,6 +113,8 @@ class FinanzasPageRowsTest {
         override val goalTotal = "P-goal-total"
         override val incomeTotal = "P-income-total"
         override val incomeSavings = "P-income-savings"
+        override val incomeFixed = "P-income-fixed"
+        override val noFixedIncome = "P-no-fixed-income"
         override val fixedTotal = "P-fixed-total"
         override val fixedDuplicates = "P-fixed-duplicates"
         override val essentialTotal = "P-essential-total"
@@ -344,7 +349,10 @@ class FinanzasPageRowsTest {
     @Test fun aMovementRowDrawsTheAnswersOwnLinesInOrder() {
         val view = rows(loaded())
         assertEquals(
-            listOf(L.columnDate, L.columnConcept, L.columnAmount, L.columnSign, L.columnStatus, L.columnCategory, L.columnAccount, L.columnBalance),
+            listOf(
+                L.columnDate, L.columnConcept, L.columnAmount, L.columnSign, L.columnStatus, L.columnCategory,
+                L.columnAccount, L.columnAccountName, L.columnBank, L.columnBalance,
+            ),
             view.header,
         )
         assertEquals(7, view.rows.size)
@@ -389,7 +397,8 @@ class FinanzasPageRowsTest {
         val unknown = line(view, 3, L.columnBalance)
         for (index in listOf(3, 4)) {
             assertEquals("row $index is the unknown word: ${view.rows[index]}", W.unknown, line(view, index, L.columnBalance))
-            assertEquals(8, view.rows[index].lines.size)
+            // F10: the ten lines of a row the answer filled — eight columns plus the account's name and its bank.
+            assertEquals(10, view.rows[index].lines.size)
         }
         // A real zero is a figure the answer carried, and it is drawn as one.
         val zero = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234, balance = 0)))))
@@ -508,11 +517,12 @@ class FinanzasPageRowsTest {
     // ── F14: a format character or half a pair is never part of the owner's data ──────────────────
 
     @Test fun bidiControlsAndLoneSurrogatesNeverReachALine() {
-        // The characters a reader cannot see: the bidi embeddings, overrides and isolates, the zero-width characters and the
-        // BOM. Each one would reorder or hide the owner's own text on the line, so none of them reaches a row.
+        // The characters a reader cannot see AND that reorder or hide the owner's own text: the bidi embeddings, overrides,
+        // isolates and marks, the zero-width space and the BOM. Each one would flip or hide the line around itself, so none of
+        // them reaches a row (R1-001/R3-002: a JOINER is not one of them — see the test below).
         val controls = listOf(
             "\u202A", "\u202B", "\u202C", "\u202D", "\u202E", "\u2066", "\u2067", "\u2068", "\u2069",
-            "\u200B", "\u200C", "\u200D", "\u200E", "\u200F", "\uFEFF",
+            "\u200B", "\u200E", "\u200F", "\u061C", "\uFEFF",
         )
         for (control in controls) {
             assertEquals("a control reached the line: $control", "Compra de ejemplo", FinanzasPageRows.shownData("Compra$control de ejemplo"))
@@ -551,6 +561,179 @@ class FinanzasPageRowsTest {
         assertEquals("", line(blank, 0, L.columnConcept))
     }
 
+    /**
+     * R1-001/R3-002 (F1): the strip took EVERY format character, so a name whose characters are joined by U+200D or U+200C —
+     * the sequence of an emoji like «👩‍💻», a Persian word with a zero-width non-joiner — arrived at the row split in two.
+     * The two joiners are part of the owner's text and stay BYTE for byte; the controls that reorder or hide a line still go.
+     */
+    @Test fun joinersInsideANameStayAndOnlyTheControlsThatReorderALineGo() {
+        // The whole sequence, not just its letters: the woman and the laptop are one character, joined by U+200D.
+        val programmer = "\uD83D\uDC69\u200D\uD83D\uDCBB"
+        assertEquals(5, programmer.length)
+        assertTrue("the joiner is in the fixture: $programmer", programmer.contains("\u200D"))
+        assertEquals("a joined emoji is the owner's text", programmer, FinanzasPageRows.shownData(programmer))
+        assertEquals(programmer, FinanzasPageRows.shownData("  $programmer  "))
+
+        // Persian: «می‌خواهم» carries a ZWNJ (U+200C) between its two parts, and the word is unreadable without it.
+        val persian = "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645"
+        assertTrue("the non-joiner is in the fixture: $persian", persian.contains("\u200C"))
+        assertEquals("a zero-width non-joiner is the owner's text", persian, FinanzasPageRows.shownData(persian))
+
+        // Both arrive at a row as they are: a concept with a joined emoji, and a category name with a ZWNJ.
+        val view = rows(view(FinanzasReadState.Loaded(movementsOf(
+            movement(-1, concept = "Compré un $programmer", category = persian),
+        ))))
+        assertEquals("Compré un $programmer", line(view, 0, L.columnConcept))
+        assertEquals(persian, line(view, 0, L.columnCategory))
+
+        // A name that is a joined sequence and nothing else is NOT blank: the joiner is text the owner wrote, so the line is
+        // drawn and the joined list keeps it instead of dropping a name the owner can see.
+        assertEquals(programmer, FinanzasPageRows.shownData(programmer))
+        assertNotEquals("", FinanzasPageRows.shownData(programmer))
+
+        // The controls that DO reorder or hide the line still go, one by one, and around the joiner too: both rules at once.
+        for (control in listOf("\u202E", "\u2067", "\u200E", "\u200B", "\uFEFF", "\u061C")) {
+            assertEquals(
+                "a control next to a joined emoji reached the line: $control",
+                programmer,
+                FinanzasPageRows.shownData("$control$programmer$control"),
+            )
+            assertEquals("a control next to a ZWNJ reached the line: $control", persian, FinanzasPageRows.shownData("$control$persian"))
+        }
+        // And a value that is nothing but the stripped controls is still the empty string, exactly as before this change.
+        assertEquals("", FinanzasPageRows.shownData("\u202A\u2066\u200B\uFEFF\u200E"))
+        val blank = rows(view(FinanzasReadState.Loaded(movementsOf(
+            movement(-1, concept = "\u202A\u2066\u200B\uFEFF"),
+        ))))
+        assertEquals("", line(blank, 0, L.columnConcept))
+    }
+
+    // ── F10: a movement says which account it belongs to, when the answer names one ────────────────
+
+    /**
+     * F10: the page drew every row's balance but never the account it belongs to, and its only account column is the KIND —
+     * «cuenta» on every row of the sample — so a month with several accounts showed balances nobody could attribute. The
+     * account's name and its bank are the answer's own data (`movements[].accountName`, `movements[].bank`, the samples'
+     * field table `README.md:183-184`; the producer's `MovementRow` is «already joined with its account and category»,
+     * `src/core/movements.ts:93-104`), so they are drawn as data, through the same `shownData` rule, and only when the answer
+     * carries one: a `null` draws no line at all, and neither does a value that is blank once cleaned.
+     */
+    @Test fun aMovementRowNamesTheAccountItBelongsToAndDrawsNoLineWhenTheAnswerHasNone() {
+        // The sample's own two values, under their own labels, between the kind and the balance.
+        val view = rows(loaded())
+        assertEquals(
+            listOf(
+                L.columnDate, L.columnConcept, L.columnAmount, L.columnSign, L.columnStatus, L.columnCategory,
+                L.columnAccount, L.columnAccountName, L.columnBank, L.columnBalance,
+            ),
+            view.header,
+        )
+        assertEquals("Cuenta corriente de ejemplo", line(view, 0, L.columnAccountName))
+        assertEquals("Banco Ejemplo", line(view, 0, L.columnBank))
+        // Data is not translated: the same two values in the other language, under the app's label for that language.
+        val english = rows(loaded(locale = en))
+        assertEquals("Cuenta corriente de ejemplo", line(english, 0, L.columnAccountName))
+        assertEquals("Banco Ejemplo", line(english, 0, L.columnBank))
+        // Every row of the sample carries both, and neither is ever the account KIND's word — the misattribution F10 found.
+        for (index in view.rows.indices) {
+            assertEquals("Cuenta corriente de ejemplo", line(view, index, L.columnAccountName))
+            assertEquals("Banco Ejemplo", line(view, index, L.columnBank))
+            assertNotEquals(W.accountCuenta, line(view, index, L.columnAccountName))
+        }
+
+        // No value, no line: a label is not drawn over a blank, and a `null` is «the answer did not say», not «say nothing».
+        val bare = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234)))))
+        assertEquals(8, bare.rows[0].lines.size)
+        assertTrue("no account line without an account", bare.rows[0].lines.none { it.label == L.columnAccountName })
+        assertTrue("no bank line without a bank", bare.rows[0].lines.none { it.label == L.columnBank })
+        // One of the two is one line: the fields are separate facts and neither pulls the other in.
+        val onlyName = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234).copy(accountName = "Cuenta de ejemplo")))))
+        assertEquals("Cuenta de ejemplo", line(onlyName, 0, L.columnAccountName))
+        assertTrue(onlyName.rows[0].lines.none { it.label == L.columnBank })
+
+        // The owner's data goes through the SAME rule a concept does: controls dropped (a joined emoji survives whole, F1), a
+        // long name cut at 80 with the ellipsis, a value that is nothing but controls is no line at all.
+        val hostile = rows(view(FinanzasReadState.Loaded(movementsOf(
+            movement(-1234).copy(accountName = "\u202E" + "x".repeat(400), bank = "Banco\u200B Ejemplo\uD800"),
+        ))))
+        assertEquals("x".repeat(80) + "…", line(hostile, 0, L.columnAccountName))
+        assertEquals("Banco Ejemplo", line(hostile, 0, L.columnBank))
+        val joined = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234).copy(accountName = "Cuenta \uD83D\uDC69\u200D\uD83D\uDCBB")))))
+        assertEquals("Cuenta \uD83D\uDC69\u200D\uD83D\uDCBB", line(joined, 0, L.columnAccountName))
+        val blank = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234).copy(accountName = "\u202E\u200B", bank = "  ")))))
+        assertEquals(8, blank.rows[0].lines.size)
+    }
+
+    // ── F9: the months page says what its own count counts ───────────────────────────────────────
+
+    /**
+     * F9: April 2026 is listed as `<Movimientos contados> 0` although it HAS rows — only internal ones — and nothing on the
+     * page said that `count` leaves internal, transfer and investment rows out. The samples' README names it
+     * (`README.md:140-160`, per-key table `:201`) and so does the producer (`src/core/movements.ts:612-621`), so the page says
+     * it once, under the list, in its own words.
+     */
+    @Test fun theMonthsPageExplainsUnderTheListWhatItsCountLeavesOut() {
+        val view = rows(loaded(FinanzasPage.MESES))
+        assertEquals(L.monthsCountMeaning, view.note)
+        // A sentence, not a figure: it says what the count counts, never how much.
+        assertTrue("the explanation carries no figure", view.note!!.none { it.isDigit() })
+        // UNDER the list: the rows are all there, and the sentence is the page's note, never a row of the answer.
+        assertEquals(4, view.rows.size)
+        assertTrue("the note is not a row", view.rows.none { row -> row.lines.any { it.value == L.monthsCountMeaning } })
+        // The case that needs it: `meses.json`'s 2026-04, a month of internal rows listed with a count of zero (S2, S9).
+        assertEquals("0", line(view, 0, L.columnCount))
+        // Both languages carry the sentence (it is a label, not data, so the same fake member answers both).
+        assertEquals(L.monthsCountMeaning, rows(loaded(FinanzasPage.MESES, en)).note)
+        // NOT drawn when there are no months to explain: the page's own «sin meses» sentence takes the one note slot.
+        val none = rows(view(FinanzasReadState.Empty(FinanzasAnswer.Months(months("empty-db-meses.json"))), FinanzasPage.MESES))
+        assertEquals(W.noMonths, none.note)
+        // Nor on a page that was not asked yet, nor on the other two list pages, nor when the read brought more rows than shown.
+        assertEquals(null, rows(view(FinanzasReadState.NotAsked, FinanzasPage.MESES)).note)
+        assertEquals(null, rows(loaded()).note)
+        assertEquals(null, rows(loaded(FinanzasPage.CATEGORIAS)).note)
+        val more = rows(view(FinanzasReadState.MoreThanShown(FinanzasAnswer.Months(months("meses.json"))), FinanzasPage.MESES))
+        assertEquals(L.moreThanShown(4), more.note)
+    }
+
+    /**
+     * F9/F10 in the CATALOGUE's own words, in both languages: a labels implementation delegated to C1's fake except for the
+     * three new members, which read the catalogue — run through the public presenter, so the note and the two column labels the
+     * owner reads are the exact strings the app ships, not the fake's, and neither language is a copy of the other.
+     */
+    @Test fun theMonthsNoteAndTheTwoAccountColumnsAreTheCataloguesExactWordsInBothLanguages() {
+        val english = catalogue("../i18n/app-strings.json")
+        val spanish = catalogue("../i18n/app-strings.es.json")
+        for ((locale, strings) in listOf(es to spanish, en to english)) {
+            val labels = object : FinanzasLabels by L {
+                override val columnAccountName = strings.getValue("finanzas_column_account_name")
+                override val columnBank = strings.getValue("finanzas_column_bank")
+                override val monthsCountMeaning = strings.getValue("finanzas_month_count_meaning")
+            }
+            val monthsPage = rows(
+                FinanzasPageRows.of(
+                    FinanzasReadState.Loaded(FinanzasAnswer.Months(months("meses.json"))),
+                    FinanzasPage.MESES, locale, W, labels, P, D,
+                ),
+            )
+            assertEquals(strings.getValue("finanzas_month_count_meaning"), monthsPage.note)
+            assertTrue("no figure in the note: ${monthsPage.note}", monthsPage.note!!.none { it.isDigit() })
+            val movementsPage = rows(
+                FinanzasPageRows.of(
+                    FinanzasReadState.Loaded(answerFor(FinanzasPage.MOVIMIENTOS)),
+                    FinanzasPage.MOVIMIENTOS, locale, W, labels, P, D,
+                ),
+            )
+            val account = movementsPage.rows[0].lines.single { it.value == "Cuenta corriente de ejemplo" }
+            val bank = movementsPage.rows[0].lines.single { it.value == "Banco Ejemplo" }
+            assertEquals(strings.getValue("finanzas_column_account_name"), account.label)
+            assertEquals(strings.getValue("finanzas_column_bank"), bank.label)
+        }
+        // Two languages, three sentences, no pair equal: a copy-paste between them fails here.
+        for (key in listOf("finanzas_month_count_meaning", "finanzas_column_account_name", "finanzas_column_bank")) {
+            assertNotEquals("$key is the same in both languages", spanish.getValue(key), english.getValue(key))
+        }
+    }
+
     @Test fun anUnknownEnumNeverReachesTheOutput() {
         val sentinel = "ZZRAWZZ"
         val weird = movement(-1).copy(status = FinanzasRowStatus.Unknown(sentinel), accountKind = sentinel, categoryKind = FinanzasKind.Unknown(sentinel))
@@ -575,6 +758,8 @@ class FinanzasPageRowsTest {
             listOfNotNull(
                 m.date,
                 m.concept,
+                m.accountName,
+                m.bank,
                 FinanzasFormat.movementAmount(m, es, W).text,
                 FinanzasFormat.money(m.balanceCents, es, W).text,
             )
@@ -653,6 +838,16 @@ class FinanzasPageRowsTest {
             "finanzas_page_dashboard" to ("Dashboard" to "Panel"),
             "finanzas_page_dashboard_month" to ("Dashboard · %1\$s" to "Panel · %1\$s"),
             "finanzas_column_pending" to ("Pending" to "Pendientes"),
+            // F10: the account and its bank, each under its own label — the kind column stays what it is.
+            "finanzas_column_account_name" to ("Account" to "Cuenta"),
+            "finanzas_column_bank" to ("Bank" to "Banco"),
+            // F9: what `count` leaves out, in the app's own words: the sentence the months page carries under its list.
+            "finanzas_month_count_meaning" to (
+                "Counted movements is what adds up in each month: it leaves out transfers, investments and internal " +
+                    "movements, so it can be fewer than the month's rows." to
+                    "Movimientos contados es lo que suma en cada mes: deja fuera los traspasos, las inversiones y los " +
+                    "movimientos internos, por eso puede ser menor que las filas del mes."
+                ),
             "finanzas_result_refused" to ("Finanzas refused the request." to "Finanzas rechazó la petición."),
         )
         for ((key, pair) in expected) {

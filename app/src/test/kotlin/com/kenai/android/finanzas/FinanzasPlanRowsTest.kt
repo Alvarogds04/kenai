@@ -76,6 +76,8 @@ class FinanzasPlanRowsTest {
         override val goalTotal = "P-goal-total"
         override val incomeTotal = "P-income-total"
         override val incomeSavings = "P-income-savings"
+        override val incomeFixed = "P-income-fixed"
+        override val noFixedIncome = "P-no-fixed-income"
         override val fixedTotal = "P-fixed-total"
         override val fixedDuplicates = "P-fixed-duplicates"
         override val essentialTotal = "P-essential-total"
@@ -130,6 +132,8 @@ class FinanzasPlanRowsTest {
         override val columnStatus = "L-col-status"
         override val columnCategory = "L-col-category"
         override val columnAccount = "L-col-account"
+        override val columnAccountName = "L-col-account-name"
+        override val columnBank = "L-col-bank"
         override val columnBalance = "L-col-balance"
         override val columnMonth = "L-col-month"
         override val columnCount = "L-col-count"
@@ -138,6 +142,7 @@ class FinanzasPlanRowsTest {
         override val columnNet = "L-col-net"
         override val columnPending = "L-col-pending"
         override val columnKind = "L-col-kind"
+        override val monthsCountMeaning = "L-months-count-meaning"
         override val loading = "L-loading"
         override val noKey = "L-no-key"
         override val keyUnreadable = "L-key-unreadable"
@@ -238,7 +243,9 @@ class FinanzasPlanRowsTest {
      * the sample's −23000) next to «Falta sin gasto libre: 20,00 €» (`shortfallWithNoFreeSpendingCents`, +2000). The signed
      * field is the month's own no-cut OUTCOME (it is the very figure `noCutOutcomeCents` answers, −23000), so it says so; the
      * word «falta» stays on the figure the answer carries positive, and no row is dropped: the samples' per-key table lists
-     * the two keys separately and no contract sentence ties one to the other, so both are drawn.
+     * the two keys separately, and the producer's own formula (`src/core/plan.ts:1131-1147`, computed at `:2899-2904`) builds
+     * BOTH from `room - nonEssentialTotal` — one number under two keys, which is why the two rows carry the same value here and
+     * why neither row may claim the other is gone.
      */
     @Test fun aSignedShortfallIsAnOutcomeAndOnlyThePositiveFigureKeepsTheMissingWord() {
         fun saysMissing(text: String): Boolean = listOf("falta", "shortfall").any { text.contains(it, ignoreCase = true) }
@@ -416,6 +423,59 @@ class FinanzasPlanRowsTest {
             figures(view).filter { it !in allowed },
         )
         assertTrue("the page draws figures, so the check is not vacuous", figures(view).size >= 40)
+    }
+
+    // ── F11: no fixed income is a fact the answer carries, and the page says it ──────────────────
+
+    /**
+     * F11: `income.hasFixedIncome: false` was only IMPLIED — «Ingresos fijos 0,00 €» — and both documents say a `false` has to
+     * be told: the samples' README (`README.md:230`, «always boolean; `false` says the output must tell it») and the producer's
+     * own KDoc (`src/core/plan.ts:1071-1072`, «`false` means no recurring income is flagged `fijo`: the output has to say it»).
+     * The row is the app's own sentence, carries no figure, and is drawn ONLY when the flag is false.
+     */
+    @Test fun whenTheAnswerSaysThereIsNoFixedIncomeThePageSaysItInItsOwnWords() {
+        val empty = plan("empty-db-plan.json")
+        assertFalse(empty.income.hasFixedIncome)
+        val view = rows(FinanzasReadState.Loaded(FinanzasAnswer.Plan(empty)))
+        // One row: the label and the sentence, both the app's own (L6), and no figure in the sentence.
+        assertEquals(P.noFixedIncome, valueOf(view, P.incomeFixed))
+        assertTrue("the sentence carries no figure", P.noFixedIncome.none { it.isDigit() })
+        // The same row in the other language: the catalogue is pinned below, row for row.
+        assertEquals(P.noFixedIncome, valueOf(rows(FinanzasReadState.Loaded(FinanzasAnswer.Plan(empty)), en), P.incomeFixed))
+        // The figure of the block is untouched: the answer's own zero is still drawn as a zero (S2, S4).
+        assertEquals("0,00 €", valueOf(view, P.incomeTotal))
+        // NOT drawn when the answer carries fixed income: `plan.json` answers `true`, and its pinned page has no such row.
+        assertTrue(march().income.hasFixedIncome)
+        assertTrue("no row when there IS fixed income", loaded().rows.none { row -> row.lines.any { it.label == P.incomeFixed } })
+        assertTrue("no row in the other language either", loaded(en).rows.none { row -> row.lines.any { it.label == P.incomeFixed } })
+        // And the row sits with the income block: right after the two income totals, before the fixed expenses.
+        val order = pairs(view).map { it.first }
+        assertEquals(P.incomeFixed, order[order.indexOf(P.incomeSavings) + 1])
+        assertEquals(P.fixedTotal, order[order.indexOf(P.incomeFixed) + 1])
+    }
+
+    /**
+     * F11 in the CATALOGUE's own words, both languages: the page is drawn with a labels implementation delegated to C2's fake
+     * except for this row's two members, which read the catalogue — so what the owner reads is the exact string the app ships,
+     * the label is not the income total's label, and neither language is a copy of the other.
+     */
+    @Test fun theNoFixedIncomeRowIsTheCataloguesExactWordsInBothLanguages() {
+        val english = catalogue("../i18n/app-strings.json")
+        val spanish = catalogue("../i18n/app-strings.es.json")
+        val empty = plan("empty-db-plan.json")
+        for ((locale, strings) in listOf(es to spanish, en to english)) {
+            val labels = object : FinanzasPlanLabels by P {
+                override val incomeFixed = strings.getValue("finanzas_plan_income_fixed")
+                override val noFixedIncome = strings.getValue("finanzas_plan_no_fixed_income")
+            }
+            val page = FinanzasPlanRows.of(empty, locale, W, L, labels)
+            val row = page.rows.single { it.lines.single().value == strings.getValue("finanzas_plan_no_fixed_income") }
+            assertEquals(strings.getValue("finanzas_plan_income_fixed"), row.lines.single().label)
+            assertTrue("the sentence carries no figure: ${row.lines.single().value}", row.lines.single().value.none { it.isDigit() })
+        }
+        // The two languages say it differently, and the row is not the figure's label under another spelling.
+        assertNotEquals(spanish.getValue("finanzas_plan_no_fixed_income"), english.getValue("finanzas_plan_no_fixed_income"))
+        assertNotEquals(spanish.getValue("finanzas_plan_income_total"), spanish.getValue("finanzas_plan_income_fixed"))
     }
 
     // ── S10: which formatter entry each family got, and why ───────────────────────────────────────
@@ -699,10 +759,28 @@ class FinanzasPlanRowsTest {
             "finanzas_page_plan_month" to ("Plan · %1\$s" to "Plan · %1\$s"),
             "finanzas_plan_category_tier" to ("Tier · %1\$s" to "Nivel · %1\$s"),
             "finanzas_plan_column_figure" to ("Concept" to "Concepto"),
+            // F11: `hasFixedIncome: false` said in the app's own words. The label is NOT the income total's label — that is
+            // the whole point: «Ingresos fijos 0,00 €» only implied the fact (README `:230`, `plan.ts:1071-1072`).
+            "finanzas_plan_income_fixed" to ("Fixed income recorded" to "Ingresos fijos registrados"),
+            "finanzas_plan_no_fixed_income" to ("None recorded" to "No hay ninguno registrado"),
         )
         for ((key, pair) in expected) {
             assertEquals("$key (en)", pair.first, english[key])
             assertEquals("$key (es)", pair.second, spanish[key])
+        }
+        // F11: the new row is not the income total's label under another spelling — that label is exactly what only IMPLIED
+        // the fact — and neither of its two strings carries a figure: the flag is a fact, not an amount (S2, S4).
+        assertNotEquals(
+            "the fixed-income row reused the total's label, so it would still only imply the fact",
+            spanish.getValue("finanzas_plan_income_total"),
+            spanish.getValue("finanzas_plan_income_fixed"),
+        )
+        for (key in listOf("finanzas_plan_income_fixed", "finanzas_plan_no_fixed_income")) {
+            for ((name, strings) in mapOf("app-strings.json" to english, "app-strings.es.json" to spanish)) {
+                val text = strings.getValue(key)
+                assertTrue("$name/$key is blank", text.isNotBlank())
+                assertTrue("$name/$key carries a figure: $text", text.none { it.isDigit() })
+            }
         }
         // L6: the notice is the app's own sentence and names nothing of finanzas' prose, and the two languages say it
         // differently — so a copy-paste between them fails.
