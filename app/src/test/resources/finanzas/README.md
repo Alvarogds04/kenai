@@ -14,6 +14,9 @@ del dueño para producirlas. Ninguna cifra de aquí es real.
 T2b (la mitad del plan) añade `plan.json` y `empty-db-plan.json`, copiados
 igual y de la misma carpeta.
 
+T2c (la mitad del panel) añade `dashboard.json`, `dashboard-sin-datos.json` y
+`empty-db-dashboard.json`, copiados igual y de la misma carpeta.
+
 Cada uno es idéntico, byte a byte, al fichero del mismo nombre de
 `finanzas/odd/api-samples/` (generado el 4 Dec; todos contestaron `200`).
 

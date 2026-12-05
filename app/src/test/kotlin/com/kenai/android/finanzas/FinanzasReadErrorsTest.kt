@@ -11,8 +11,9 @@ import org.junit.Test
 
 /**
  * KN-38 T2a, S7: every read route classifies its failures with KN-37's human-approved table and nothing looser. The
- * classification is PER STATUS, not per route, so the same table is run against every read route (T2b added `/plan` to the
- * same table instead of copying it): a route that answered differently would break the owner's one sentence for a cause.
+ * classification is PER STATUS, not per route, so the same table is run against every read route (T2b added `/plan` and T2c
+ * `/dashboard` to the same table instead of copying it): a route that answered differently would break the owner's one
+ * sentence for a cause.
  *
  * Nothing is decided from a body beyond the envelope: a `429` whose body says `unauthorized` is still a wait, a `403` whose
  * body says `unauthorized` is still Cloudflare Access, and the English text of a `400` is never carried anywhere — the app
@@ -36,10 +37,11 @@ class FinanzasReadErrorsTest {
             Route.MESES -> read.meses(base, credentials)
             Route.CATEGORIAS -> read.categorias(base, credentials)
             Route.PLAN -> read.plan(base, credentials)
+            Route.DASHBOARD -> read.dashboard(base, credentials, FinanzasMonth.parse("2026-03")!!)
         }
     }
 
-    private enum class Route { MOVIMIENTOS, MESES, CATEGORIAS, PLAN }
+    private enum class Route { MOVIMIENTOS, MESES, CATEGORIAS, PLAN, DASHBOARD }
 
     /** One row of the table: the shape of the answer and what every route says about it. */
     private data class Case(val name: String, val response: FinanzasResponse, val expected: String)
@@ -131,6 +133,7 @@ class FinanzasReadErrorsTest {
         assertEquals("meses", "loaded", label(answer(Route.MESES, FinanzasResponse(200, Fixtures.text("meses.json")))))
         assertEquals("categorias", "loaded", label(answer(Route.CATEGORIAS, FinanzasResponse(200, Fixtures.text("categorias.json")))))
         assertEquals("plan", "loaded", label(answer(Route.PLAN, FinanzasResponse(200, Fixtures.text("plan.json")))))
+        assertEquals("dashboard", "loaded", label(answer(Route.DASHBOARD, FinanzasResponse(200, Fixtures.text("dashboard.json")))))
     }
 
     private companion object {

@@ -1,0 +1,181 @@
+{
+  "ok": true,
+  "data": {
+    "plan": {
+      "month": "2026-12",
+      "beforeStart": false,
+      "afterEnd": false,
+      "hasGoal": false,
+      "goalCents": 0,
+      "goalMonths": 6,
+      "metaIncludesSavings": true,
+      "savingCents": 0,
+      "positionInGoal": 1,
+      "roomCents": 0,
+      "gapCents": 0,
+      "optimisticSavingCents": 0,
+      "unclassifiedMedianCents": 0,
+      "possibleSavingCents": 0,
+      "reservedCents": 0,
+      "freeBeforeSpendingCents": 0,
+      "noCutOutcomeCents": 0,
+      "withCutsOutcomeCents": 0,
+      "distanceToGoalCents": null,
+      "noDataYet": true,
+      "openQuestionsCount": 0,
+      "months": [
+        {
+          "month": "2026-12",
+          "metaCents": 0,
+          "reservedCents": 0,
+          "roomCents": 0,
+          "gapCents": 0,
+          "optimisticSavingCents": 0,
+          "unclassifiedMedianCents": 0,
+          "possibleSavingCents": 0,
+          "freeBeforeSpendingCents": 0,
+          "noCutOutcomeCents": 0,
+          "withCutsOutcomeCents": 0,
+          "distanceToGoalCents": null,
+          "noDataYet": true
+        },
+        {
+          "month": "2027-01",
+          "metaCents": 0,
+          "reservedCents": 0,
+          "roomCents": 0,
+          "gapCents": 0,
+          "optimisticSavingCents": 0,
+          "unclassifiedMedianCents": 0,
+          "possibleSavingCents": 0,
+          "freeBeforeSpendingCents": 0,
+          "noCutOutcomeCents": 0,
+          "withCutsOutcomeCents": 0,
+          "distanceToGoalCents": null,
+          "noDataYet": true
+        },
+        {
+          "month": "2027-02",
+          "metaCents": 0,
+          "reservedCents": 0,
+          "roomCents": 0,
+          "gapCents": 0,
+          "optimisticSavingCents": 0,
+          "unclassifiedMedianCents": 0,
+          "possibleSavingCents": 0,
+          "freeBeforeSpendingCents": 0,
+          "noCutOutcomeCents": 0,
+          "withCutsOutcomeCents": 0,
+          "distanceToGoalCents": null,
+          "noDataYet": true
+        },
+        {
+          "month": "2027-03",
+          "metaCents": 0,
+          "reservedCents": 0,
+          "roomCents": 0,
+          "gapCents": 0,
+          "optimisticSavingCents": 0,
+          "unclassifiedMedianCents": 0,
+          "possibleSavingCents": 0,
+          "freeBeforeSpendingCents": 0,
+          "noCutOutcomeCents": 0,
+          "withCutsOutcomeCents": 0,
+          "distanceToGoalCents": null,
+          "noDataYet": true
+        },
+        {
+          "month": "2027-04",
+          "metaCents": 0,
+          "reservedCents": 0,
+          "roomCents": 0,
+          "gapCents": 0,
+          "optimisticSavingCents": 0,
+          "unclassifiedMedianCents": 0,
+          "possibleSavingCents": 0,
+          "freeBeforeSpendingCents": 0,
+          "noCutOutcomeCents": 0,
+          "withCutsOutcomeCents": 0,
+          "distanceToGoalCents": null,
+          "noDataYet": true
+        },
+        {
+          "month": "2027-05",
+          "metaCents": 0,
+          "reservedCents": 0,
+          "roomCents": 0,
+          "gapCents": 0,
+          "optimisticSavingCents": 0,
+          "unclassifiedMedianCents": 0,
+          "possibleSavingCents": 0,
+          "freeBeforeSpendingCents": 0,
+          "noCutOutcomeCents": 0,
+          "withCutsOutcomeCents": 0,
+          "distanceToGoalCents": null,
+          "noDataYet": true
+        }
+      ],
+      "progress": {
+        "month": "2026-12",
+        "day": 4,
+        "daysInMonth": 31,
+        "started": true,
+        "lines": [],
+        "withoutCap": {
+          "spentCents": 0,
+          "label": "Sin categoría · sin clasificar"
+        },
+        "noDataYet": true
+      }
+    },
+    "month": "2026-12",
+    "monthSource": "default",
+    "baseMonths": [],
+    "headline": {
+      "month": "2026-12",
+      "monthSource": "default",
+      "availableToSpendCents": 0,
+      "marginAfterVariableCents": 0,
+      "variableEstimateCents": 0,
+      "startingLiquidCents": 0,
+      "countedIncomeCents": 0,
+      "committedCents": 0,
+      "verdict": "positive"
+    },
+    "series": [],
+    "categories": {
+      "month": "2026-12",
+      "baseMonths": [],
+      "lines": [],
+      "otherCount": 0,
+      "distinctCategories": 0,
+      "totalCents": 0
+    },
+    "cashflow": [],
+    "debts": {
+      "items": [],
+      "totalOutstandingCents": 0,
+      "monthlyInstallmentsCents": 0,
+      "unknownCount": 0
+    },
+    "cards": [],
+    "position": {
+      "tengoCents": 0,
+      "tengoUnknownCount": 0,
+      "deboCents": 0,
+      "deboUnknownCount": 0,
+      "netoCents": 0,
+      "porPercibirCents": 0,
+      "porPercibirUnknownCount": 0,
+      "netoIncomplete": false
+    },
+    "dataQuality": {
+      "pendingMovements": 0,
+      "accountsWithoutBalance": [],
+      "unverifiedDebts": [],
+      "partialMonths": [],
+      "incompleteMonths": [],
+      "cardsWithoutDeclaredDebt": 0
+    }
+  }
+}

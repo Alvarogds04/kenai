@@ -33,6 +33,7 @@ object FinanzasReadRequest {
     const val MESES_PATH = "/api/v1/meses"
     const val CATEGORIAS_PATH = "/api/v1/categorias"
     const val PLAN_PATH = "/api/v1/plan"
+    const val DASHBOARD_PATH = "/api/v1/dashboard"
 
     /** Q9: `incluirInternos` defaults to true on the server, so the app sends it explicitly and the rows never depend on a default. */
     const val INCLUDING_INTERNAL = "incluirInternos=1"
@@ -49,6 +50,13 @@ object FinanzasReadRequest {
      * movements page's month, and there is no month here to validate.
      */
     fun plan(): String = PLAN_PATH
+
+    /**
+     * Q10, S11: the app always sends `mes` in the pages that choose the month, and `/dashboard` is one of them (the other is
+     * `/movimientos`), so the dashboard is NEVER asked without a month and never depends on the server's default. The month is
+     * the same validated [FinanzasMonth] `/movimientos` appends, and no other query — not even the internal flag — is sent.
+     */
+    fun dashboard(month: FinanzasMonth): String = "$DASHBOARD_PATH?mes=${month.value}"
 }
 
 /**
@@ -62,9 +70,9 @@ fun interface FinanzasReadTransport {
 }
 
 /**
- * The read client of the movimientos, months, categories and plan routes (KN-38 T2a, T2b): one call per action, no retry, no
- * timer, no cache and nothing written anywhere. It decodes what arrived and hands the caller a [FinanzasReadResult]; it
- * formats no figure and reconciles none of them, because the bytes are the answer (S9, S10).
+ * The read client of the movimientos, months, categories, plan and dashboard routes (KN-38 T2a, T2b, T2c): one call per action,
+ * no retry, no timer, no cache and nothing written anywhere. It decodes what arrived and hands the caller a
+ * [FinanzasReadResult]; it formats no figure and reconciles none of them, because the bytes are the answer (S9, S10).
  *
  * A failure to reach finanzas — no network, DNS, a timeout, a TLS failure, an address that cannot be opened — is
  * [FinanzasReadResult.Offline] and never a crash of the app.
@@ -93,6 +101,20 @@ class FinanzasRead(private val transport: FinanzasReadTransport) {
      */
     fun plan(base: FinanzasBaseUrl, credentials: FinanzasCredentials): FinanzasReadResult<FinanzasPlan> =
         read(base, credentials, FinanzasReadRequest.plan(), FinanzasPlanDecode::plan)
+
+    /**
+     * The dashboard of [typed], or [FinanzasReadResult.BadMonth] without asking anything when it is not `YYYY-MM`: the same
+     * validation `/movimientos` uses (Q10, S11), never a raw user string in the query.
+     */
+    fun dashboard(base: FinanzasBaseUrl, credentials: FinanzasCredentials, typed: String): FinanzasReadResult<FinanzasDashboard> =
+        FinanzasMonth.parse(typed)?.let { dashboard(base, credentials, it) } ?: FinanzasReadResult.BadMonth
+
+    /**
+     * The dashboard of [month], always asked WITH `mes` (Q10, S11) and with no other query. The inner `plan` block follows the
+     * server's clock, not this month, and [FinanzasDashboard.planOfNow] says so.
+     */
+    fun dashboard(base: FinanzasBaseUrl, credentials: FinanzasCredentials, month: FinanzasMonth): FinanzasReadResult<FinanzasDashboard> =
+        read(base, credentials, FinanzasReadRequest.dashboard(month), FinanzasDashboardDecode::dashboard)
 
     /**
      * One read, one answer: the transport is called exactly once and [FinanzasReadErrors] decides what came back. Only a

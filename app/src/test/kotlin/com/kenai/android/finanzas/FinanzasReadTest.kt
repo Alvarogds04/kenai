@@ -51,7 +51,7 @@ internal class FakeRead(private val answer: () -> FinanzasResponse) : FinanzasRe
 
 /**
  * The fixtures of `app/src/test/resources/finanzas/`, read from the classpath (the test source set's resources directory,
- * which no other test of this project used before). All of them are SYNTHETIC end to end: the seven named `SAMPLES` are the
+ * which no other test of this project used before). All of them are SYNTHETIC end to end: the twelve named `SAMPLES` are the
  * samples of 4 Dec copied byte for byte, and every file the server cannot produce is hand-written and says `sintetico` in
  * its name. Nothing of the owner is in any of them (the guard at the end of `FinanzasReadTest` proves it).
  */
@@ -66,6 +66,9 @@ internal object Fixtures {
         "empty-db-movimientos.json",
         "plan.json",
         "empty-db-plan.json",
+        "dashboard.json",
+        "dashboard-sin-datos.json",
+        "empty-db-dashboard.json",
     )
 
     fun text(name: String): String = requireNotNull(javaClass.classLoader?.getResourceAsStream("finanzas/$name")) {
