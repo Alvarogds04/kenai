@@ -1,0 +1,39 @@
+{
+  "ok": true,
+  "data": {
+    "months": [
+      {
+        "month": "2026-04",
+        "count": 0,
+        "incomeCents": 0,
+        "expenseCents": 0,
+        "netCents": 0,
+        "pending": 0
+      },
+      {
+        "month": "2026-03",
+        "count": 6,
+        "incomeCents": 250000,
+        "expenseCents": 104234,
+        "netCents": 145766,
+        "pending": 1
+      },
+      {
+        "month": "2026-02",
+        "count": 5,
+        "incomeCents": 250000,
+        "expenseCents": 84800,
+        "netCents": 165200,
+        "pending": 1
+      },
+      {
+        "month": "2026-01",
+        "count": 4,
+        "incomeCents": 250000,
+        "expenseCents": 39100,
+        "netCents": 210900,
+        "pending": 1
+      }
+    ]
+  }
+}

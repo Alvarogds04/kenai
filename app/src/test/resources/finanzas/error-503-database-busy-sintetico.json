@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "database_busy",
+    "message": "la base de datos de ejemplo esta ocupada"
+  }
+}

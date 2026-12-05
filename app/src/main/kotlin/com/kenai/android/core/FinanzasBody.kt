@@ -3,6 +3,8 @@ package com.kenai.android.core
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import org.json.JSONException
+import org.json.JSONObject
 
 /**
  * Which answer of finanzas carries a body this app reads, how much of it, how long it may take and how deep it may nest
@@ -38,6 +40,26 @@ object FinanzasBody {
 
     /** Only `200` is read: the status alone is the answer of every other one. */
     fun carriesBody(status: Int): Boolean = status == 200
+
+    /**
+     * The envelope of a success answer — the object under `data` — or `null` when the body is not one this app reads: over
+     * [MAX_BYTES], nested deeper than [MAX_NESTING], not JSON, an `ok` that is not the JSON boolean `true` (a string «true», a
+     * `1` or a `null` is not this contract's flag), or no object under `data` at all.
+     *
+     * It is one function because it is one rule: the version call of KN-37 and the three reads of KN-38 go through it, so no
+     * route can read a different envelope (KN-38 T2a). Nothing of a non-200 is ever passed here.
+     */
+    fun data(body: String): JSONObject? {
+        if (isOverCap(body)) return null
+        if (tooDeep(body)) return null
+        val envelope = try {
+            JSONObject(body)
+        } catch (_: JSONException) {
+            return null
+        }
+        if (envelope.opt("ok") != true) return null
+        return envelope.optJSONObject("data")
+    }
 
     /**
      * The body of a success, decoded as UTF-8, or null when the answer is longer than [MAX_BYTES]. A bigger answer is a

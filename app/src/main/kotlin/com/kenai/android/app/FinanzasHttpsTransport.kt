@@ -4,6 +4,7 @@ import com.kenai.android.core.FinanzasBaseUrl
 import com.kenai.android.core.FinanzasBody
 import com.kenai.android.core.FinanzasCredentials
 import com.kenai.android.core.FinanzasHeaders
+import com.kenai.android.core.FinanzasReadTransport
 import com.kenai.android.core.FinanzasRequest
 import com.kenai.android.core.FinanzasResponse
 import com.kenai.android.core.FinanzasRetryAfter
@@ -27,13 +28,24 @@ import javax.net.ssl.HttpsURLConnection
  *
  * No new dependency: `HttpsURLConnection` is the JDK's, the project ships no HTTP library, and its TLS is the platform's
  * with the platform's own trust store (finanzas presents an ordinary certificate).
+ *
+ * KN-38 T2a added the read calls of `/api/v1/movimientos`, `/api/v1/meses` and `/api/v1/categorias`. They are NOT a second
+ * request path: both halves — the version call and [get] — go through the one private [exchange], so the credential headers
+ * are built and applied in exactly one statement and one connection is opened in exactly one place. The path of a read is
+ * built by `core/FinanzasReadRequest` out of a validated month, so nothing unvalidated is appended here.
  */
 class FinanzasHttpsTransport(
     private val connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
     private val readTimeoutMs: Int = READ_TIMEOUT_MS,
-) : FinanzasTransport {
-    override fun version(base: FinanzasBaseUrl, credentials: FinanzasCredentials): FinanzasResponse {
-        val connection = connection(base, credentials)
+) : FinanzasTransport, FinanzasReadTransport {
+    override fun version(base: FinanzasBaseUrl, credentials: FinanzasCredentials): FinanzasResponse =
+        exchange(FinanzasRequest.url(base), credentials)
+
+    override fun get(base: FinanzasBaseUrl, credentials: FinanzasCredentials, path: String): FinanzasResponse =
+        exchange(base.value + path, credentials)
+
+    private fun exchange(address: String, credentials: FinanzasCredentials): FinanzasResponse {
+        val connection = connection(address, credentials)
         return try {
             val status = connection.responseCode
             // Not one byte of a non-200 answer is touched: no stream is opened, no boundary text is awaited.
@@ -61,8 +73,8 @@ class FinanzasHttpsTransport(
      * The connection, or an [IOException] when the address cannot even be opened: a port the platform refuses, or a URL
      * it cannot build, is «sin conexión» and never a crash of the app (advisory G). No message of it carries the token.
      */
-    private fun connection(base: FinanzasBaseUrl, credentials: FinanzasCredentials): HttpsURLConnection = try {
-        (URL(FinanzasRequest.url(base)).openConnection() as HttpsURLConnection).apply {
+    private fun connection(address: String, credentials: FinanzasCredentials): HttpsURLConnection = try {
+        (URL(address).openConnection() as HttpsURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs

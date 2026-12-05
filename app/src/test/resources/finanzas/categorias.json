@@ -1,0 +1,102 @@
+{
+  "ok": true,
+  "data": {
+    "categories": [
+      {
+        "id": 14,
+        "name": "Bizum/Transferencias a terceros",
+        "kind": "transfer"
+      },
+      {
+        "id": 12,
+        "name": "Comisiones e impuestos",
+        "kind": "expense"
+      },
+      {
+        "id": 9,
+        "name": "Compras",
+        "kind": "expense"
+      },
+      {
+        "id": 18,
+        "name": "Cuenta conjunta",
+        "kind": "expense"
+      },
+      {
+        "id": 10,
+        "name": "Educación",
+        "kind": "expense"
+      },
+      {
+        "id": 13,
+        "name": "Efectivo",
+        "kind": "expense"
+      },
+      {
+        "id": 17,
+        "name": "Inversión",
+        "kind": "investment"
+      },
+      {
+        "id": 15,
+        "name": "Nómina",
+        "kind": "income"
+      },
+      {
+        "id": 7,
+        "name": "Ocio",
+        "kind": "expense"
+      },
+      {
+        "id": 16,
+        "name": "Otros ingresos",
+        "kind": "income"
+      },
+      {
+        "id": 2,
+        "name": "Restauración",
+        "kind": "expense"
+      },
+      {
+        "id": 8,
+        "name": "Salud",
+        "kind": "expense"
+      },
+      {
+        "id": 19,
+        "name": "Sin categoría",
+        "kind": "expense"
+      },
+      {
+        "id": 5,
+        "name": "Suministros",
+        "kind": "expense"
+      },
+      {
+        "id": 1,
+        "name": "Supermercado",
+        "kind": "expense"
+      },
+      {
+        "id": 6,
+        "name": "Suscripciones",
+        "kind": "expense"
+      },
+      {
+        "id": 3,
+        "name": "Transporte",
+        "kind": "expense"
+      },
+      {
+        "id": 11,
+        "name": "Viajes",
+        "kind": "expense"
+      },
+      {
+        "id": 4,
+        "name": "Vivienda",
+        "kind": "expense"
+      }
+    ]
+  }
+}

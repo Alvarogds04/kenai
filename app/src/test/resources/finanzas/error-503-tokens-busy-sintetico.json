@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "tokens_busy",
+    "message": "los tokens de ejemplo estan en cola"
+  }
+}
