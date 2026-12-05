@@ -608,6 +608,56 @@ class FinanzasPageRowsTest {
         assertEquals("", line(blank, 0, L.columnConcept))
     }
 
+    // ── F17: what is invisible and is NOT a joiner is not the owner's text ─────────────────────────
+
+    /**
+     * F17 (review-85da05d51846663d): keeping every other format character of the class meant a value of nothing but U+2060
+     * WORD JOINER — or U+00AD, or a joiner with nothing to join — passed the non-empty check, and the row drew an account or
+     * a bank label over nothing. Only the two joiners survive (R1-001); what has no visible character left is blank: NO line.
+     */
+    @Test fun anAccountOrBankOfNothingButInvisibleCharactersDrawsNoLine() {
+        // Through the PUBLIC presenter, in a row that keeps every other line it had: eight, as F10 counts a movement with none.
+        for (invisible in listOf("\u2060", "\u00AD", "\u200D", "\u200C", "\u2060 ", " \u200D\u200C ", "\u2063\u2060")) {
+            assertEquals("an invisible-only value is blank: $invisible", "", FinanzasPageRows.shownData(invisible))
+            val view = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234).copy(accountName = invisible, bank = invisible)))))
+            assertTrue("an account line was drawn: $invisible", view.rows[0].lines.none { it.label == L.columnAccountName })
+            assertTrue("a bank line was drawn: $invisible", view.rows[0].lines.none { it.label == L.columnBank })
+            assertEquals(8, view.rows[0].lines.size)
+            assertEquals("12,34 €", line(view, 0, L.columnAmount))
+        }
+        // Ten with the two values, so the eight is not a row that lost something else; a joiner BETWEEN visible characters
+        // stays, and the invisibles around a visible character still go.
+        assertEquals(10, rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234).copy(accountName = "Cuenta", bank = "Banco"))))).rows[0].lines.size)
+        assertEquals("Cuen\u200D\u200Cta", FinanzasPageRows.shownData("Cuen\u200D\u200Cta"))
+        assertEquals("Cuenta", FinanzasPageRows.shownData("\u2060\u00ADC\u00ADuenta\u2060"))
+    }
+
+    /** F17: those characters also COUNTED toward the 80-character limit, so a concept that fit was cut early. The cut counts
+     * what the owner can SEE (F14), and the old hostile set still vanishes, now the whole class with it. */
+    @Test fun invisibleCharactersNeverCountTowardTheLimitAndTheOldHostileSetStillGoes() {
+        // 80 VISIBLE characters, each dressed with a word joiner and a soft hyphen: neither may buy a cut, alone or in a row.
+        val visible = "Concepto " + "x".repeat(71)
+        val dressed = visible.map { "$it\u2060\u00AD" }.joinToString("")
+        assertEquals(visible, FinanzasPageRows.shownData(dressed))
+        val shown = line(rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1, concept = dressed))))), 0, L.columnConcept)!!
+        assertEquals(visible, shown)
+        assertEquals("", shown.filter { it == '\u2060' || it == '\u00AD' })
+        // (d) The class itself, not a list of names: every format character goes and the ONLY two that stay are the joiners —
+        // the old hostile set (bidi, ZWSP, BOM), the soft hyphen, U+180E and the tags outside the basic plane included.
+        val formats = (0..0x10FFFF).filter { Character.getType(it) == Character.FORMAT.toInt() }
+        assertTrue("the class is what this test means by invisible: ${formats.size}", formats.size >= 150)
+        for (codePoint in formats) {
+            val character = String(Character.toChars(codePoint))
+            val kept = if (codePoint == 0x200C || codePoint == 0x200D) character else ""
+            assertEquals("U+%04X".format(codePoint), "Comprax$kept", FinanzasPageRows.shownData("Comprax$character"))
+        }
+        assertEquals("Compra de ejemplo", FinanzasPageRows.shownData("Compra \uD83D de ejemplo")) // half a pair still goes
+        // (e) The cut did not move: 81 VISIBLE characters become 80 and the ellipsis, invisibles or not.
+        val longer = visible + "y"
+        assertEquals(visible + "…", line(rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1, concept = longer))))), 0, L.columnConcept)!!)
+        assertEquals(visible + "…", FinanzasPageRows.shownData(longer.map { "$it\u2060\u00AD" }.joinToString("")))
+    }
+
     // ── F10: a movement says which account it belongs to, when the answer names one ────────────────
 
     /**

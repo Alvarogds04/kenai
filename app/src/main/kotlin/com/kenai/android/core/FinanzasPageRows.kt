@@ -159,6 +159,9 @@ object FinanzasPageRows {
     /** What ends a truncated value. One character, so the cut length is exactly [MAX_DATA]. */
     private const val ELLIPSIS = "…"
 
+    private val ZWNJ: Int = 0x200C // U+200C ZERO WIDTH NON-JOINER: a format character, but text inside a real name (R1-001).
+    private val ZWJ: Int = 0x200D // U+200D ZERO WIDTH JOINER: the other one, U+200D.
+
     private val SPANISH: Locale = Locale.forLanguageTag("es")
     private val ENGLISH: Locale = Locale.ENGLISH
 
@@ -435,81 +438,54 @@ object FinanzasPageRows {
      * must pass it through THIS rule, not a second copy of it.
      *
      * **F14: the cleaning comes BEFORE the collapse and BEFORE the cut**, so what is measured is what the owner will see.
-     * Only the controls that REORDER or HIDE a line are dropped — [HIDDEN] — plus the surrogate halves that are not a
-     * character at all:
+     * Every Unicode FORMAT character is dropped except the two joiners (F17): one of them reorders the line around itself — an
+     * RLO makes the rest of the row read backwards — or hides the character next to it, and none is text the owner wrote to be
+     * read. The rule is the CATEGORY, not a list of names. And so are the surrogate halves that are not a character at all:
      *
-     * - **The bidi controls and the invisible separators**: the embeddings and overrides (`U+202A..U+202E`), the isolates
-     *   (`U+2066..U+2069`), the two marks (`U+200E`, `U+200F`), the Arabic letter mark (`U+061C`), the zero-width space
-     *   (`U+200B`) and the byte-order mark (`U+FEFF`). One of them would reorder the line around itself — an RLO makes the
-     *   rest of the row read backwards — or hide the character next to it, and none of them is text the owner wrote to be read.
      * - **Unpaired surrogates**: half of a pair is not a character at all (`String` can hold one), and it can never be drawn.
      *   A PAIR — an emoji, a character outside the basic plane — is one character of the owner's text and stays whole.
      *
-     * **R1-001/R3-002: a JOINER is not a control.** `U+200D` (zero-width joiner) and `U+200C` (zero-width non-joiner) are
+     * **R1-001/R3-002: a JOINER is not one of them.** `U+200D` (zero-width joiner) and `U+200C` (zero-width non-joiner) are
      * part of names the owner really has — «👩‍💻» is one character built from a pair, a joiner and a pair, and Persian
      * words carry the non-joiner between their parts — so dropping them SPLIT those names instead of neutralising anything.
-     * They stay byte for byte. Every other invisible character of the same Unicode class stays too: this rule drops the
-     * controls that were named for a reason, not a whole class.
+     * They stay byte for byte, and they are the ONLY format characters that do.
      *
-     * A value that is nothing but such characters is the empty string afterwards, exactly as a blank value is today: the row
-     * is `""`, and a page that JOINS a list of names drops it instead of leaving a comma behind. A page never passes this
-     * text anywhere that interprets a control character, but this is the layer that guarantees it.
+     * **F17: what is left with no visible character is blank.** A value of nothing but whitespace and/or those two joiners is
+     * the empty string, as an empty value is: a joiner alone is not text the owner can read, so no label is drawn over it and a
+     * page that JOINS a list of names drops it. An invisible that is not a joiner cannot keep a value alive either — it is
+     * gone BEFORE the check, so it neither counts as text nor buys room before the [MAX_DATA] cut.
      */
     internal fun shownData(text: String): String {
-        val readable = text.withoutHiddenControls()
+        val readable = text.withoutFormattingButJoiners()
         // Every blank becomes one space, and the empty pieces around them are dropped: that collapses a run and trims the ends.
         val trimmed = readable.map { if (isBlank(it)) ' ' else it }.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+        // F17: nothing the owner can read — only whitespace and/or the two joiners — is blank, however long it is.
+        if (trimmed.none { it.code != ZWNJ && it.code != ZWJ && !isBlank(it) }) return ""
         if (trimmed.length <= MAX_DATA) return trimmed
         val cut = if (Character.isHighSurrogate(trimmed[MAX_DATA - 1])) MAX_DATA - 1 else MAX_DATA
         return trimmed.substring(0, cut) + ELLIPSIS
     }
 
     /**
-     * [text] without the controls a line cannot show (F14, R1-001/R3-002): every character of [HIDDEN] and every surrogate
-     * half with no partner. A well-formed pair is copied through as the two halves it is, so the result is still a `String`
-     * this app can cut safely — `Character.isHighSurrogate` at the cut is then always the first half of a real pair.
+     * [text] without the invisible characters a line cannot show (F14/F17, R1-001/R3-002): every Unicode FORMAT character
+     * except the two joiners ([ZWNJ], [ZWJ] — text inside real names) and every surrogate half with no partner, read per CODE
+     * POINT (so a format character outside the basic plane, like a tag, goes too) and copied through whole when it is a pair.
      */
-    private fun String.withoutHiddenControls(): String {
+    private fun String.withoutFormattingButJoiners(): String {
         val source = this
         return buildString(source.length) {
             var index = 0
             while (index < source.length) {
-                val character = source[index]
-                if (Character.isHighSurrogate(character)) {
-                    val low = if (index + 1 < source.length) source[index + 1] else null
-                    if (low != null && Character.isLowSurrogate(low)) {
-                        append(character).append(low)
-                        index += 2
-                        continue
-                    }
-                    // A high half with no low half after it is not a character: dropped.
-                    index += 1
-                    continue
+                val codePoint = source.codePointAt(index)
+                val width = Character.charCount(codePoint)
+                // Half a pair with no partner is not a character at all: neither a joiner nor anything else.
+                val half = width == 1 && Character.isSurrogate(source[index])
+                if (!half && (codePoint == ZWNJ || codePoint == ZWJ || Character.getType(codePoint) != Character.FORMAT.toInt())) {
+                    append(source, index, index + width)
                 }
-                if (Character.isLowSurrogate(character)) {
-                    // A low half with no high half before it is not a character either: dropped.
-                    index += 1
-                    continue
-                }
-                if (character !in HIDDEN) append(character)
-                index += 1
+                index += width
             }
         }
-    }
-
-    /**
-     * The characters [shownData] drops, and the whole list: the bidi embeddings, overrides and isolates, the two bidi marks,
-     * the Arabic letter mark, the zero-width space and the byte-order mark. The two JOINERS (`U+200C`, `U+200D`) are
-     * deliberately absent (R1-001/R3-002): they are text inside real names, so dropping them split those names.
-     */
-    private val HIDDEN: Set<Char> = buildSet {
-        for (code in 0x202A..0x202E) add(code.toChar())
-        for (code in 0x2066..0x2069) add(code.toChar())
-        add('\u200E') // LEFT-TO-RIGHT MARK
-        add('\u200F') // RIGHT-TO-LEFT MARK
-        add('\u061C') // ARABIC LETTER MARK
-        add('\u200B') // ZERO WIDTH SPACE
-        add('\uFEFF') // ZERO WIDTH NO-BREAK SPACE (BOM)
     }
 
     /** A character a line cannot draw as itself: whitespace, a C0 control character or a C1 one. */
