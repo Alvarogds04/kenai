@@ -363,18 +363,68 @@ object FinanzasPageRows {
     internal fun digits(value: Long): String = value.toString()
 
     /**
-     * The owner's data, ready for one line: every run of whitespace and every control character becomes ONE space, the ends
-     * are trimmed, and a value longer than [MAX_DATA] is cut there and ended with [ELLIPSIS] — never in the middle of a pair
-     * of surrogate halves. Nothing else is done to it: `<`, `%s` and `{x}` are the owner's characters and are drawn as they
-     * are, never escaped, never expanded and never executed (L6). Internal because a page's own label can carry the owner's
-     * data (C2's category and cut lines) and must pass it through THIS rule, not a second copy of it.
+     * The owner's data, ready for one line: every character that is not part of the text the owner can READ is dropped, then
+     * every run of whitespace and every control character becomes ONE space, the ends are trimmed, and a value longer than
+     * [MAX_DATA] is cut there and ended with [ELLIPSIS] — never in the middle of a pair of surrogate halves. Nothing else is
+     * done to it: `<`, `%s` and `{x}` are the owner's characters and are drawn as they are, never escaped, never expanded and
+     * never executed (L6). Internal because a page's own label can carry the owner's data (C2's category and cut lines) and
+     * must pass it through THIS rule, not a second copy of it.
+     *
+     * **F14: the cleaning comes BEFORE the collapse and BEFORE the cut**, so what is measured is what the owner will see.
+     * Two families of characters are dropped, and only these two:
+     *
+     * - **Format characters (Unicode category `Cf`)**: the bidi embeddings and overrides (`U+202A..U+202E`), the bidi isolates
+     *   (`U+2066..U+2069`), the zero-width space and its neighbours (`U+200B..U+200F`), the word joiner and the invisible
+     *   operators (`U+2060..U+2064`), the byte-order mark and the rest of `Cf` (`U+FEFF`, `U+00AD`, `U+061C`, `U+180E`, the
+     *   Arabic number signs, …). One of them would reorder the line around itself — an RLO makes the rest of the row read
+     *   backwards — or hide the character next to it, and none of them is text the owner wrote to be read.
+     * - **Unpaired surrogates**: half of a pair is not a character at all (`String` can hold one), and it can never be drawn.
+     *   A PAIR — an emoji, a character outside the basic plane — is one character of the owner's text and stays whole.
+     *
+     * A value that is nothing but such characters is the empty string afterwards, exactly as a blank value is today: the row
+     * is `""`, and a page that JOINS a list of names drops it instead of leaving a comma behind. A page never passes this
+     * text anywhere that interprets a control character, but this is the layer that guarantees it.
      */
     internal fun shownData(text: String): String {
+        val readable = text.withoutFormatAndLoneSurrogates()
         // Every blank becomes one space, and the empty pieces around them are dropped: that collapses a run and trims the ends.
-        val trimmed = text.map { if (isBlank(it)) ' ' else it }.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+        val trimmed = readable.map { if (isBlank(it)) ' ' else it }.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
         if (trimmed.length <= MAX_DATA) return trimmed
         val cut = if (Character.isHighSurrogate(trimmed[MAX_DATA - 1])) MAX_DATA - 1 else MAX_DATA
         return trimmed.substring(0, cut) + ELLIPSIS
+    }
+
+    /**
+     * [text] without the characters a line cannot show (F14): every FORMAT character (`Cf`) and every surrogate half with no
+     * partner. A well-formed pair is copied through as the two halves it is, so the result is still a `String` this app can
+     * cut safely — `Character.isHighSurrogate` at the cut is then always the first half of a real pair.
+     */
+    private fun String.withoutFormatAndLoneSurrogates(): String {
+        val source = this
+        return buildString(source.length) {
+            var index = 0
+            while (index < source.length) {
+                val character = source[index]
+                if (Character.isHighSurrogate(character)) {
+                    val low = if (index + 1 < source.length) source[index + 1] else null
+                    if (low != null && Character.isLowSurrogate(low)) {
+                        append(character).append(low)
+                        index += 2
+                        continue
+                    }
+                    // A high half with no low half after it is not a character: dropped.
+                    index += 1
+                    continue
+                }
+                if (Character.isLowSurrogate(character)) {
+                    // A low half with no high half before it is not a character either: dropped.
+                    index += 1
+                    continue
+                }
+                if (Character.getType(character) != Character.FORMAT.toInt()) append(character)
+                index += 1
+            }
+        }
     }
 
     /** A character a line cannot draw as itself: whitespace, a C0 control character or a C1 one. */

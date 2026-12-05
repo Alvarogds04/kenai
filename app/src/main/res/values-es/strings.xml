@@ -432,12 +432,15 @@
     <string name="finanzas_state_key_unreadable">No se pudo leer la clave guardada (puede ser temporal). No la reemplaces: vuelve a intentarlo.</string>
     <string name="finanzas_state_bad_month">Ese mes no es válido.</string>
     <string name="finanzas_state_inconsistent">La respuesta no cuadra: dice menos movimientos de los que trae. No se muestra nada.</string>
-    <string name="finanzas_state_more_shown">Se muestran %1$d movimientos y hay más.</string>
+    <string name="finanzas_state_more_shown">Movimientos mostrados: %1$d. Hay más.</string>
     <string name="finanzas_result_refused">Finanzas rechazó la petición.</string>
     <string name="finanzas_result_busy_later">Finanzas está ocupado. Reintenta dentro de un momento.</string>
     <string name="finanzas_page_movimientos">Movimientos</string>
     <string name="finanzas_page_meses">Meses</string>
     <string name="finanzas_page_categorias">Categorías</string>
+    <string name="finanzas_page_dashboard">Panel</string>
+    <string name="finanzas_page_dashboard_month">Panel · %1$s</string>
+    <string name="finanzas_page_plan">Plan</string>
     <string name="finanzas_page_movimientos_month">Movimientos · %1$s</string>
     <string name="finanzas_column_date">Fecha</string>
     <string name="finanzas_column_concept">Concepto</string>
@@ -484,7 +487,7 @@
     <string name="finanzas_plan_debts_monthly_to_clear">Al mes para llegar a esa fecha</string>
     <string name="finanzas_plan_habitual_non_essential">No esencial habitual</string>
     <string name="finanzas_plan_room">Margen del mes</string>
-    <string name="finanzas_plan_shortfall">Falta</string>
+    <string name="finanzas_plan_shortfall">Resultado con tu no esencial habitual</string>
     <string name="finanzas_plan_shortfall_no_free">Falta sin gasto libre</string>
     <string name="finanzas_plan_free_before_spending">Libre antes de gastar</string>
     <string name="finanzas_plan_no_cut_outcome">Resultado sin recortes</string>
@@ -530,9 +533,11 @@
     <string name="finanzas_dashboard_series_estimate">Gasto estimado · %1$s</string>
     <string name="finanzas_dashboard_cashflow_income">Entradas de dinero · %1$s</string>
     <string name="finanzas_dashboard_cashflow_expense">Salidas de dinero · %1$s</string>
+    <string name="finanzas_dashboard_cashflow_net">Neto · %1$s</string>
     <string name="finanzas_dashboard_categories_total">Total gastado</string>
     <string name="finanzas_dashboard_category_amount">Importe · %1$s</string>
     <string name="finanzas_dashboard_category_share">Proporción · %1$s</string>
+    <string name="finanzas_dashboard_category_median">Mediana · %1$s</string>
     <string name="finanzas_dashboard_category_no_history">sin historial</string>
     <string name="finanzas_dashboard_debts_total">Total que debo</string>
     <string name="finanzas_dashboard_debts_installments">Cuotas al mes</string>

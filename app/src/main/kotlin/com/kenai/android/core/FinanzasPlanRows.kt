@@ -47,7 +47,19 @@ interface FinanzasPlanLabels {
     val debtsMonthlyToClear: String
     val habitualNonEssential: String
     val room: String
+
+    /**
+     * `result.shortfallCents`, which the contract calls SIGNED and the sample answers `-23000`: the month's own outcome
+     * once the habitual non-essential spending is counted (in `plan.json` it is the very figure `noCutOutcomeCents` carries).
+     * Its word is therefore an OUTCOME word and never one that says something is missing: a «falta» over a minus would say
+     * two opposite things at once (F7's finding, `aSignedShortfallIsAnOutcomeAndOnlyThePositiveFigureKeepsTheMissingWord`).
+     */
     val shortfall: String
+
+    /**
+     * `result.shortfallWithNoFreeSpendingCents`, answered POSITIVE (`+2000` in `plan.json`) and drawn through `money` like the
+     * rest of `result.*`, which the contract says «may be negative»: the one figure of the block whose word says what it is.
+     */
     val shortfallNoFreeSpending: String
     val freeBeforeSpending: String
     val noCutOutcome: String

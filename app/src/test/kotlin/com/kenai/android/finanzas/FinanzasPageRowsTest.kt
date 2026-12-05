@@ -505,6 +505,52 @@ class FinanzasPageRowsTest {
         assertEquals(name, line(rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1, category = name))))), 0, L.columnCategory))
     }
 
+    // ── F14: a format character or half a pair is never part of the owner's data ──────────────────
+
+    @Test fun bidiControlsAndLoneSurrogatesNeverReachALine() {
+        // The characters a reader cannot see: the bidi embeddings, overrides and isolates, the zero-width characters and the
+        // BOM. Each one would reorder or hide the owner's own text on the line, so none of them reaches a row.
+        val controls = listOf(
+            "\u202A", "\u202B", "\u202C", "\u202D", "\u202E", "\u2066", "\u2067", "\u2068", "\u2069",
+            "\u200B", "\u200C", "\u200D", "\u200E", "\u200F", "\uFEFF",
+        )
+        for (control in controls) {
+            assertEquals("a control reached the line: $control", "Compra de ejemplo", FinanzasPageRows.shownData("Compra$control de ejemplo"))
+            assertEquals("a control at the end reached the line: $control", "Compra de ejemplo", FinanzasPageRows.shownData("Compra de ejemplo$control"))
+        }
+        // Half a pair is not a character at all: a high half with no low half after it, and a low half with no high before it.
+        for (half in listOf("\uD83D", "\uDBFF", "\uD800", "\uDE00", "\uDFFF", "\uDC00")) {
+            assertEquals("half a pair at the end reached the line: $half", "Compra de ejemplo", FinanzasPageRows.shownData("Compra de ejemplo$half"))
+            assertEquals("half a pair inside reached the line: $half", "Compra de ejemplo", FinanzasPageRows.shownData("Compra $half de ejemplo"))
+        }
+        // A PAIR is one character of the owner's text and stays whole, and so do ordinary punctuation and the literals the
+        // owner may type (L6: never escaped, never expanded, never executed).
+        assertEquals("Café \uD83D\uDE00", FinanzasPageRows.shownData("Café \uD83D\uDE00"))
+        assertEquals("%1\$s %s {x} · € — «hola» 😀", FinanzasPageRows.shownData("%1\$s %s {x} · € — «hola» \uD83D\uDE00"))
+
+        // The cut counts what the owner can SEE: 80 visible characters stay whole even when the bytes carry 160 controls the
+        // line would never draw — the controls go BEFORE the cut, never after it.
+        val visible = "a".repeat(80)
+        val dressed = visible.map { "$it\u202E\u200B" }.joinToString("")
+        assertEquals(240, dressed.length)
+        assertEquals(visible, FinanzasPageRows.shownData(dressed))
+
+        // A pair that straddles the cut is dropped WHOLE — never half of one — and the ellipsis takes its place.
+        val straddling = FinanzasPageRows.shownData("x".repeat(79) + "\uD83D\uDE00" + "y")
+        assertEquals("x".repeat(79) + "…", straddling)
+        assertEquals(80, straddling.length)
+        assertTrue("no half a pair: $straddling", straddling.none { Character.isSurrogate(it) })
+        // A pair that ends exactly at the cut stays whole: the cut falls after it, not inside it.
+        assertEquals("x".repeat(78) + "\uD83D\uDE00" + "…", FinanzasPageRows.shownData("x".repeat(78) + "\uD83D\uDE00" + "y"))
+
+        // An entry that is nothing but controls is blank once cleaned, exactly as a blank one is today: the line is there and
+        // empty, and a joined list drops it instead of leaving a comma behind (tested on the two pages that join names).
+        assertEquals("", FinanzasPageRows.shownData(controls.joinToString("")))
+        assertEquals("", FinanzasPageRows.shownData("\u202E \u200B"))
+        val blank = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1, concept = "\u202E\u200B\uFEFF")))))
+        assertEquals("", line(blank, 0, L.columnConcept))
+    }
+
     @Test fun anUnknownEnumNeverReachesTheOutput() {
         val sentinel = "ZZRAWZZ"
         val weird = movement(-1).copy(status = FinanzasRowStatus.Unknown(sentinel), accountKind = sentinel, categoryKind = FinanzasKind.Unknown(sentinel))
@@ -580,8 +626,11 @@ class FinanzasPageRowsTest {
         val spanish = catalogue("../i18n/app-strings.es.json")
         val expected = mapOf(
             "finanzas_state_loading" to ("Loading…" to "Cargando…"),
+            // F13: the sentence names the REAL row of the Settings screen — `finanzas_title` — and the screen it lives in,
+            // in the language of the sentence. `theNoKeySentenceNamesTheRealSettingsRowOfItsOwnLanguage` is the guard that
+            // reads those two values from the catalogue, so renaming either one breaks it instead of this pin.
             "finanzas_state_no_key" to (
-                "No key saved: go to Settings › Finance and save it." to
+                "No key saved: go to Settings › Finanzas and save it." to
                     "No hay clave guardada: ve a Ajustes › Finanzas y guarda la tuya."
                 ),
             "finanzas_state_key_unreadable" to (
@@ -594,10 +643,15 @@ class FinanzasPageRowsTest {
                     "La respuesta no cuadra: dice menos movimientos de los que trae. No se muestra nada."
                 ),
             "finanzas_page_movimientos_month" to ("Movements · %1\$s" to "Movimientos · %1\$s"),
+            // F16: a count-neutral sentence, so «1 movimientos» cannot be drawn: exactly one `%1$d` and no plural of its own.
             "finanzas_state_more_shown" to (
-                "%1\$d movements are shown, and there are more." to "Se muestran %1\$d movimientos y hay más."
+                "Movements shown: %1\$d. There are more." to "Movimientos mostrados: %1\$d. Hay más."
                 ),
             "finanzas_column_count" to ("Counted movements" to "Movimientos contados"),
+            // F-labels: the two pages and the dashboard's title-with-month had no catalogue key at all.
+            "finanzas_page_plan" to ("Plan" to "Plan"),
+            "finanzas_page_dashboard" to ("Dashboard" to "Panel"),
+            "finanzas_page_dashboard_month" to ("Dashboard · %1\$s" to "Panel · %1\$s"),
             "finanzas_column_pending" to ("Pending" to "Pendientes"),
             "finanzas_result_refused" to ("Finanzas refused the request." to "Finanzas rechazó la petición."),
         )
@@ -627,5 +681,40 @@ class FinanzasPageRowsTest {
             assertNotEquals("$name: key unreadable and offline are one sentence", unreadable, offline)
             assertNotEquals("$name: no key and key unreadable are one sentence", noKey, unreadable)
         }
+    }
+
+    /**
+     * F13: the NoKey sentence sends the owner to a place, and the place is named with the two values the catalogues really
+     * have — the row of the Settings screen (`finanzas_title`, KN-37's own entry) and that screen's own name
+     * (`settings_title`, the title `SettingsScreens` draws). Read per language, so renaming the row, renaming the screen or
+     * translating the sentence without them breaks this test instead of a pin.
+     */
+    @Test fun theNoKeySentenceNamesTheRealSettingsRowOfItsOwnLanguage() {
+        val catalogues = mapOf(
+            "app-strings.json" to catalogue("../i18n/app-strings.json"),
+            "app-strings.es.json" to catalogue("../i18n/app-strings.es.json"),
+        )
+        for ((name, strings) in catalogues) {
+            val sentence = strings.getValue("finanzas_state_no_key")
+            val row = strings.getValue("finanzas_title")
+            val screen = strings.getValue("settings_title")
+            assertTrue("$name: the NoKey sentence does not name the row «$row»: $sentence", sentence.contains(row))
+            assertTrue("$name: the NoKey sentence does not name the screen «$screen»: $sentence", sentence.contains(screen))
+            // Neither value is the sentence itself: a sentence that IS the label would pass the two checks above vacuously.
+            assertNotEquals("$name: the sentence is just the row", row, sentence)
+            assertNotEquals("$name: the sentence is just the screen", screen, sentence)
+            // Every sentence of these pages that names a place names THESE two, in the same order (screen › row): a second
+            // sentence, now or later, cannot point at a row that does not exist.
+            for ((key, text) in strings.filterKeys { it.startsWith("finanzas_") }.filterValues { it.contains("›") }) {
+                assertTrue("$name: $key does not name the screen «$screen»: $text", text.contains(screen))
+                assertTrue("$name: $key does not name the row «$row»: $text", text.contains(row))
+                assertTrue("$name: $key names the row before the screen: $text", text.indexOf(screen) < text.indexOf(row))
+            }
+        }
+        // The two languages say it with their own two values, so neither is a copy of the other (L6: the app's own words).
+        val en = catalogues.getValue("app-strings.json")
+        val spanish = catalogues.getValue("app-strings.es.json")
+        assertNotEquals(en.getValue("finanzas_state_no_key"), spanish.getValue("finanzas_state_no_key"))
+        assertNotEquals(en.getValue("settings_title"), spanish.getValue("settings_title"))
     }
 }

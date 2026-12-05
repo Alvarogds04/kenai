@@ -843,6 +843,38 @@ class FinanzasDashboardRowsTest {
         assertTrue(pairs(complete).none { (label, _) -> label.startsWith("D-position-") && label.endsWith("-unknown") })
     }
 
+    // ── F14: the owner's names, in the answer's order, whatever arrives among them ─────────────────
+
+    /**
+     * F14: the two lists of names this page joins are the owner's data, and a bidi control between two of them cannot reverse
+     * the sentence once `shownData` has dropped it — nor leave an empty entry behind that would draw «A, , B».
+     */
+    @Test fun aStrippedControlNeverReordersTheAnswersOwnListsOrLeavesAnEmptyNameBehind() {
+        val answer = march()
+        val hostile = answer.copy(
+            dataQuality = answer.dataQuality.copy(
+                accountsWithoutBalance = listOf("Cuenta A", "\u202E", "Cuenta B"),
+                unverifiedDebts = listOf("\u200B", "Acreedor A", "\uFEFF", "Acreedor B"),
+            ),
+        )
+        val view = loaded(answer = hostile)
+        assertEquals("Cuenta A, Cuenta B", valueOf(view, D.dataAccountsWithoutBalance))
+        assertEquals("Acreedor A, Acreedor B", valueOf(view, D.dataUnverifiedDebts))
+        // The same two lists without the controls are the same sentences: the cleaning changes nothing the owner can see.
+        val plain = answer.copy(
+            dataQuality = answer.dataQuality.copy(
+                accountsWithoutBalance = listOf("Cuenta A", "Cuenta B"),
+                unverifiedDebts = listOf("Acreedor A", "Acreedor B"),
+            ),
+        )
+        val plainView = loaded(answer = plain)
+        assertEquals(valueOf(plainView, D.dataAccountsWithoutBalance), valueOf(view, D.dataAccountsWithoutBalance))
+        assertEquals(valueOf(plainView, D.dataUnverifiedDebts), valueOf(view, D.dataUnverifiedDebts))
+        // A list in which nothing readable is left is no row at all, never a label with a blank value.
+        val nothing = answer.copy(dataQuality = answer.dataQuality.copy(unverifiedDebts = listOf("\u202E", "\u200B")))
+        assertTrue(pairs(loaded(answer = nothing)).none { (label, _) -> label == D.dataUnverifiedDebts })
+    }
+
     // ── Every state C1 owns still decides the page, and a loading page carries no row ──────────────
 
     @Test fun everyStateThatIsNotAnAnswerIsC1sSentenceAndNeverAFigure() {
@@ -958,6 +990,9 @@ class FinanzasDashboardRowsTest {
             "finanzas_dashboard_plan_no_goal" to ("No savings goal" to "Sin meta de ahorro"),
             "finanzas_dashboard_card_limit_unknown" to ("limit unknown" to "límite desconocido"),
             "finanzas_dashboard_category_no_history" to ("no history" to "sin historial"),
+            // F-labels: the two members of this page that had no catalogue key at all.
+            "finanzas_dashboard_cashflow_net" to ("Net · %1\$s" to "Neto · %1\$s"),
+            "finanzas_dashboard_category_median" to ("Median · %1\$s" to "Mediana · %1\$s"),
             "finanzas_dashboard_debt_no_installment" to ("no installment" to "sin cuota"),
             // R2-001: the distinct fields' own labels, one placeholder each, in both catalogues.
             "finanzas_dashboard_series_expense" to ("Expense · %1\$s" to "Gasto · %1\$s"),

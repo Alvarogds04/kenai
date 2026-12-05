@@ -22,6 +22,7 @@ import java.io.File
 import java.util.Locale
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -198,6 +199,84 @@ class FinanzasPlanRowsTest {
             view.rows.flatMap { row -> row.lines.flatMap { listOf(it.label, it.value) } }
 
     private fun figures(view: FinanzasPageView.Rows): List<String> = strings(view).filter { text -> text.any { it.isDigit() } }
+
+    // ── F15: the three signed figures keep `money`, value or no value ───────────────────────────────
+
+    /**
+     * F15: `result.shortfallWithNoFreeSpendingCents`, `cuts.gapCents` and `pace.roomPerDayCents` belong to a family the
+     * contract calls SIGNED («`result.*` (the other keys) | always numbers, **may be negative**», the samples' per-key table),
+     * so each one is drawn through `money`. The real `plan.json` answers the first two positive and the third `null`, which is
+     * exactly why this page needs an answer that carries them NEGATIVE: a switch to `magnitude` would draw the app's unknown
+     * word instead of the minus the answer really carries, and every one of these three assertions fails if that happens.
+     */
+    @Test fun theThreeFiguresThatMayCarryAMinusGoThroughMoneyEvenWhenTheyArriveNegative() {
+        val negative = march().let { m ->
+            m.copy(
+                result = m.result.copy(shortfallWithNoFreeSpendingCents = -2000),
+                cuts = m.cuts.copy(gapCents = -13000),
+                pace = m.pace.copy(roomPerDayCents = -677),
+            )
+        }
+        val view = direct(negative)
+        assertEquals(minus + "20,00 €", valueOf(view, P.shortfallNoFreeSpending))
+        assertEquals(minus + "130,00 €", valueOf(view, P.cutsGap))
+        assertEquals(minus + "6,77 €", valueOf(view, P.roomPerDay))
+        // The same three in the other language, so the family is not pinned on one locale's output.
+        assertEquals(minus + "20.00 €", valueOf(direct(negative, en), P.shortfallNoFreeSpending))
+        // The entry the mutations would pick REFUSES these values (it is the family entry for a positive magnitude): the page
+        // would say «desconocido» where the answer carried a figure, which is what makes the switch a wrong figure.
+        for (cents in listOf(-2000L, -13000L, -677L)) assertEquals(W.unknown, FinanzasFormat.magnitude(cents, es, W).text)
+        // And the sample's own positive values are the same two entries, unchanged: the family does not follow the value.
+        assertEquals("20,00 €", valueOf(loaded(), P.shortfallNoFreeSpending))
+        assertEquals("130,00 €", valueOf(loaded(), P.cutsGap))
+    }
+
+    // ── F7: the signed shortfall is an outcome, and «falta» keeps the positive one ────────────────
+
+    /**
+     * F7: the page drew two rows whose WORD said the same thing with opposite signs — «Falta: −230,00 €» (`shortfallCents`,
+     * the sample's −23000) next to «Falta sin gasto libre: 20,00 €» (`shortfallWithNoFreeSpendingCents`, +2000). The signed
+     * field is the month's own no-cut OUTCOME (it is the very figure `noCutOutcomeCents` answers, −23000), so it says so; the
+     * word «falta» stays on the figure the answer carries positive, and no row is dropped: the samples' per-key table lists
+     * the two keys separately and no contract sentence ties one to the other, so both are drawn.
+     */
+    @Test fun aSignedShortfallIsAnOutcomeAndOnlyThePositiveFigureKeepsTheMissingWord() {
+        fun saysMissing(text: String): Boolean = listOf("falta", "shortfall").any { text.contains(it, ignoreCase = true) }
+        val catalogues = mapOf(
+            "app-strings.json" to catalogue("../i18n/app-strings.json"),
+            "app-strings.es.json" to catalogue("../i18n/app-strings.es.json"),
+        )
+        for ((name, strings) in catalogues) {
+            val signed = strings.getValue("finanzas_plan_shortfall")
+            val positive = strings.getValue("finanzas_plan_shortfall_no_free")
+            // The one rule: a word that says something is MISSING never sits over a figure that carries a minus.
+            assertFalse("$name: a «falta» word over the signed figure: $signed", saysMissing(signed))
+            assertTrue("$name: the positive figure lost its own word: $positive", saysMissing(positive))
+            assertNotEquals("$name: the two fields are one sentence", signed, positive)
+        }
+        // No row was dropped, and each still says the sign its bytes carry: the signed one through `money`, the positive one
+        // without a minus of its own.
+        val view = loaded()
+        assertEquals(minus + "230,00 €", valueOf(view, P.shortfall))
+        assertEquals("20,00 €", valueOf(view, P.shortfallNoFreeSpending))
+        assertFalse("the positive figure carries a minus", valueOf(view, P.shortfallNoFreeSpending).startsWith(minus))
+        // The sample answers the same figure for the signed shortfall and for the no-cut outcome: two KEYS, two rows, and the
+        // equality of one answer is not read as a promise that they will always be one figure.
+        assertEquals(valueOf(view, P.noCutOutcome), valueOf(view, P.shortfall))
+    }
+
+    // ── F14: the owner's names, in the answer's order, whatever arrives among them ─────────────────
+
+    /** F14: an RLO between two names cannot reorder them once it is dropped, and an entry that is only controls is no name. */
+    @Test fun aStrippedControlNeverReordersTheOwnersNamesOrLeavesAnEmptyOneBehind() {
+        val hostile = march().let { m ->
+            m.copy(excluded = m.excluded.copy(categories = listOf("Suministros", "\u202E", "Suscripciones", "\u200B")))
+        }
+        assertEquals("Suministros, Suscripciones", valueOf(direct(hostile), P.excludedCategories))
+        // The same list without controls is the same sentence: the cleaning changes nothing the owner can see.
+        val plain = march().let { m -> m.copy(excluded = m.excluded.copy(categories = listOf("Suministros", "Suscripciones"))) }
+        assertEquals(valueOf(direct(plain), P.excludedCategories), valueOf(direct(hostile), P.excludedCategories))
+    }
 
     // ── The whole page, pinned ────────────────────────────────────────────────────────────────────
 
@@ -613,7 +692,9 @@ class FinanzasPlanRowsTest {
             "finanzas_plan_no_data_yet" to ("no data yet" to "sin datos todavía"),
             "finanzas_plan_month_source" to ("Why this month" to "Por qué este mes"),
             "finanzas_plan_room" to ("Room this month" to "Margen del mes"),
-            "finanzas_plan_shortfall" to ("Shortfall" to "Falta"),
+            "finanzas_plan_shortfall" to ("Outcome with your usual non-essential" to "Resultado con tu no esencial habitual"),
+            // F7: the «falta» word stays on the figure the answer carries positive.
+            "finanzas_plan_shortfall_no_free" to ("Shortfall with no free spending" to "Falta sin gasto libre"),
             "finanzas_plan_confirmed_share" to ("Confirmed share of the usual spend" to "Parte confirmada del gasto habitual"),
             "finanzas_page_plan_month" to ("Plan · %1\$s" to "Plan · %1\$s"),
             "finanzas_plan_category_tier" to ("Tier · %1\$s" to "Nivel · %1\$s"),
