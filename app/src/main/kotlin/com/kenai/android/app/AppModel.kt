@@ -14,6 +14,10 @@ import com.kenai.android.core.ChatTab
 import com.kenai.android.core.FinanzasClient
 import com.kenai.android.core.FinanzasConnect
 import com.kenai.android.core.FinanzasConnectState
+import com.kenai.android.core.FinanzasPage
+import com.kenai.android.core.FinanzasRead
+import com.kenai.android.core.FinanzasReadModel
+import com.kenai.android.core.FinanzasReadState
 import com.kenai.android.core.ChatTabState
 import com.kenai.android.core.Decision
 import com.kenai.android.core.DecisionLog
@@ -845,6 +849,37 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
             store = KeystoreFinanzasTokenStore(context), client = FinanzasClient(FinanzasHttpsTransport()),
             io = finanzasIo, ui = { task -> main.post(task) },
             publish = { next -> finanzasState = next },
+        )
+    }
+
+    /**
+     * A finanzas READ page's model, built when a page is entered and dropped when it leaves (KN-38 T5/C3b2a, S8, Q8).
+     *
+     * **The same phone as the connect page, and nothing of it kept**: the read client is this app's one HTTPS transport, the
+     * one `FinanzasHttpsTransport` the connect page's [FinanzasClient] is built on, so a read builds the three headers and
+     * applies them in the same single place (KN-38 T1/T2a) and there is no second way to ask finanzas. The credentials are a
+     * SUPPLIER, not a value: [FinanzasReadModel] calls it inside the read it runs on [finanzasIo], so the Keystore store is
+     * read on that thread and never on the main one — and through the same store class KN-37's controller reads, whose `read()`
+     * changes nothing that is stored.
+     *
+     * **Why the io thread is shared with the connect page**: it is a single daemon thread and neither model ever waits for the
+     * other's task or holds the other's lock, so serialising them cannot deadlock. Both halves are bounded (the transport's own
+     * 8 s connect and 10 s read timeouts), the store's one lock is taken inside a single call, and the worst case is a page's
+     * read waiting behind a credential test — which the page draws as the loading sentence it already has. A second executor per
+     * page would be a thread nobody shuts down, and the document asks for this one.
+     *
+     * **Where the answer is published**: `main.post`, never `context.mainExecutor`, which throws `RejectedExecutionException`
+     * once the looper has quit. Nothing is kept here: no field, no `lazy`, no cache — the caller holds the model, and [page] and
+     * [publish] are the whole of what this wiring adds. Figures never reach the phone's storage (S8, Q8).
+     */
+    fun newFinanzasReadModel(page: FinanzasPage, publish: (FinanzasReadState) -> Unit): FinanzasReadModel {
+        return FinanzasReadModel(
+            page = page,
+            read = FinanzasRead(FinanzasHttpsTransport()),
+            credentials = { KeystoreFinanzasTokenStore(context).read() },
+            io = finanzasIo,
+            ui = { task -> main.post(task) },
+            publish = publish,
         )
     }
 
