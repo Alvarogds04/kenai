@@ -177,13 +177,14 @@ class FinanzasFormatTest {
 
     @Test fun everySampleMovementSaysItsSignWithTheRightWord() {
         val rows = requireNotNull(FinanzasDecode.movements(row("movimientos-mes.json"))).movements
-        // Every row of the sample, newest first, as the page must draw it: the magnitude and the word, never a minus.
+        // Every row of the sample, newest first, as the page must draw it: the word says the sign — except on the traspaso,
+        // whose word names no direction, so its own minus is kept (R3-001).
         val expected = mapOf(
             16L to ("95,00 €" to W.expense),
             15L to ("150,00 €" to W.expense),
             14L to ("85,00 €" to W.expense),
             13L to ("12,34 €" to W.expense),
-            12L to ("500,00 €" to W.transfer),
+            12L to ("${minus}500,00 €" to W.transfer),
             11L to ("700,00 €" to W.expense),
             10L to ("2.500,00 €" to W.income),
         )
@@ -191,19 +192,41 @@ class FinanzasFormatTest {
             val drawn = FinanzasFormat.movementAmount(movement, es, W)
             assertEquals("text of ${movement.id}", expected.getValue(movement.id).first, drawn.text)
             assertEquals("word of ${movement.id}", expected.getValue(movement.id).second, drawn.word)
-            assertTrue("no minus in ${movement.id}: the word carries it", drawn.text.none { it == minus[0] || it == '-' })
+            if (movement.isInternal) {
+                assertTrue("the traspaso ${movement.id} keeps the minus its cents carry", drawn.text.startsWith(minus))
+            } else {
+                assertTrue("no minus in ${movement.id}: the word carries it", drawn.text.none { it == minus[0] || it == '-' })
+            }
         }
     }
 
-    @Test fun anInternalMovementIsATraspasoWhateverItsSign() {
-        assertEquals(W.transfer, FinanzasFormat.movementAmount(movement(-50000, internal = true), es, W).word)
-        assertEquals(W.transfer, FinanzasFormat.movementAmount(movement(50000, internal = true), es, W).word)
-        assertEquals(W.transfer, FinanzasFormat.movementAmount(movement(0, internal = true), es, W).word)
+    @Test fun anInternalMovementIsATraspasoWhateverItsSignAndTheSignIsItsDirection() {
+        val out = FinanzasFormat.movementAmount(movement(-50000, internal = true), es, W)
+        val incoming = FinanzasFormat.movementAmount(movement(50000, internal = true), es, W)
+        // R3-001: «traspaso» names no direction of its own, so the sign the cents carry IS the direction, drawn exactly as
+        // `money()` draws it — and the two transfers are therefore two texts, never the same one twice.
+        assertEquals("${minus}500,00 €", out.text)
+        assertEquals("500,00 €", incoming.text)
+        assertEquals("0,00 €", FinanzasFormat.movementAmount(movement(0, internal = true), es, W).text)
+        assertEquals("${minus}500.00 €", FinanzasFormat.movementAmount(movement(-50000, internal = true), en, W).text)
+        assertEquals("500.00 €", FinanzasFormat.movementAmount(movement(50000, internal = true), en, W).text)
+        assertEquals("0.00 €", FinanzasFormat.movementAmount(movement(0, internal = true), en, W).text)
+        assertEquals(W.transfer, out.word)
+        assertEquals("one word, two directions: the text must tell them apart", W.transfer, incoming.word)
+        assertNotEquals("an outgoing and an incoming transfer are not the same amount", out.text, incoming.text)
         // The flag and the status each say it on their own; the sample carries both on the same row.
-        assertEquals(W.transfer, FinanzasFormat.movementAmount(movement(-50000, status = FinanzasRowStatus.Interno), es, W).word)
-        // And nothing else becomes a traspaso: a plain row is a gasto or an ingreso.
-        assertEquals(W.expense, FinanzasFormat.movementAmount(movement(-50000), es, W).word)
+        val byStatus = FinanzasFormat.movementAmount(movement(-50000, status = FinanzasRowStatus.Interno), es, W)
+        assertEquals(W.transfer, byStatus.word)
+        assertEquals("${minus}500,00 €", byStatus.text)
+        // And nothing else becomes a traspaso, nor gains a minus: a plain row's word carries its direction.
+        val expense = FinanzasFormat.movementAmount(movement(-50000), es, W)
+        assertEquals(W.expense, expense.word)
+        assertEquals("500,00 €", expense.text)
         assertEquals(W.income, FinanzasFormat.movementAmount(movement(250000), es, W).word)
+        // An internal row whose amount cannot be read is the unknown word, with no digit of it and no invented sign.
+        val unreadable = FinanzasFormat.movementAmount(movement(Long.MIN_VALUE, internal = true), es, W)
+        assertEquals(W.unknown, unreadable.text)
+        assertTrue("no digit of an unreadable amount", unreadable.text.none { it.isDigit() })
     }
 
     @Test fun aMagnitudeIsNeverDrawnWithAMinusItDoesNotCarry() {

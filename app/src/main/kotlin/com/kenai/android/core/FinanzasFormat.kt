@@ -96,7 +96,8 @@ interface FinanzasWords {
  * by hand. One value is not a figure at all and is [Figure.Unknown] instead of a number: see [UNREADABLE].
  *
  * Where a figure carries its sign by itself, it is drawn with the contract's minus (U+2212); where a WORD carries the sign
- * (`/movimientos`), the magnitude is drawn without one, so the same figure never says «−» and «gasto» at once (S1, S10).
+ * (`/movimientos`'s gasto/ingreso), the magnitude is drawn without one, so the same figure never says «−» and «gasto» at
+ * once (S1, S10).
  * An absent figure is a distinct case, [Figure.Unknown]: never a `0`, never an empty string and never a dash, because a real
  * zero is a figure and an unknown is not (S2).
  */
@@ -147,20 +148,27 @@ object FinanzasFormat {
     }
 
     /**
-     * A row of `/movimientos` as the page draws it (S1, S10): the magnitude **without** a minus, because [MovementAmount.word]
-     * says which way the money went. A row is a traspaso when it is internal — by `isInternal` or by `status: "interno"`,
-     * whichever the answer carries — and internal wins over the sign, so the sample's `-50000` traspaso is never a gasto.
-     * Otherwise a negative amount is a gasto (money out of an account) and a positive or zero one an ingreso. The sign is
-     * still the row's when the amount itself cannot be read ([UNREADABLE]): the word says which way the money went and the
-     * text is the unknown word, never a number.
+     * A row of `/movimientos` as the page draws it (S1, S10). A row is a traspaso when it is internal — by `isInternal` or by
+     * `status: "interno"`, whichever the answer carries — and internal wins over the sign, so the sample's `-50000` traspaso
+     * is never a gasto. **A traspaso has no direction word of its own** («traspaso» only says the money did not leave), so
+     * there the sign IS the direction: its text keeps the minus its cents carry, drawn exactly as [money] draws it, and an
+     * outgoing transfer is never drawn as the same amount as an incoming one of equal magnitude (R3-001). Every other row
+     * does carry its direction in [MovementAmount.word] — a negative amount is a gasto (money out of an account) and a
+     * positive or zero one an ingreso — so its text is the magnitude, **without** a minus. An amount that cannot be read
+     * ([UNREADABLE]) is the unknown word in both cases, never a number.
      */
     fun movementAmount(movement: FinanzasMovement, locale: Locale, words: FinanzasWords): MovementAmount {
+        val internal = movement.isInternal || movement.status is FinanzasRowStatus.Interno
         val word = when {
-            movement.isInternal || movement.status is FinanzasRowStatus.Interno -> words.transfer
+            internal -> words.transfer
             movement.amountCents < 0 -> words.expense
             else -> words.income
         }
-        val text = if (movement.amountCents == UNREADABLE) words.unknown else euros(movement.amountCents, negative = false, locale)
+        val text = when {
+            internal -> money(movement.amountCents, locale, words).text
+            movement.amountCents == UNREADABLE -> words.unknown
+            else -> euros(movement.amountCents, negative = false, locale)
+        }
         return MovementAmount(text, word)
     }
 
