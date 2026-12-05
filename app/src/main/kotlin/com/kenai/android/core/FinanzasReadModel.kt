@@ -120,11 +120,13 @@ class FinanzasReadModel(
     private var flight = 0L
     private var left = false
 
+    private var pending: FinanzasReadState.Loading? = null
+
     /** The state the page draws, as it was last accepted: [FinanzasReadState.NotAsked] until the page is entered. */
     fun state(): FinanzasReadState = synchronized(lock) { current }
 
     /** One read of this page, on entry and again on every entry: nothing of the last answer is reused (S8, Q8). */
-    fun enter(month: FinanzasMonth? = null) = ask(month)
+    fun enter(month: FinanzasMonth? = null) = ask(month, retain = false)
 
     /**
      * The owner's explicit month change, from the value the page shows: it is validated by [FinanzasMonth.parse] first, so
@@ -132,50 +134,36 @@ class FinanzasReadModel(
      */
     fun choose(typed: String) {
         val month = FinanzasMonth.parse(typed)
-        if (month == null) refuse(FinanzasReadResult.BadMonth) else ask(month)
+        if (month == null) refuse(FinanzasReadResult.BadMonth) else ask(month, retain = true)
     }
 
     /**
-     * The page left: the answer is dropped and nothing of it is published afterwards — not the state that was in flight and
-     * not one already waiting in [ui]. No executor is shut down and none is owned here: the two are the caller's, and a page
-     * that comes back builds a new model and reads again.
+     * The page left: the answer and the month kept waiting are dropped with it and [state] is [FinanzasReadState.NotAsked]
+     * again, so no figure of a page that is gone stays readable (Q8, R1-001). Nothing is published or read afterwards. No
+     * executor is shut down and none is owned here: the two are the caller's, and a page that comes back builds a new model.
      */
     fun close() {
-        synchronized(lock) { left = true }
+        synchronized(lock) { left = true; pending = null; current = FinanzasReadState.NotAsked }
     }
 
     /**
      * One read of [month] — the month the page chose, and `null` on the three pages that have none. A page that chooses the
      * month is never read without one (Q10, S11): there is no default month here, so it answers [FinanzasReadResult.BadMonth]
      * instead of asking finanzas a question the owner did not ask.
+     *
+     * One flight, and one thing a second request may keep: an explicit month change ([retain]) made while one is in flight is
+     * held as [pending] — the latest winning, the months in between never read — and read when that flight ends (S8, R3-001).
      */
-    private fun ask(month: FinanzasMonth?) {
+    private fun ask(month: FinanzasMonth?, retain: Boolean) {
         val asked = if (page.choosesTheMonth) month else null
         if (page.choosesTheMonth && asked == null) {
             refuse(FinanzasReadResult.BadMonth)
             return
         }
-        val token = take() ?: return
-        deliver(token, FinanzasReadState.Loading(asked))
-        io.execute {
-            try {
-                deliver(token, readState(asked))
-            } catch (_: Exception) {
-                // Nothing is guessed at when a call fails unexpectedly: it reads as no answer, and never as an answer.
-                deliver(token, unavailable(FinanzasReadResult.Offline))
-            } finally {
-                // Released whatever happened, and AFTER the state was delivered: a read that failed or threw can neither
-                // stop the page from reading again nor let a new request start from a state this one overwrote (R2-001).
-                working.set(false)
-            }
-        }
-    }
-
-    /** A request that cannot be made: it publishes its one cause and never touches the network or the store. */
-    private fun refuse(cause: FinanzasReadResult<Nothing>) {
-        val token = take() ?: return
-        deliver(token, unavailable(cause))
-        working.set(false)
+        val next = FinanzasReadState.Loading(asked)
+        val token = take() ?: return run { if (retain) keep(next) }
+        deliver(token, next)
+        io.execute { read(token, asked) }
     }
 
     /**
@@ -192,6 +180,52 @@ class FinanzasReadModel(
             }
             flight += 1
             return flight
+        }
+    }
+
+    /** The month change made while a read is in flight: kept as [pending] and shown at once; the flight stays taken (R3-001). */
+    private fun keep(next: FinanzasReadState.Loading) {
+        val token = synchronized(lock) {
+            if (left) return
+            pending = next
+            ++flight
+        }
+        deliver(token, next)
+    }
+
+    /** A request that cannot be made: its one cause, never the network. It takes the flight only when free (R3-001). */
+    private fun refuse(cause: FinanzasReadResult<Nothing>) {
+        var claimed = false
+        val token = synchronized(lock) {
+            if (left) return
+            claimed = working.compareAndSet(false, true)
+            ++flight
+        }
+        deliver(token, unavailable(cause))
+        if (claimed) settle()
+    }
+
+    /** The flight ends: the gate is released and a month kept meanwhile starts now, under the token the choice published. */
+    private fun settle() {
+        var next: FinanzasReadState.Loading? = null
+        var token = 0L
+        synchronized(lock) {
+            working.set(false)
+            if (!left) pending?.let { next = it; token = flight; working.set(true) }
+        }
+        next?.let { io.execute { read(token, it.month) } }
+    }
+
+    /** One read of [month] for [token], unless a [close] or a newer change took it over first; [settle] runs either way (R2-001). */
+    private fun read(token: Long, month: FinanzasMonth?) {
+        val mine = synchronized(lock) { if (left || token != flight) false else { pending = null; true } }
+        if (!mine) return settle()
+        try {
+            deliver(token, readState(month))
+        } catch (_: Exception) {
+            deliver(token, unavailable(FinanzasReadResult.Offline))
+        } finally {
+            settle()
         }
     }
 

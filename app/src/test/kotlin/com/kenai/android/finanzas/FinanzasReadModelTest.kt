@@ -39,6 +39,23 @@ class FinanzasReadModelTest {
     /** Runs the model's work where it is asked from: the tests that are not about threads. */
     private val direct = Executor { it.run() }
 
+    /** One thread per task, so the test's own thread can call the model while a read is in flight. */
+    private val threaded = Executor { task -> Thread(task, "readmodel-test-io").start() }
+
+    private val started = CountDownLatch(1)
+    private val gate = CountDownLatch(1)
+
+    private fun held(answer: (String) -> FinanzasResponse) =
+        FakeTransport(answer).apply { gate = this@FinanzasReadModelTest.gate; started = this@FinanzasReadModelTest.started }
+
+    private fun inFlight(transport: FakeTransport, publish: (FinanzasReadState) -> Unit = {}) =
+        model(FinanzasPage.MOVIMIENTOS, transport, io = threaded, publish = publish)
+            .also { it.enter(march); assertTrue("the read is running", started.await(2, TimeUnit.SECONDS)) }
+
+    private fun release(model: FinanzasReadModel) { gate.countDown(); await(model) { it is FinanzasReadState.Loaded } }
+
+    private fun path(month: String) = "/api/v1/movimientos?mes=$month&incluirInternos=1"
+
     private fun body(name: String) = FinanzasResponse(200, Fixtures.text(name))
 
     /**
@@ -181,20 +198,65 @@ class FinanzasReadModelTest {
         assertEquals("and one per entry again: nothing of the last answer is reused", 3, transport.calls)
     }
 
-    @Test fun aSecondRequestWhileOneIsInFlightStartsNoSecondCallAndCancelsNothing() {
-        val gate = CountDownLatch(1)
-        val started = CountDownLatch(1)
-        val transport = FakeTransport { body("movimientos-mes.json") }.apply { this.gate = gate; this.started = started }
-        val io = Executor { task -> Thread(task, "readmodel-test-io").start() }
-        val model = model(FinanzasPage.MOVIMIENTOS, transport, io = io)
-        model.enter(march)
-        assertTrue("the read is running", started.await(2, TimeUnit.SECONDS))
+    @Test fun anEntryIsIgnoredAndAMonthChangeIsKeptWhileOneIsInFlight() {
+        val transport = held { if (it.contains("2026-04")) body("movimientos-mes.json") else body("movimientos-mes-sin-filas.json") }
+        val published = CopyOnWriteArrayList<FinanzasReadState>()
+        val model = inFlight(transport) { published += it }
         model.enter(april)
+        assertEquals("one call, not two, and the page is still the month in flight: an entry asks nothing", FinanzasReadState.Loading(march), model.state())
         model.choose("2026-04")
-        gate.countDown()
-        await(model) { it is FinanzasReadState.Loaded }
-        assertEquals("one call, not three", 1, transport.calls)
-        assertEquals("the answer of the month that WAS asked still lands: the ignored request cancelled nothing", "2026-03", movements(model.state())!!.answer.month)
+        assertEquals("the month chosen meanwhile is shown at once, never march's answer under april's name", FinanzasReadState.Loading(april), model.state())
+        release(model)
+        assertEquals("march, then april: two calls, one at a time", listOf(path("2026-03"), path("2026-04")), transport.paths.toList())
+        assertEquals("march's superseded answer never reached the page", listOf(FinanzasReadState.Loading(march), FinanzasReadState.Loading(april), model.state()), published.toList())
+    }
+
+    @Test fun onlyTheLastOfSeveralMonthChangesMadeInFlightIsReadAndTheOnesInBetweenNever() {
+        val transport = held { body("movimientos-mes.json") }
+        val model = inFlight(transport)
+        model.choose("2026-04")
+        model.choose("2026-05")
+        model.choose("2026-06")
+        release(model)
+        assertEquals("march, then june: april and may are never asked", listOf(path("2026-03"), path("2026-06")), transport.paths.toList())
+    }
+
+    @Test fun aMonthThatIsNotYyyyMmIsAnsweredAtOnceAndTheKeptMonthIsStillRead() {
+        val transport = held { if (it.contains("2026-04")) body("movimientos-mes.json") else body("movimientos-mes-sin-filas.json") }
+        val model = inFlight(transport)
+        model.choose("2026-04")
+        model.choose("2026-4")
+        assertEquals("the refusal is the page's state at once, never march's loading", FinanzasReadState.Unavailable(FinanzasReadResult.BadMonth), model.state())
+        release(model)
+        assertEquals("april was kept through the refusal and is read after march", listOf(path("2026-03"), path("2026-04")), transport.paths.toList())
+    }
+
+    @Test fun closeDropsTheLoadedAnswerAndAMonthKeptWaitingAndNothingFollows() {
+        val transport = FakeTransport { body("movimientos-mes.json") }
+        val model = model(FinanzasPage.MOVIMIENTOS, transport)
+        model.enter(march)
+        assertTrue("a LOADED answer is on the page", model.state() is FinanzasReadState.Loaded)
+        model.close()
+        assertEquals("close() drops it: no figure of a page that is gone stays readable", FinanzasReadState.NotAsked, model.state())
+        model.choose("2026-04")
+        assertEquals("nothing is asked after close, not even the month just chosen", 1, transport.calls)
+        val queued = Queue()
+        val kept = model(FinanzasPage.MOVIMIENTOS, transport, io = queued)
+        kept.enter(march)
+        kept.choose("2026-04")
+        queued.run(0)
+        kept.close()
+        queued.runAll()
+        assertEquals("a month kept waiting is dropped too: no read of it is ever started", 1, transport.calls)
+        assertEquals(FinanzasReadState.NotAsked, kept.state())
+    }
+
+    @Test fun aKeptMonthIsStillReadWhenTheReadInFlightThrows() {
+        val transport = held { if (it.contains("2026-04")) body("movimientos-mes.json") else throw IllegalStateException("the client blew up") }
+        val model = inFlight(transport)
+        model.choose("2026-04")
+        release(model)
+        assertEquals("the throw freed the flight and the kept month was read instead, one call each", listOf(path("2026-03"), path("2026-04")), transport.paths.toList())
     }
 
     @Test fun aLateAnswerOfAnOlderMonthNeverOverwritesTheNewerMonthsState() {
@@ -230,10 +292,10 @@ class FinanzasReadModelTest {
         io.runAll()
         ui.runAll()
         assertEquals("no state reaches the page after close()", emptyList<FinanzasReadState>(), published.toList())
-        assertEquals("the page keeps the state it had, and the answer is dropped", FinanzasReadState.Loading(march), model.state())
+        assertEquals("the state is dropped with the answer: nothing of the page stays readable", FinanzasReadState.NotAsked, model.state())
         model.enter(april)
         model.choose("2026-04")
-        assertEquals("a page that left asks nothing more", 1, transport.calls)
+        assertEquals("a page that left asks nothing more, not even the read it accepted before leaving", 0, transport.calls)
     }
 
     @Test fun theInFlightFlagIsReleasedWhenTheReadFailsOrThrows() {
