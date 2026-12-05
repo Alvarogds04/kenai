@@ -1,5 +1,8 @@
 package com.kenai.android
 
+import com.kenai.android.core.FinanzasMonth
+import com.kenai.android.core.FinanzasPage
+import com.kenai.android.core.FinanzasPlace
 import com.kenai.android.core.Nav
 import com.kenai.android.core.Screen
 import com.kenai.android.core.Tab
@@ -81,6 +84,41 @@ class NavigationTest {
 
     @Test fun aFullScreenTaskStillGoesHome() {
         for (s in listOf(Screen.SESSION, Screen.SCAN, Screen.QUESTION)) assertEquals("$s", Screen.HOME, Nav.back(s, listOf(Tab.HOME, Tab.SETTINGS)))
+    }
+
+    /**
+     * KN-38 T5/C3a: Ajustes › Finanzas is a PLACE below Ajustes and not a new [Screen] (KN-37 L17). The place means something
+     * only while Ajustes is the selected screen: anywhere else it is nothing, so a place left behind by leaving Ajustes can
+     * never hide the bar, eat Back or reopen the page by itself — the contract a Boolean [Nav.pageBelow] already had.
+     */
+    @Test fun aFinanzasPlaceCountsOnlyWhileAjustesIsTheSelectedScreen() {
+        val march = FinanzasMonth.parse("2026-03")!!
+        val places = listOf(
+            Nav.openFinanzas(),
+            FinanzasPlace.Page(FinanzasPage.MOVIMIENTOS, march),
+            FinanzasPlace.Page(FinanzasPage.MESES),
+            FinanzasPlace.Page(FinanzasPage.CATEGORIAS),
+            FinanzasPlace.Page(FinanzasPage.PLAN),
+            FinanzasPlace.Page(FinanzasPage.DASHBOARD, march),
+        )
+        for (screen in Screen.entries) {
+            assertNull("$screen: nothing opened, nothing below", Nav.placeBelow(screen, null))
+            for (place in places) {
+                assertEquals("$screen / $place", if (screen == Screen.SETTINGS) place else null, Nav.placeBelow(screen, place))
+            }
+        }
+    }
+
+    /** A place under Ajustes hides the bar exactly like a page below a tab, and closing it gives the bar back. */
+    @Test fun theBarStaysHiddenWhileAPlaceIsOpenAndComesBackWhenItCloses() {
+        val march = FinanzasMonth.parse("2026-03")!!
+        val open = listOf(Nav.openFinanzas()) + FinanzasPage.entries.map { FinanzasPlace.Page(it, march) }
+        for (place in open) {
+            for (s in roots) assertFalse("$s with $place", Nav.barVisible(s, keyboardOpen = false, place = place))
+        }
+        for (s in roots) assertTrue("$s, no place", Nav.barVisible(s, keyboardOpen = false, place = null))
+        assertFalse("the keyboard still wins over a closed place", Nav.barVisible(Screen.SETTINGS, keyboardOpen = true, place = null))
+        assertFalse("and a page below the bar never shows it", Nav.barVisible(Screen.HISTORY, keyboardOpen = false, place = null))
     }
 
     /** The trail: a tab already walked drops what came after it (Back landing there), a new one is appended (a tap). */

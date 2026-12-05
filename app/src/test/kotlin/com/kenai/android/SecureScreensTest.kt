@@ -10,8 +10,8 @@ import org.junit.Test
 class SecureScreensTest {
     private fun needed(
         screen: Screen, pairing: Boolean = false, approval: Boolean = false, confirm: Boolean = false,
-        pending: Boolean = false,
-    ) = SecureScreens.needed(screen, pairing, approval, confirm, approvalPending = pending)
+        pending: Boolean = false, figures: Boolean = false,
+    ) = SecureScreens.needed(screen, pairing, approval, confirm, approvalPending = pending, finanzasFigures = figures)
 
     @Test fun pairingChatApprovalAndQuestionAreHidden() {
         assertTrue("pairing screen", needed(Screen.HOME, pairing = true))
@@ -45,6 +45,20 @@ class SecureScreensTest {
         for (s in listOf(Screen.HOME, Screen.SETTINGS, Screen.HISTORY, Screen.GALLERY, Screen.SESSION)) {
             assertFalse("$s", needed(s))
         }
+    }
+
+    /**
+     * KN-38 T5/C3a: the five finanzas pages that draw FIGURES hide from screenshots, screen recording and the recents card
+     * like every other screen on which the owner's money is visible. The connect page KN-37 added is NOT extended here: whether
+     * the key fields hide is the human's decision, and this unit leaves that page exactly as KN-37 left it.
+     */
+    @Test fun theFinanzasPagesWithFiguresHideAndTheConnectPageDoesNot() {
+        assertFalse("Ajustes, with no finanzas page open", needed(Screen.SETTINGS))
+        assertFalse("the connect page is KN-37's, unchanged", needed(Screen.SETTINGS, figures = false))
+        for (s in listOf(Screen.SETTINGS, Screen.HOME, Screen.HISTORY, Screen.GALLERY, Screen.DIAGNOSTICS, Screen.LICENCES)) {
+            assertTrue("$s shows a figure: it hides wherever it is drawn", needed(s, figures = true))
+        }
+        assertTrue("and the sheets and the pairing screens keep hiding too", needed(Screen.HOME, pairing = true, figures = true))
     }
 
     @Test fun theActivityAppliesAndClearsTheFlagFromThatDecision() {
