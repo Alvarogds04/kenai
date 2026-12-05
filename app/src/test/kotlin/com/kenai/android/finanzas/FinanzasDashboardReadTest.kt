@@ -16,6 +16,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -180,7 +181,7 @@ class FinanzasDashboardReadTest {
         assertEquals(0L, position.tengoUnknownCount)
         assertEquals(245000L, position.deboCents)
         assertEquals(0L, position.deboUnknownCount)
-        assertEquals("neto = tengo - debo as the answer computes it", 178100L, position.netoCents)
+        assertEquals("neto is the answer's own figure (the sample happens to carry tengo - debo)", 178100L, position.netoCents)
         assertEquals(0L, position.porPercibirCents)
         assertEquals(0L, position.porPercibirUnknownCount)
         assertFalse(position.netoIncomplete)
@@ -251,7 +252,7 @@ class FinanzasDashboardReadTest {
         )
         assertEquals(0L, categories.otherCount)
         assertEquals(5L, categories.distinctCategories)
-        assertEquals("the total is the answer's own sum, never one this app derives", 104234L, categories.totalCents)
+        assertEquals("the total is the answer's own figure, read from its own key", 104234L, categories.totalCents)
         val debts = dashboard.debts
         assertEquals(
             listOf(
@@ -264,7 +265,7 @@ class FinanzasDashboardReadTest {
             debts.items.map { listOf(it.creditor, it.outstandingCents, it.installmentCents, it.periodicity, it.verified) },
         )
         assertEquals(245000L, debts.totalOutstandingCents)
-        assertEquals("the installments total is the answer's, not the sum of the columns", 13500L, debts.monthlyInstallmentsCents)
+        assertEquals("the installments total is the answer's own key, read as it arrives", 13500L, debts.monthlyInstallmentsCents)
         assertEquals(0L, debts.unknownCount)
         val card = dashboard.cards.single()
         assertEquals("Tarjeta de ejemplo", card.accountName)
@@ -376,7 +377,9 @@ class FinanzasDashboardReadTest {
         assertEquals(0L, dashboard.dataQuality.cardsWithoutDeclaredDebt)
     }
 
-    @Test fun everyNullablePathOfTheTreeIsNullWhereASampleSaysSoAndNeverAZero() {
+    @Test fun everyNullablePathASampleAnswersNullDecodesToNullAndTheRealZeroBesideItStaysAZero() {
+        // Only the paths a SAMPLE really answers null are proven here. The five the samples never answer null are proven
+        // one by one, with explicit null, absence and a real value, in the test below.
         val dashboard = dashboard()
         // `dashboard.json`: three of five category medians, three of five installments and all five periodicities are null.
         assertEquals(listOf(null, 6000L, null, null, 1950L), dashboard.categories.lines.map { it.medianCents })
@@ -609,11 +612,16 @@ class FinanzasDashboardReadTest {
         assertFalse("no flag and nothing else", transport.path!!.contains("incluirInternos") || transport.path!!.contains("limit"))
         assertEquals("one read per action, no retry, no timer (S8)", 1, transport.calls)
         assertEquals(credentials, transport.credentials)
-        for (typed in listOf("", "2026-3", "2026-13", "2026-00", "26-03", "2026-03-01", " 2026-03", "2026-03\n", "0000-01")) {
+        for (typed in listOf("", "2026-3", "2026-13", "2026-00", "26-03", "2026-03-01", " 2026-03", "2026-03\n", "0000-01", "２０２６-０３", "２０２６-03", "2026-０３", "٢٠٢٦-٠٣", "2026‑03")) {
             val unsent = FakeRead { FinanzasResponse(200, Fixtures.text("dashboard.json")) }
             assertEquals("«$typed» is not a calendar month", FinanzasReadResult.BadMonth, FinanzasRead(unsent).dashboard(base, credentials, typed))
             assertEquals("and nothing was asked for «$typed»", 0, unsent.calls)
         }
+        // The last five shapes are the on-device doubt the contract's gate had: `\d` is ASCII on the JVM but matches
+        // non-ASCII digits on Android's ICU regex, so a full-width `２０２６-０３`, a half-full-width `２０２６-03` / `2026-０３`, an
+        // Arabic-Indic `٢٠٢٦-٠٣` and a non-breaking hyphen `2026‑03` must be refused by the shape itself, not by luck. A RED
+        // is impossible on the JVM (Java's `\d` never matched them), so these shapes are proof under the stricter engine
+        // only, and the JVM proves they are refused with no call in either build.
         // The typed month is the only other door, and it cannot hold an invalid month: both spellings build the same path.
         val typed = FakeRead { FinanzasResponse(200, Fixtures.text("dashboard.json")) }
         FinanzasRead(typed).dashboard(base, credentials, FinanzasMonth.parse("2099-01")!!)
@@ -639,7 +647,9 @@ class FinanzasDashboardReadTest {
     @Test fun thePlanOfNowLabelDoesNotDependOnTheMonthsBeingEqual() {
         // S11, R3-001: the inner plan ALWAYS follows the server's clock, so a page labels it «the plan of now» whether or not
         // its month happens to equal the asked one. Only one fact varies — whether the two months differ — and that is the whole
-        // of what this flag reports: the sample re-asked with the plan's own month answers the same plan, only the flag flips.
+        // of what this flag reports. The variant below is a SYNTHETIC decoder case, not something the server answers: the
+        // response's `month` field is patched in memory to the plan's own month, and that demonstrates nothing about what
+        // finanzas would send for another month — only that the flag reads the two strings it carries and nothing else.
         val differing = dashboard()
         val equal = decoded(patched { data -> data.put("month", data.getJSONObject("plan").getString("month")) }, "2026-06")
         assertEquals("2026-03", differing.month)
@@ -679,5 +689,186 @@ class FinanzasDashboardReadTest {
         assertEquals(10000L, dashboard.plan.progress.lines[1].capCents)
         assertEquals(5000L, compras.paceCents)
         assertEquals(10000L, dashboard.plan.progress.lines[1].paceCents)
+    }
+
+    /** The value at a nullable path together with its row's OTHER figure, so one variant can assert both. */
+    private fun pairOf(body: FinanzasDashboard, path: String): Pair<Any?, Any?> = when (path) {
+        "debts.items[].outstandingCents" -> body.debts.items.first().outstandingCents to body.debts.items.first().installmentCents
+        "cards[].declaredDebtCents" -> body.cards.single().declaredDebtCents to body.cards.single().statementBalanceCents
+        "cards[].statementBalanceCents" -> body.cards.single().statementBalanceCents to body.cards.single().declaredDebtCents
+        "cards[].evidenceDifferenceCents" -> body.cards.single().evidenceDifferenceCents to body.cards.single().statementBalanceCents
+        "cards[].note" -> body.cards.single().note to body.cards.single().declaredDebtCents
+        else -> throw IllegalArgumentException("not a path of this table: $path")
+    }
+
+    @Test fun theFiveNullablePathsNoSampleAnswersNullAreNullWhenTheBytesSayNothingAndTheirOwnValueWhenTheyDoNot() {
+        // M1 of the independent verifier: five of the eleven nullable paths are null in no sample, so a decoder that defaulted
+        // them to `0` (or `""`) passed every test that only asked «did this load». Each one is now answered explicit JSON
+        // `null`, then absent, then with a real value — and the row's OTHER figure is asserted beside it, so a decoder reading
+        // a sibling into the field dies here too. Built in memory from the sample; the fixture itself is never edited.
+        val sibling = mapOf( // dashboard.json's own values, which no variant touches
+            "debts.items[].outstandingCents" to 9000L,
+            "cards[].declaredDebtCents" to -30000L,
+            "cards[].statementBalanceCents" to 60000L,
+            "cards[].evidenceDifferenceCents" to -30000L,
+            "cards[].note" to 60000L,
+        )
+        val real = mapOf(
+            "debts.items[].outstandingCents" to 91234L,
+            "cards[].declaredDebtCents" to 61234L,
+            "cards[].statementBalanceCents" to -31234L,
+            "cards[].evidenceDifferenceCents" to 31234L,
+            "cards[].note" to "una nota de ejemplo",
+        )
+        assertEquals("one row per path this test proves", sibling.size, real.size)
+        val sample = dashboard()
+        for (path in sibling.keys) {
+            val asAnswered = pairOf(sample, path)
+            assertNotNull("$path is a real value in dashboard.json, which is why the samples never prove its null", asAnswered.first)
+            assertEquals("$path: the figure asserted beside it is the sample's own", sibling[path], asAnswered.second)
+            val explicitNull = pairOf(decoded(changed("dashboard.json", path, JSONObject.NULL)), path)
+            assertNull("$path as an explicit JSON null is `null`, never 0 and never \"\"", explicitNull.first)
+            assertEquals("$path: its row's other figure is untouched by the null", sibling[path], explicitNull.second)
+            val absent = pairOf(decoded(without("dashboard.json", path)), path)
+            assertNull("$path absent is the same nothing the bytes said", absent.first)
+            assertEquals("$path: its row's other figure is untouched by the absence", sibling[path], absent.second)
+            val present = pairOf(decoded(changed("dashboard.json", path, real.getValue(path))), path)
+            assertEquals("$path with a real value decodes to that value, so «always null» dies too", real[path], present.first)
+            assertEquals("$path: its row's other figure is still its own", sibling[path], present.second)
+        }
+    }
+
+    /** One total of the tree, the variant that makes it disagree with its rows, and the rows it must not be summed from. */
+    private class Total(
+        val path: String,
+        val edit: (JSONObject) -> Unit,
+        val read: (FinanzasDashboard) -> Long,
+        val expected: Long,
+        val rows: (FinanzasDashboard) -> List<Long>,
+    )
+
+    @Test fun everyTotalIsTheAnswersOwnFigureAndNeverOneThisDecoderSumsFromItsOwnRows() {
+        // M2 of the independent verifier: in every sample each total happens to equal the sum of its parts, so a decoder that
+        // computed it from the rows (with the key still required) passed the suite. Each variant answers a total that
+        // DISAGREES with its own rows — by one cent, one of them negative — and the rows must stay what the answer carries.
+        val totals = listOf(
+            Total(
+                "categories.totalCents",
+                { data -> data.getJSONObject("categories").put("totalCents", 104235L) },
+                { it.categories.totalCents },
+                104235L,
+                { it.categories.lines.map { line -> line.amountCents } },
+            ),
+            Total(
+                "debts.totalOutstandingCents",
+                { data -> data.getJSONObject("debts").put("totalOutstandingCents", 245001L) },
+                { it.debts.totalOutstandingCents },
+                245001L,
+                { it.debts.items.mapNotNull { debt -> debt.outstandingCents } },
+            ),
+            Total(
+                "debts.monthlyInstallmentsCents",
+                { data -> data.getJSONObject("debts").put("monthlyInstallmentsCents", 13501L) },
+                { it.debts.monthlyInstallmentsCents },
+                13501L,
+                { it.debts.items.mapNotNull { debt -> debt.installmentCents } },
+            ),
+            Total(
+                "cashflow.netCents",
+                { data -> data.getJSONArray("cashflow").getJSONObject(0).put("netCents", -210900L) },
+                { it.cashflow.first().netCents },
+                -210900L,
+                { it.cashflow.first().let { row -> listOf(row.incomeCents, row.expenseCents) } },
+            ),
+            Total(
+                "position.netoCents",
+                { data -> data.getJSONObject("position").put("netoCents", 178101L) },
+                { it.position.netoCents },
+                178101L,
+                { it.position.let { row -> listOf(row.tengoCents, row.deboCents) } },
+            ),
+        )
+        val sample = dashboard()
+        for (total in totals) {
+            val variant = decoded(patched(edit = total.edit))
+            assertEquals("${total.path}: the total is the answer's own figure", total.expected, total.read(variant))
+            assertEquals("${total.path}: the rows of the same answer are untouched", total.rows(sample), total.rows(variant))
+        }
+        // And why the sample alone could never prove it: every one of these totals is exactly its parts, cent for cent.
+        assertEquals("the sample's category total is the sum of its own lines", 104234L, sample.categories.lines.sumOf { it.amountCents })
+        assertEquals("the sample's debt total is the sum of its own outstanding figures", 245000L, sample.debts.items.sumOf { it.outstandingCents ?: 0L })
+        assertEquals("the sample's cashflow net is income - expense", 210900L, sample.cashflow.first().let { it.incomeCents - it.expenseCents })
+        assertEquals("the sample's neto is tengo - debo", 178100L, sample.position.tengoCents - sample.position.deboCents)
+    }
+
+    @Test fun everyPairOfSiblingsTheSamplesAnswerWithTheSameFigureIsReadFromItsOwnKey() {
+        // M3 of the independent verifier: the samples answer many sibling figures with the SAME number (two 120000s, two
+        // 10000s, two zeros, two empty lists), so a decoder that read one sibling for the other passed on the bytes alone.
+        // ONE variant gives every one of those pairs a DISTINCT, non-zero value — a negative where the field is signed — and
+        // each value must land in its own field. Built in memory; the fixtures stay byte-equal copies.
+        val variant = decoded(
+            patched { data ->
+                val plan = data.getJSONObject("plan")
+                plan.put("goalCents", 121001L)
+                plan.put("reservedCents", 120002L)
+                val months = plan.getJSONArray("months")
+                for (i in 0 until months.length()) {
+                    val month = months.getJSONObject(i)
+                    month.put("metaCents", 1001L + i)
+                    month.put("reservedCents", 2002L + i)
+                    month.put("roomCents", -3003L - i) // signed: the sample carries -2000 here
+                    month.put("freeBeforeSpendingCents", 4004L + i)
+                }
+                val progress = plan.getJSONObject("progress")
+                val lines = progress.getJSONArray("lines")
+                for (i in 0 until lines.length()) {
+                    val line = lines.getJSONObject(i)
+                    line.put("capCents", 5101L + 1000L * i)
+                    line.put("paceCents", 5202L + 1000L * i)
+                    line.put("spentCents", 5303L + 1000L * i) // always 0 in the sample, so a flipped sign needs a figure
+                    line.put("overCents", 5404L + 1000L * i)
+                }
+                progress.getJSONObject("withoutCap").put("spentCents", 7007L)
+                val series = data.getJSONArray("series")
+                for (i in 0 until series.length()) {
+                    val point = series.getJSONObject(i)
+                    point.put("expenseCents", 8008L + i)
+                    point.put("actualExpenseCents", 9009L + i)
+                }
+                data.getJSONObject("debts").put("unknownCount", 11L)
+                data.getJSONObject("position").put("tengoUnknownCount", 12L)
+                data.getJSONObject("position").put("deboUnknownCount", 13L)
+                data.getJSONObject("position").put("porPercibirCents", 1401L)
+                data.getJSONObject("position").put("porPercibirUnknownCount", 15L)
+                data.getJSONObject("dataQuality").put("accountsWithoutBalance", JSONArray().put("Cuenta de ejemplo A"))
+                data.getJSONObject("dataQuality").put("partialMonths", JSONArray().put("2026-01").put("2026-02"))
+                data.getJSONObject("dataQuality").put("cardsWithoutDeclaredDebt", 16L)
+            },
+        )
+        val plan = variant.plan
+        assertEquals("goal and reserved are two figures", 121001L, plan.goalCents)
+        assertEquals(120002L, plan.reservedCents)
+        for ((i, month) in plan.months.withIndex()) {
+            assertEquals("${month.month}: meta is its own key", 1001L + i, month.metaCents)
+            assertEquals("${month.month}: reserved is its own key", 2002L + i, month.reservedCents)
+            assertEquals("${month.month}: room and freeBeforeSpending are two figures", -3003L - i, month.roomCents)
+            assertEquals("${month.month}: freeBeforeSpending keeps its sign", 4004L + i, month.freeBeforeSpendingCents)
+        }
+        val lines = plan.progress.lines
+        assertEquals(listOf(5101L, 6101L), lines.map { it.capCents })
+        assertEquals("cap and pace are not swapped", listOf(5202L, 6202L), lines.map { it.paceCents })
+        assertEquals(listOf(5303L, 6303L), lines.map { it.spentCents })
+        assertEquals("spent and over are not swapped", listOf(5404L, 6404L), lines.map { it.overCents })
+        assertEquals("the cap block's own spent figure is its own key", 7007L, plan.progress.withoutCap.spentCents)
+        assertEquals(listOf(8008L, 8009L, 8010L, 8011L), variant.series.map { it.expenseCents })
+        assertEquals(listOf(9009L, 9010L, 9011L, 9012L), variant.series.map { it.actualExpenseCents })
+        assertEquals(11L, variant.debts.unknownCount)
+        assertEquals(12L, variant.position.tengoUnknownCount)
+        assertEquals(13L, variant.position.deboUnknownCount)
+        assertEquals(1401L, variant.position.porPercibirCents)
+        assertEquals(15L, variant.position.porPercibirUnknownCount)
+        assertEquals(listOf("Cuenta de ejemplo A"), variant.dataQuality.accountsWithoutBalance)
+        assertEquals(listOf("2026-01", "2026-02"), variant.dataQuality.partialMonths)
+        assertEquals(16L, variant.dataQuality.cardsWithoutDeclaredDebt)
     }
 }

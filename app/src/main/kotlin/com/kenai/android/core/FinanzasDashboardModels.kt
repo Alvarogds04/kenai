@@ -225,7 +225,8 @@ data class FinanzasDashboardPlanMonth(
 )
 
 /**
- * The dashboard's inner `plan` block: the plan of the clock's month, never of the asked one (S11). [noDataYet] here is about
+ * The dashboard's inner `plan` block: the plan of the clock's month, which the answer carries in [month] and which is not
+ * necessarily the month the page asked about (S11). [noDataYet] here is about
  * [month] — the plan month — and not about the page's month, which is [FinanzasDashboard.month]; the fact that the two differ
  * is [FinanzasDashboard.planMonthDiffersFromTheMonthAsked], a comparison of the two strings and nothing more.
  */
@@ -260,10 +261,10 @@ data class FinanzasDashboardPlan(
  * the server's own, every `null` is «unknown», and the prose ([FinanzasDashboardCard.note], [FinanzasDashboardWithoutCap.label])
  * is data for T5 to put into the app's own words (L6).
  *
- * [month] is the month the app asked for (Q10, S11: `/dashboard` is always called WITH `mes`) and [monthSource] says whether
- * finanzas used it or fell back. [plan] ALWAYS follows the server's clock (`now`), whether or not its month equals [month]: a
- * page labels it as the plan of now in every case, and may add that its month differs when
- * [planMonthDiffersFromTheMonthAsked] is true (S11).
+ * [month] is the month the ANSWER carries, not necessarily the one the app asked for: it is the asked month when [monthSource]
+ * is [FinanzasDashboardMonthSource.Explicit], and the month finanzas fell back to when it is [FinanzasDashboardMonthSource.Default]
+ * (Q10, S11). [plan] ALWAYS follows the server's clock (`now`), whether or not its month equals [month]: a page labels it as the
+ * plan of now in every case, and may add that its month differs when [planMonthDiffersFromTheMonthAsked] is true (S11).
  */
 data class FinanzasDashboard(
     val plan: FinanzasDashboardPlan,
@@ -280,7 +281,7 @@ data class FinanzasDashboard(
     val dataQuality: FinanzasDashboardDataQuality,
 ) {
     /**
-     * S11: `true` when the inner [plan]'s month is not [month], the month the app asked about — and nothing else. It says
+     * S11: `true` when the inner [plan]'s month is not [month], the month the ANSWER carries — and nothing else. It says
      * nothing about which clock the plan follows: [plan] ALWAYS follows the server's clock (`now`), whether or not its month
      * equals the asked one — `dashboard.json` asks `2026-03` and answers `plan.month: 2026-06` — so a page labels the block as
      * the plan of now in every case, and may add that its month differs when this is `true` (R3-001). The whole fact is this

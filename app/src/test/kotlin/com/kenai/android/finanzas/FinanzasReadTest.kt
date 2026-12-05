@@ -370,7 +370,13 @@ class FinanzasReadTest {
         // value class means no caller can hold an invalid one, and the String door refuses to answer with a call. Year 0000 is
         // not a real year of the contract, so it is refused too (R3-002); every other four-digit year is not this type's to
         // judge (1999 and 2100 are accepted below).
-        for (typed in listOf("", "2026-3", "2026-13", "2026-00", "26-03", "2026-03-01", " 2026-03", "2026-03\n", "2026/03", "mes", "0000-01", "0000-12")) {
+        //
+        // The last five shapes are the on-device doubt: `\d` is ASCII on the JVM but matches non-ASCII digits on Android's ICU
+        // regex, so a full-width `２０２６-０３` (both fields), `２０２６-03` (year only) and `2026-０３` (month only), an Arabic-Indic
+        // `٢٠٢٦-٠٣` and a non-breaking hyphen must be refused by the shape itself. A RED is impossible on the JVM (Java's `\d`
+        // never matched them), so on this machine they only prove that nothing is sent; the stricter engine is where the
+        // `[0-9]` shape is what refuses them.
+        for (typed in listOf("", "2026-3", "2026-13", "2026-00", "26-03", "2026-03-01", " 2026-03", "2026-03\n", "2026/03", "mes", "0000-01", "0000-12", "２０２６-０３", "２０２６-03", "2026-０３", "٢٠٢٦-٠٣", "2026‑03")) {
             assertNull("«$typed» is not a calendar month", FinanzasMonth.parse(typed))
             val transport = fake { FinanzasResponse(200, Fixtures.text("movimientos-mes.json")) }
             assertEquals("«$typed» never reaches the wire", FinanzasReadResult.BadMonth, FinanzasRead(transport).movimientos(base, credentials, typed))

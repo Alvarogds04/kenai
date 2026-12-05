@@ -13,8 +13,14 @@ value class FinanzasMonth private constructor(val value: String) {
     override fun toString(): String = value
 
     companion object {
-        /** `2026-03` and nothing looser: no `2026-3`, no year `0000`, no month 00 or 13, no trailing newline and no date. */
-        private val SHAPE = Regex("""(?!0000)\d{4}-(0[1-9]|1[0-2])""")
+        /**
+         * `2026-03` and nothing looser: no `2026-3`, no year `0000`, no month 00 or 13, no trailing newline and no date.
+         *
+         * The digits are `[0-9]` and NOT `\d` on purpose: `\d` is ASCII on the JVM, but Android's ICU regex engine also
+         * matches non-ASCII digits with it, so a full-width `２０２６-０３` or an Arabic-Indic `٢٠٢٦-٠٣` could pass this gate on
+         * a phone and be appended to the query. A month's digits are the ASCII ones the contract spells, on every engine.
+         */
+        private val SHAPE = Regex("""(?!0000)[0-9]{4}-(0[1-9]|1[0-2])""")
 
         fun parse(typed: String): FinanzasMonth? = typed.takeIf { SHAPE.matches(it) }?.let(::FinanzasMonth)
     }
