@@ -67,6 +67,7 @@ class FinanzasReadErrorsTest {
         Case("503 tokens_busy", FinanzasResponse(503, Fixtures.text("error-503-tokens-busy-sintetico.json")), "Busy"),
         Case("503 plain text", FinanzasResponse(503, "Service Unavailable"), "Busy"),
         Case("500 internal error", FinanzasResponse(500, Fixtures.text("error-500-internal-error-sintetico.json")), "Busy"),
+        Case("500 with an empty body", FinanzasResponse(500, ""), "Busy"),
         // The app's own sentence for a parameter finanzas refused: never the server's English text, which is not kept.
         Case("400 malformed mes", FinanzasResponse(400, Fixtures.text("error-400-mes-sintetico.json")), "ParameterRefused"),
         // A read path that is not there, or does not take a GET: finanzas answered something this app does not understand.
