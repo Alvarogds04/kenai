@@ -64,6 +64,8 @@ internal object Fixtures {
         "categorias.json",
         "empty-db-meses.json",
         "empty-db-movimientos.json",
+        "plan.json",
+        "empty-db-plan.json",
     )
 
     fun text(name: String): String = requireNotNull(javaClass.classLoader?.getResourceAsStream("finanzas/$name")) {

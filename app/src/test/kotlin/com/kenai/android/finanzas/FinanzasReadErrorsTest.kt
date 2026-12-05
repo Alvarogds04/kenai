@@ -11,8 +11,8 @@ import org.junit.Test
 
 /**
  * KN-38 T2a, S7: every read route classifies its failures with KN-37's human-approved table and nothing looser. The
- * classification is PER STATUS, not per route, so the same table is run against all three routes: a route that answered
- * differently would break the owner's one sentence for a cause.
+ * classification is PER STATUS, not per route, so the same table is run against every read route (T2b added `/plan` to the
+ * same table instead of copying it): a route that answered differently would break the owner's one sentence for a cause.
  *
  * Nothing is decided from a body beyond the envelope: a `429` whose body says `unauthorized` is still a wait, a `403` whose
  * body says `unauthorized` is still Cloudflare Access, and the English text of a `400` is never carried anywhere — the app
@@ -35,10 +35,11 @@ class FinanzasReadErrorsTest {
             Route.MOVIMIENTOS -> read.movimientos(base, credentials, FinanzasMonth.parse("2026-03")!!)
             Route.MESES -> read.meses(base, credentials)
             Route.CATEGORIAS -> read.categorias(base, credentials)
+            Route.PLAN -> read.plan(base, credentials)
         }
     }
 
-    private enum class Route { MOVIMIENTOS, MESES, CATEGORIAS }
+    private enum class Route { MOVIMIENTOS, MESES, CATEGORIAS, PLAN }
 
     /** One row of the table: the shape of the answer and what every route says about it. */
     private data class Case(val name: String, val response: FinanzasResponse, val expected: String)
@@ -86,7 +87,7 @@ class FinanzasReadErrorsTest {
         Case("200 with an empty data object", FinanzasResponse(200, """{"ok":true,"data":{}}"""), "NotUnderstood"),
     )
 
-    @Test fun theWholeTableClassifiesTheSameWayOnEachOfTheThreeRoutes() {
+    @Test fun theWholeTableClassifiesTheSameWayOnEachReadRoute() {
         val wrong = mutableListOf<String>()
         for (route in Route.entries) for (case in table) {
             val got = label(answer(route, case.response))
@@ -129,6 +130,7 @@ class FinanzasReadErrorsTest {
         assertEquals("movimientos", "loaded", label(answer(Route.MOVIMIENTOS, FinanzasResponse(200, Fixtures.text("movimientos-mes.json")))))
         assertEquals("meses", "loaded", label(answer(Route.MESES, FinanzasResponse(200, Fixtures.text("meses.json")))))
         assertEquals("categorias", "loaded", label(answer(Route.CATEGORIAS, FinanzasResponse(200, Fixtures.text("categorias.json")))))
+        assertEquals("plan", "loaded", label(answer(Route.PLAN, FinanzasResponse(200, Fixtures.text("plan.json")))))
     }
 
     private companion object {

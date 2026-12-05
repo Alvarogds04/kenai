@@ -74,18 +74,24 @@ class FinanzasReadPathTest {
         }
     }
 
-    @Test fun theThreeReadPathsOfTheClientAreTheOnlyOnesItEverPassesAndTheyKeepTheBasesOrigin() {
-        // `FinanzasReadRequest` builds every path out of the three fixed routes plus a validated month and the one flag
-        // (Q9): no caller can widen that, and each built path is one the seam accepts.
+    @Test fun theReadPathsOfTheClientAreTheOnlyOnesItEverPassesAndTheyKeepTheBasesOrigin() {
+        // `FinanzasReadRequest` builds every path out of the fixed routes plus, only where a month is the app's to choose, a
+        // validated month and the one flag (Q9): no caller can widen that, and each built path is one the seam accepts. T2b's
+        // `/api/v1/plan` is a FIXED path with no query at all — it is not a new rule, it is a path the existing rule already
+        // lets through, and it is pinned here as legal so a later narrowing of the rule cannot drop it silently.
         val legal = listOf(
             FinanzasReadRequest.movimientos(FinanzasMonth.parse("2026-03")!!),
             FinanzasReadRequest.meses(),
             FinanzasReadRequest.categorias(),
+            FinanzasReadRequest.plan(),
         )
         assertEquals(
-            listOf("/api/v1/movimientos?mes=2026-03&incluirInternos=1", "/api/v1/meses", "/api/v1/categorias"),
+            listOf("/api/v1/movimientos?mes=2026-03&incluirInternos=1", "/api/v1/meses", "/api/v1/categorias", "/api/v1/plan"),
             legal,
         )
+        // The dashboard route of T2b's second half is not built yet, and the RULE already lets it through: that is the check
+        // the task asks for — the gate is a path rule, not an allowlist that would have to be widened.
+        assertTrue("/api/v1/dashboard", FinanzasReadPath.permitted("/api/v1/dashboard"))
         for (path in legal) {
             assertTrue(path, FinanzasReadPath.permitted(path))
             assertEquals(base.value + path, FinanzasReadPath.address(base, path))

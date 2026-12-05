@@ -128,8 +128,9 @@ object FinanzasUtc {
 }
 
 /**
- * The decoders of T2a's three routes. Every figure is the answer's own: an integer arrives as a `Long` and a `null` stays
- * `null`, a key this build does not know is ignored (the additive rule, S5), and an array's order is preserved.
+ * The decoders of the three list routes (T2a). Every figure is the answer's own: an integer arrives as a `Long` and a
+ * `null` stays `null`, a key this build does not know is ignored (the additive rule, S5), and an array's order is preserved.
+ * The reading rules themselves live below, at file level, so the plan decoder (T2b) reads a value the same way.
  *
  * A required value that is absent, JSON `null` or not the type the contract says makes the whole answer `null` — which the
  * client reports as [FinanzasReadResult.NotUnderstood] — because the alternative would be a figure this app invented.
@@ -199,27 +200,34 @@ object FinanzasDecode {
             groupKey = row.text("groupKey"),
         )
     }
-
-    /**
-     * An integer as the bytes carry it, or `null`. Cents are integers (contract), so a `Double` is no figure at all — it is
-     * refused rather than truncated — and `opt` is read instead of `optLong`/`optInt`, which answer `0` for an absent key:
-     * on this route a missing value must never become a zero figure (S2).
-     */
-    private fun JSONObject.integer(key: String): Long? = when (val value = opt(key)) {
-        is Int -> value.toLong()
-        is Long -> value
-        else -> null
-    }
-
-    private fun JSONObject.text(key: String): String? = opt(key) as? String
-
-    private fun JSONObject.flag(key: String): Boolean? = opt(key) as? Boolean
-
-    /** R3-001, three cases kept apart: absent or JSON `null` fits (the answer says nothing), the contract's type fits, and a present value of any other type does NOT — the whole answer is refused, not read as `null`. */
-    private fun JSONObject.optionalFits(key: String, accept: (Any) -> Boolean): Boolean =
-        (if (isNull(key)) null else opt(key))?.let(accept) ?: true
-
-    private fun isText(value: Any): Boolean = value is String
-
-    private fun isInteger(value: Any): Boolean = value is Int || value is Long
 }
+
+/**
+ * The reading rules every decoder of a finanzas answer shares (KN-38 T2a, reused by the plan decoder of T2b): they live at
+ * file level so both decoders read a value the same way, instead of growing a second copy of the three-case rule.
+ */
+
+/**
+ * An integer as the bytes carry it, or `null`. Cents are integers (contract), so a `Double` is no figure at all — it is
+ * refused rather than truncated — and `opt` is read instead of `optLong`/`optInt`, which answer `0` for an absent key: a
+ * missing value must never become a zero figure (S2).
+ */
+internal fun JSONObject.integer(key: String): Long? = when (val value = opt(key)) {
+    is Int -> value.toLong()
+    is Long -> value
+    else -> null
+}
+
+internal fun JSONObject.text(key: String): String? = opt(key) as? String
+
+internal fun JSONObject.flag(key: String): Boolean? = opt(key) as? Boolean
+
+/** R3-001, three cases kept apart: absent or JSON `null` fits (the answer says nothing), the contract's type fits, and a present value of any other type does NOT — the whole answer is refused, not read as `null`. */
+internal fun JSONObject.optionalFits(key: String, accept: (Any) -> Boolean): Boolean =
+    (if (isNull(key)) null else opt(key))?.let(accept) ?: true
+
+internal fun isText(value: Any): Boolean = value is String
+
+internal fun isInteger(value: Any): Boolean = value is Int || value is Long
+
+internal fun isObject(value: Any): Boolean = value is JSONObject

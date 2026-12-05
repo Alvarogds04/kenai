@@ -1,0 +1,436 @@
+{
+  "ok": true,
+  "data": {
+    "month": "2026-03",
+    "monthSource": "explicito",
+    "baseMonths": [
+      "2026-01",
+      "2026-02"
+    ],
+    "latestDataMonth": "2026-04",
+    "goal": {
+      "metaCents": 120000,
+      "months": 4,
+      "startMonth": "2026-03",
+      "savingCents": 0,
+      "extraSavingCents": 120000,
+      "reservedCents": 120000,
+      "metaTotalCents": 480000,
+      "metaIncludesSavings": true
+    },
+    "income": {
+      "lines": [
+        {
+          "source": "ingreso-fijo",
+          "label": "Nomina de ejemplo",
+          "amountCents": 250000,
+          "detail": "fecha prevista 2026-04-05 · 3 mes(es) observado(s) · clave nomina de ejemplo"
+        }
+      ],
+      "totalCents": 250000,
+      "savingLines": [],
+      "savingCents": 0,
+      "hasFixedIncome": true
+    },
+    "fixed": {
+      "lines": [
+        {
+          "source": "expected_expense",
+          "label": "Vivienda de ejemplo",
+          "amountCents": 70000,
+          "detail": "gasto esperado de 2026-03"
+        },
+        {
+          "source": "debt.installment",
+          "label": "Acreedor de ejemplo A",
+          "amountCents": 9000,
+          "detail": "periodicidad desconocida · verificada"
+        },
+        {
+          "source": "debt.installment",
+          "label": "Acreedor de ejemplo B",
+          "amountCents": 4500,
+          "detail": "periodicidad desconocida · sin verificar"
+        }
+      ],
+      "totalCents": 83500,
+      "duplicates": []
+    },
+    "essential": {
+      "tier": "esencial",
+      "categories": [
+        {
+          "category": "Supermercado",
+          "tier": "esencial",
+          "habitualCents": 36500,
+          "months": [
+            {
+              "month": "2026-01",
+              "cents": 32000
+            },
+            {
+              "month": "2026-02",
+              "cents": 41000
+            }
+          ]
+        }
+      ],
+      "totalCents": 36500
+    },
+    "nonEssential": {
+      "flexible": {
+        "tier": "flexible",
+        "categories": [],
+        "totalCents": 0
+      },
+      "prescindible": {
+        "tier": "prescindible",
+        "categories": [
+          {
+            "category": "Compras",
+            "tier": "prescindible",
+            "habitualCents": 15000,
+            "months": [
+              {
+                "month": "2026-01",
+                "cents": 0
+              },
+              {
+                "month": "2026-02",
+                "cents": 30000
+              }
+            ]
+          },
+          {
+            "category": "Ocio",
+            "tier": "prescindible",
+            "habitualCents": 6000,
+            "months": [
+              {
+                "month": "2026-01",
+                "cents": 0
+              },
+              {
+                "month": "2026-02",
+                "cents": 12000
+              }
+            ]
+          }
+        ],
+        "totalCents": 21000
+      },
+      "totalCents": 21000
+    },
+    "unclassified": {
+      "tier": null,
+      "categories": [
+        {
+          "category": "Sin categoría",
+          "tier": null,
+          "habitualCents": 1950,
+          "months": [
+            {
+              "month": "2026-01",
+              "cents": 2100
+            },
+            {
+              "month": "2026-02",
+              "cents": 1800
+            }
+          ]
+        }
+      ],
+      "totalCents": 1950
+    },
+    "excluded": {
+      "categories": [
+        "Suministros",
+        "Suscripciones"
+      ],
+      "totalCents": 2500,
+      "note": "No se cuentan otra vez: Suscripciones (25,00 €) — el gasto fijo «Servicios y suscripciones» ya lo representa. Quítalo con \"finanzas plan incluir <categoría>\" si no es así."
+    },
+    "oneOffs": {
+      "lines": [
+        {
+          "source": "expected_expense",
+          "label": "Compra puntual de ejemplo",
+          "amountCents": 12000,
+          "detail": "puntual de 2026-03"
+        }
+      ],
+      "totalCents": 12000,
+      "debtDue": {
+        "lines": [],
+        "totalCents": 0
+      }
+    },
+    "result": {
+      "roomCents": -2000,
+      "habitualNonEssentialCents": 21000,
+      "shortfallCents": -23000,
+      "shortfallWithNoFreeSpendingCents": 2000,
+      "freeBeforeSpendingCents": -2000,
+      "noCutOutcomeCents": -23000,
+      "withCutsOutcomeCents": -13000,
+      "distanceToGoalCents": 14950
+    },
+    "priorityDebts": {
+      "lines": [
+        {
+          "source": "debt.priority",
+          "label": "deuda prioritaria sin fecha firme: Acreedor de ejemplo C",
+          "amountCents": 30000,
+          "detail": "sin fecha firme («hasta nuevo aviso») · el plan no la cuenta en el ahorro mensual"
+        },
+        {
+          "source": "debt.priority",
+          "label": "deuda prioritaria sin fecha firme: Acreedor de ejemplo D",
+          "amountCents": 20000,
+          "detail": "sin fecha firme («hasta nuevo aviso») · el plan no la cuenta en el ahorro mensual"
+        }
+      ],
+      "totalCents": 50000,
+      "ladder": [
+        {
+          "monthlyCents": 10000,
+          "savingAfterCents": 95050
+        },
+        {
+          "monthlyCents": 25000,
+          "savingAfterCents": 80050
+        },
+        {
+          "monthlyCents": 50000,
+          "savingAfterCents": 55050
+        }
+      ],
+      "endDate": "2027-06-30",
+      "monthlyToClearByEndDateCents": 3125,
+      "priorityDebtLine": {
+        "source": "debt.priority",
+        "label": "deudas prioritarias: sin fecha firme",
+        "amountCents": 50000,
+        "detail": "vence «hasta nuevo aviso»: el plan la muestra pero no la cuenta en el ahorro mensual"
+      }
+    },
+    "cuts": {
+      "neededCents": 21000,
+      "freedPrescindibleCents": 10000,
+      "freedFlexibleCents": 0,
+      "freedCents": 10000,
+      "remainingShortfallCents": 11000,
+      "remainingNonEssentialCents": 11000,
+      "lines": [
+        {
+          "category": "Compras",
+          "tier": "prescindible",
+          "habitualCents": 15000,
+          "capCents": 5000,
+          "capSource": "elegido",
+          "freedCents": 10000
+        },
+        {
+          "category": "Ocio",
+          "tier": "prescindible",
+          "habitualCents": 6000,
+          "capCents": 10000,
+          "capSource": "elegido",
+          "freedCents": 0
+        }
+      ],
+      "gapCents": 13000,
+      "optimisticSavingCents": 107000,
+      "unclassifiedMedianCents": 1950,
+      "possibleSavingCents": 105050,
+      "fixedBySize": [
+        {
+          "source": "expected_expense",
+          "label": "Vivienda de ejemplo",
+          "amountCents": 70000,
+          "detail": "gasto esperado de 2026-03"
+        },
+        {
+          "source": "debt.installment",
+          "label": "Acreedor de ejemplo A",
+          "amountCents": 9000,
+          "detail": "periodicidad desconocida · verificada"
+        },
+        {
+          "source": "debt.installment",
+          "label": "Acreedor de ejemplo B",
+          "amountCents": 4500,
+          "detail": "periodicidad desconocida · sin verificar"
+        }
+      ]
+    },
+    "pace": {
+      "days": 31,
+      "roomPerDayCents": null,
+      "habitualPerDayCents": 677
+    },
+    "projection": {
+      "months": [
+        {
+          "month": "2026-03",
+          "incomeCents": 250000,
+          "fixedCents": 83500,
+          "essentialVariableCents": 36500,
+          "oneOffCents": 12000,
+          "metaCents": 120000,
+          "reservedCents": 120000,
+          "roomCents": -2000,
+          "habitualNonEssentialCents": 21000,
+          "shortfallCents": -23000,
+          "remainingNonEssentialCents": 11000,
+          "debtDueCents": 0,
+          "gapCents": 13000,
+          "optimisticSavingCents": 107000,
+          "unclassifiedMedianCents": 1950,
+          "possibleSavingCents": 105050,
+          "freeBeforeSpendingCents": -2000,
+          "noCutOutcomeCents": -23000,
+          "withCutsOutcomeCents": -13000,
+          "distanceToGoalCents": 14950
+        },
+        {
+          "month": "2026-04",
+          "incomeCents": 250000,
+          "fixedCents": 83500,
+          "essentialVariableCents": 36500,
+          "oneOffCents": 0,
+          "metaCents": 120000,
+          "reservedCents": 120000,
+          "roomCents": 10000,
+          "habitualNonEssentialCents": 21000,
+          "shortfallCents": -11000,
+          "remainingNonEssentialCents": 11000,
+          "debtDueCents": 0,
+          "gapCents": 1000,
+          "optimisticSavingCents": 119000,
+          "unclassifiedMedianCents": 1950,
+          "possibleSavingCents": 117050,
+          "freeBeforeSpendingCents": 10000,
+          "noCutOutcomeCents": -11000,
+          "withCutsOutcomeCents": -1000,
+          "distanceToGoalCents": 2950
+        },
+        {
+          "month": "2026-05",
+          "incomeCents": 250000,
+          "fixedCents": 83500,
+          "essentialVariableCents": 36500,
+          "oneOffCents": 0,
+          "metaCents": 120000,
+          "reservedCents": 120000,
+          "roomCents": 10000,
+          "habitualNonEssentialCents": 21000,
+          "shortfallCents": -11000,
+          "remainingNonEssentialCents": 11000,
+          "debtDueCents": 0,
+          "gapCents": 1000,
+          "optimisticSavingCents": 119000,
+          "unclassifiedMedianCents": 1950,
+          "possibleSavingCents": 117050,
+          "freeBeforeSpendingCents": 10000,
+          "noCutOutcomeCents": -11000,
+          "withCutsOutcomeCents": -1000,
+          "distanceToGoalCents": 2950
+        },
+        {
+          "month": "2026-06",
+          "incomeCents": 250000,
+          "fixedCents": 83500,
+          "essentialVariableCents": 36500,
+          "oneOffCents": 0,
+          "metaCents": 120000,
+          "reservedCents": 120000,
+          "roomCents": 10000,
+          "habitualNonEssentialCents": 21000,
+          "shortfallCents": -11000,
+          "remainingNonEssentialCents": 11000,
+          "debtDueCents": 0,
+          "gapCents": 1000,
+          "optimisticSavingCents": 119000,
+          "unclassifiedMedianCents": 1950,
+          "possibleSavingCents": 117050,
+          "freeBeforeSpendingCents": 10000,
+          "noCutOutcomeCents": -11000,
+          "withCutsOutcomeCents": -1000,
+          "distanceToGoalCents": 2950
+        }
+      ],
+      "totals": {
+        "incomeCents": 1000000,
+        "fixedCents": 334000,
+        "essentialVariableCents": 146000,
+        "oneOffCents": 12000,
+        "metaCents": 480000,
+        "reservedCents": 480000,
+        "roomCents": 28000,
+        "habitualNonEssentialCents": 84000,
+        "shortfallCents": -56000,
+        "remainingNonEssentialCents": 44000,
+        "debtDueCents": 0,
+        "gapCents": 16000,
+        "optimisticSavingCents": 464000,
+        "unclassifiedMedianCents": 7800,
+        "possibleSavingCents": 456200,
+        "freeBeforeSpendingCents": 28000,
+        "noCutOutcomeCents": -56000,
+        "withCutsOutcomeCents": -16000,
+        "distanceToGoalCents": 23800
+      }
+    },
+    "warnings": [
+      "solo hay 2 mes(es) completo(s) antes de 2026-03, así que el gasto habitual se calcula con ellos",
+      "meses sin datos en el historial: 2026-05, 2026-06 — se usan los gastos mensuales arrastrados del último mes con gasto esperado"
+    ],
+    "openQuestions": [
+      {
+        "kind": "ciclo-de-pago",
+        "label": "El plan cuenta meses de calendario y tu ingreso fijo llega sobre el día 5: ¿lo prefieres de nómina a nómina?",
+        "amountCents": null,
+        "detail": "un plan de nómina a nómina reparte el mes desde que cobras, no desde el día 1",
+        "counted": true
+      },
+      {
+        "kind": "fijos-negociables",
+        "label": "¿Alguna de tus fijas es negociable? El plan las cuenta enteras y no propone tocarlas.",
+        "amountCents": 83500,
+        "detail": "las más grandes: Vivienda de ejemplo (700,00 €), Acreedor de ejemplo A (90,00 €), Acreedor de ejemplo B (45,00 €)",
+        "counted": true
+      }
+    ],
+    "answers": {
+      "metaIncludesSavings": null,
+      "payrollCycle": null,
+      "extraIncome": null
+    },
+    "assumptions": [
+      "El plan no aplica subida estacional: usa la mediana de los meses base tal cual, sin supuestos de temporada.",
+      "En las tarjetas manda la deuda declarada (la del último extracto que viste): una cadena de extractos anterior queda sustituida por ella.",
+      "Los traspasos a terceros (categorías de tipo transferencia) quedan fuera del gasto y del ingreso: su neto mensual en los meses base es 0,00 € (no hay ninguno en los meses base)."
+    ],
+    "unknowns": {
+      "metaSet": true,
+      "fixedIncomeFlagged": true,
+      "baseMonthsRequested": 3,
+      "baseMonthsUsed": 2,
+      "monthsWithoutData": [
+        "2026-05",
+        "2026-06"
+      ],
+      "fixedGroupsNotCounted": [],
+      "partialBaseMonths": [],
+      "coverageGaps": [],
+      "categoryConfidence": {
+        "totalCents": 115000,
+        "confirmedCents": 115000,
+        "suggestedCents": 0,
+        "confirmedShareBps": 10000,
+        "unclassifiedCents": 3900
+      }
+    }
+  }
+}

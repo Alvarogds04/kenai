@@ -21,7 +21,7 @@ value class FinanzasMonth private constructor(val value: String) {
 }
 
 /**
- * The paths and queries of T2a's three reads, beside [FinanzasRequest.VERSION_PATH] and built the same way: the base URL is
+ * The paths and queries of the read calls, beside [FinanzasRequest.VERSION_PATH] and built the same way: the base URL is
  * never touched, no credential is ever in a path or a query (KN-37 S5), and only a [FinanzasMonth] is ever appended, so a
  * month cannot arrive unvalidated or half-encoded.
  *
@@ -32,6 +32,7 @@ object FinanzasReadRequest {
     const val MOVIMIENTOS_PATH = "/api/v1/movimientos"
     const val MESES_PATH = "/api/v1/meses"
     const val CATEGORIAS_PATH = "/api/v1/categorias"
+    const val PLAN_PATH = "/api/v1/plan"
 
     /** Q9: `incluirInternos` defaults to true on the server, so the app sends it explicitly and the rows never depend on a default. */
     const val INCLUDING_INTERNAL = "incluirInternos=1"
@@ -41,6 +42,13 @@ object FinanzasReadRequest {
     fun meses(): String = MESES_PATH
 
     fun categorias(): String = CATEGORIAS_PATH
+
+    /**
+     * L5: `/plan` is asked **without `mes`** and without any other query — the month is the server's (the goal's start month)
+     * and the page writes it visibly. A `mes` outside the goal window is a `400`, so the plan page must never inherit the
+     * movements page's month, and there is no month here to validate.
+     */
+    fun plan(): String = PLAN_PATH
 }
 
 /**
@@ -54,9 +62,9 @@ fun interface FinanzasReadTransport {
 }
 
 /**
- * The read client of the movimientos, months and categories routes (KN-38 T2a): one call per action, no retry, no timer, no
- * cache and nothing written anywhere. It decodes what arrived and hands the caller a [FinanzasReadResult]; it formats no
- * figure and reconciles none of them, because the bytes are the answer (S9, S10).
+ * The read client of the movimientos, months, categories and plan routes (KN-38 T2a, T2b): one call per action, no retry, no
+ * timer, no cache and nothing written anywhere. It decodes what arrived and hands the caller a [FinanzasReadResult]; it
+ * formats no figure and reconciles none of them, because the bytes are the answer (S9, S10).
  *
  * A failure to reach finanzas — no network, DNS, a timeout, a TLS failure, an address that cannot be opened — is
  * [FinanzasReadResult.Offline] and never a crash of the app.
@@ -78,6 +86,13 @@ class FinanzasRead(private val transport: FinanzasReadTransport) {
 
     fun categorias(base: FinanzasBaseUrl, credentials: FinanzasCredentials): FinanzasReadResult<FinanzasCategories> =
         read(base, credentials, FinanzasReadRequest.categorias(), FinanzasDecode::categories)
+
+    /**
+     * The plan, asked **without a month** (L5, S11): `/plan` decides its own month and answers it in `month`/`monthSource`.
+     * There is no month to validate here and therefore no `400` for a month outside the goal window can be provoked.
+     */
+    fun plan(base: FinanzasBaseUrl, credentials: FinanzasCredentials): FinanzasReadResult<FinanzasPlan> =
+        read(base, credentials, FinanzasReadRequest.plan(), FinanzasPlanDecode::plan)
 
     /**
      * One read, one answer: the transport is called exactly once and [FinanzasReadErrors] decides what came back. Only a
