@@ -117,6 +117,7 @@ import com.kenai.android.ui.AddressSheet
 import com.kenai.android.ui.AgentsScreen
 import com.kenai.android.ui.BatteryCard
 import com.kenai.android.ui.DiagnosticsScreen
+import com.kenai.android.ui.FinanzasDashboardPageHost
 import com.kenai.android.ui.FinanzasListPageHost
 import com.kenai.android.ui.FinanzasPlanPageHost
 import com.kenai.android.ui.FinanzasScreen
@@ -293,7 +294,8 @@ class MainActivity : ComponentActivity() {
                             Screen.GALLERY -> Gallery(onBack = { screen = Screen.SETTINGS })
                             // Ajustes › Finanzas (KN-37 T2, KN-38 T5): the connect page it added, then the pages that page opens.
                             // The three list pages share one host; the plan is C4a's and has a host of its own, entered with no
-                            // month (L5). The dashboard is C4b's and has no entry, so no place leads to an undrawn page.
+                            // month (L5); the dashboard is C4b's, with the month the place carries (S11). Every page the connect
+                            // page offers has a host behind its place, so no place leads to a page this build cannot draw.
                             Screen.SETTINGS -> when (val place = finanzasPlaceNow) {
                                 null -> SettingsScreen(
                                     model, onHistory = { screen = Screen.HISTORY },
@@ -306,6 +308,13 @@ class MainActivity : ComponentActivity() {
                                     // C4a: the plan page draws figures of its own through a host of its own, and the month it
                                     // shows is the one finanzas answered — no month travels with this place (L5, S11).
                                     FinanzasPage.PLAN -> FinanzasPlanPageHost(model, onBack = { finanzasUp(place) })
+                                    // C4b: the dashboard chooses its month the way movimientos does (S11), so its host is
+                                    // handed the month the place carries and reports a move back through the same rule.
+                                    FinanzasPage.DASHBOARD -> FinanzasDashboardPageHost(
+                                        model, place.month,
+                                        onChooseMonth = { month -> finanzasPlace = Nav.finanzasMonth(place, month) },
+                                        onBack = { finanzasUp(place) },
+                                    )
                                     else -> FinanzasListPageHost(
                                         model, place.page, place.month,
                                         onChooseMonth = { month -> finanzasPlace = Nav.finanzasMonth(place, month) },
@@ -396,12 +405,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * A page chosen on the connect page, opened through the one rule (KN-38 T5/C3b2b, option 1 of 4 Dec). The movimientos page
-     * carries the PHONE'S CALENDAR MONTH, read here at the tap and nowhere else — `minSdk` is 30, so `java.time` is the
-     * platform's own and no desugaring is involved — in the phone's default zone and with the calendar's own numbers. The
-     * month goes to [Nav.finanzasMonthOf], which validates it with the same parser every read call uses, and from there into the
-     * place; it is kept in no field, so the page reopened tomorrow opens on tomorrow's month. A `null` from either rule (a month
-     * the parser refuses, or a month page without a month) opens nothing rather than a page that would ask finanzas about nothing.
+     * A page chosen on the connect page, opened through the one rule (KN-38 T5/C3b2b, option 1 of 4 Dec). The two pages that
+     * choose a month — movimientos and the dashboard (S11) — carry the PHONE'S CALENDAR MONTH, read here at the tap and nowhere
+     * else — `minSdk` is 30, so `java.time` is the platform's own and no desugaring is involved — in the phone's default zone and
+     * with the calendar's own numbers. The month goes to [Nav.finanzasMonthOf], which validates it with the same parser every read
+     * call uses, and from there into the place; it is kept in no field, so the page reopened tomorrow opens on tomorrow's month.
+     * A `null` from either rule (a month the parser refuses, or a month page without a month) opens nothing rather than a page
+     * that would ask finanzas about nothing.
      */
     private fun openFinanzasPage(page: FinanzasPage) {
         val today = LocalDate.now()

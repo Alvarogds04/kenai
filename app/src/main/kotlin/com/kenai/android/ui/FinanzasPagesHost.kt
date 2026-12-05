@@ -37,7 +37,9 @@ import com.kenai.android.core.FinanzasReadState
  *
  * **The month, and where it is learned from** (S11, F-8/F-12): a page that chooses its month is NEVER entered without one — a
  * `null` month asks nothing at all and the page is drawn as it was before it was asked, with the month field still there to
- * type one — and the other two pages are entered without a month because `/meses` and `/categorias` take none (L5, Q10). The
+ * type one — and the other two pages are entered without a month because `/meses` and `/categorias` take none (L5, Q10). This
+ * rule is written ONCE for both kinds of month page: [shownMonthOf] and [askedMonthOf] at the bottom of this file are what the
+ * dashboard's host (C4b) reads too, so movimientos and the dashboard cannot drift into two readings of the same state. The
  * month the owner chooses goes to [FinanzasReadModel.choose] as the text they typed, and the model validates and reads it. What
  * the page then SHOWS is the model's own answer: the month in flight comes from [FinanzasReadState.Loading.month] and, once an
  * answer is there, from the month the server echoed in it, re-read with the same [FinanzasMonth.parse] the model itself uses.
@@ -45,11 +47,11 @@ import com.kenai.android.core.FinanzasReadState
  * is reported up through [onChooseMonth] so the place the activity keeps follows the page the owner is looking at; that report
  * happens once per move, in an effect keyed on the month itself, and never at entry.
  *
- * **The plan, the dashboard and anything else are not drawn here.** They are C4's, and this host is the three list pages: any
- * other page is a programming error, so it returns before a model is built, before a read leaves the phone and before a single
- * element is drawn — a blank area rather than a crash for the owner, and a caller cannot reach it through `Nav.finanzasPage`,
- * which only ever offers the three pages plus the two C4 owns. Saying which page it was would take a sentence this file may not
- * type (L6), so it says nothing.
+ * **The plan, the dashboard and anything else are not drawn here.** The two of them have hosts of their own (C4a, C4b), and this
+ * host is the three list pages: any other page is a programming error, so it returns before a model is built, before a read
+ * leaves the phone and before a single element is drawn — a blank area rather than a crash for the owner, and a caller cannot
+ * reach it through `Nav.finanzasPage`, which only ever offers these three plus the two C4 owns. Saying which page it was would
+ * take a sentence this file may not type (L6), so it says nothing.
  *
  * **The words are the catalogue's, remembered once** (L6): [FinanzasPageRows] gets [ResourcesFinanzasWords] and the three
  * label tables, each looked up from the page's own [android.content.res.Resources] and remembered, so no word of a page is
@@ -93,7 +95,7 @@ fun FinanzasListPageHost(
         onDispose { readModel.close() }
     }
 
-    val shownMonth = monthOf(drawn.value) ?: month
+    val shownMonth = shownMonthOf(drawn.value) ?: month
     LaunchedEffect(shownMonth) {
         // The model moved to another month (the owner chose one): the place the activity keeps follows it, so Back still goes
         // to the connect page and the title, the field and the answer are about the same month. Once per move, never at entry.
@@ -109,18 +111,21 @@ fun FinanzasListPageHost(
 }
 
 /**
- * The month the page is about, as the MODEL says it and never as this file would work it out: the month a read in flight
- * carries ([FinanzasReadState.Loading.month]) and, once an answer is there, the month the server echoed in it — re-read with
- * the same [FinanzasMonth.parse] the model uses, because a month is a value class and `"2026-13"` is not one. A state that
- * carries neither — nothing asked yet, no key, an unreadable key, a failure — says no month, and the caller falls back to the
- * month the page was handed in.
+ * The month a page is about, as the MODEL says it and never as a host would work it out: the month a read in flight carries
+ * ([FinanzasReadState.Loading.month]) and, once an answer is there, the month the answer carries — re-read with the same
+ * [FinanzasMonth.parse] the model uses, because a month is a value class and `"2026-13"` is not one. A state that carries
+ * neither — nothing asked yet, no key, an unreadable key, a failure — says no month, and the caller falls back to the month the
+ * place handed in.
+ *
+ * It is `internal` and lives here, beside the list host that uses it, for the ONE other host that has a month page: the
+ * dashboard's (C4b) calls it too, so the two pages share one reading of one state instead of two copies that could drift (S11).
  */
-private fun monthOf(state: FinanzasReadState): FinanzasMonth? = when (state) {
+internal fun shownMonthOf(state: FinanzasReadState): FinanzasMonth? = when (state) {
     is FinanzasReadState.Loading -> state.month
-    is FinanzasReadState.Loaded -> askedMonth(state.answer)
-    is FinanzasReadState.Empty -> askedMonth(state.answer)
-    is FinanzasReadState.MoreThanShown -> askedMonth(state.answer)
-    is FinanzasReadState.Inconsistent -> askedMonth(state.answer)
+    is FinanzasReadState.Loaded -> askedMonthOf(state.answer)
+    is FinanzasReadState.Empty -> askedMonthOf(state.answer)
+    is FinanzasReadState.MoreThanShown -> askedMonthOf(state.answer)
+    is FinanzasReadState.Inconsistent -> askedMonthOf(state.answer)
     FinanzasReadState.NotAsked,
     FinanzasReadState.NoKey,
     FinanzasReadState.KeyUnreadable,
@@ -129,8 +134,13 @@ private fun monthOf(state: FinanzasReadState): FinanzasMonth? = when (state) {
 }
 
 /**
- * The month a list answer is about, out of the only answer that carries one: `/movimientos` echoes `month`, while `/meses` and
- * `/categorias` are not about a month at all and answer none. No other figure of the answer is touched here.
+ * The month an answer is about, out of the only two answers that carry one: `/movimientos` echoes its `month`, which may be
+ * `null` when no month was asked, and `/dashboard` always carries the month it answered about (S11). `/meses` and `/categorias`
+ * are not about a month at all and answer none, and `/plan`'s month is the server's own — the plan page has no field and no
+ * place that carries one (L5). No other figure of the answer is touched here.
  */
-private fun askedMonth(answer: FinanzasAnswer): FinanzasMonth? =
-    (answer as? FinanzasAnswer.Movements)?.answer?.month?.let(FinanzasMonth::parse)
+internal fun askedMonthOf(answer: FinanzasAnswer): FinanzasMonth? = when (answer) {
+    is FinanzasAnswer.Movements -> answer.answer.month?.let(FinanzasMonth::parse)
+    is FinanzasAnswer.Dashboard -> FinanzasMonth.parse(answer.answer.month)
+    is FinanzasAnswer.Months, is FinanzasAnswer.Categories, is FinanzasAnswer.Plan -> null
+}

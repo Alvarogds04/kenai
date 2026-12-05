@@ -109,8 +109,8 @@ class FinanzasPagesHostTest {
             .map { it.path.removePrefix("src/main/kotlin/com/kenai/android/") }
             .sorted().toList()
         assertEquals(
-            "the factory is declared in AppModel and asked for by the two hosts of the read half, and by nothing else",
-            listOf("app/AppModel.kt", "ui/FinanzasPagesHost.kt", "ui/FinanzasPlanPageHost.kt"),
+            "the factory is declared in AppModel and asked for by the three hosts of the read half, and by nothing else",
+            listOf("app/AppModel.kt", "ui/FinanzasDashboardPageHost.kt", "ui/FinanzasPagesHost.kt", "ui/FinanzasPlanPageHost.kt"),
             holders,
         )
         assertTrue("the host asks the model it was handed, for the page it draws", host().contains("model.newFinanzasReadModel(page)"))
@@ -145,6 +145,37 @@ class FinanzasPagesHostTest {
         assertTrue("a month page is entered WITH its month (F-8/F-12)", entry.contains("if (month != null) readModel.enter(month)"))
         assertTrue("the two pages that have no month are entered without one", entry.contains("readModel.enter()"))
         assertFalse("a page is never entered with a missing month", Regex("enter\\(null\\)").containsMatchIn(host))
+    }
+
+    /**
+     * S11, F-8/F-12: WHICH month a page is about is decided once, in this file, for the two pages that choose one — movimientos
+     * here and the dashboard in its own host (C4b) — so a fix to that rule reaches both kinds and neither host can drift into a
+     * second, silently different reading of the model's state.
+     */
+    @Test fun theMonthLearnedFromTheStateIsOneSharedHelperForTheTwoMonthPages() {
+        val host = host()
+        val dashboard = bareCode(File("src/main/kotlin/com/kenai/android/ui/FinanzasDashboardPageHost.kt").readText())
+        for (helper in listOf(
+            "internal fun shownMonthOf(state: FinanzasReadState): FinanzasMonth?",
+            "internal fun askedMonthOf(answer: FinanzasAnswer): FinanzasMonth?",
+        )) {
+            assertTrue("$helper is declared here, for both month pages", host.contains(helper))
+        }
+        assertEquals("one declaration of each, never a copy per host", 1, Regex("""fun shownMonthOf\(""").findAll(host).count())
+        assertEquals("one declaration of each, never a copy per host", 1, Regex("""fun askedMonthOf\(""").findAll(host).count())
+        assertTrue("the list host reads the month through it", host.contains("val shownMonth = shownMonthOf(drawn.value) ?: month"))
+        assertTrue("and so does the dashboard host", dashboard.contains("val shownMonth = shownMonthOf(drawn.value) ?: month"))
+        assertFalse("which parses no month of its own", dashboard.contains("FinanzasMonth.parse"))
+        assertTrue("the move is reported up by both, once per move", host.contains("onChooseMonth(shownMonth)"))
+        assertTrue("the move is reported up by both, once per move", dashboard.contains("onChooseMonth(shownMonth)"))
+        // The extraction does not widen this host: the dashboard is NOT one of the three pages it draws, and a DASHBOARD page
+        // handed here still returns before a model is built or a read leaves the phone.
+        assertFalse("the dashboard is drawn by its own host, never by this one", host.contains("FinanzasPage.DASHBOARD"))
+        assertTrue(
+            "the refusal names the three list pages and returns before anything is built",
+            host.contains("page != FinanzasPage.MOVIMIENTOS && page != FinanzasPage.MESES && page != FinanzasPage.CATEGORIAS"),
+        )
+        assertTrue("and it comes first", host.indexOf("page != FinanzasPage.MESES") < host.indexOf("newFinanzasReadModel"))
     }
 
     @Test fun theHostDrawsThePresentersViewWithTheCatalogueWords() {
