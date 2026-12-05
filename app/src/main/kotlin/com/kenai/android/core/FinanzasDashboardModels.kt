@@ -227,7 +227,7 @@ data class FinanzasDashboardPlanMonth(
 /**
  * The dashboard's inner `plan` block: the plan of the clock's month, never of the asked one (S11). [noDataYet] here is about
  * [month] — the plan month — and not about the page's month, which is [FinanzasDashboard.month]; the fact that the two differ
- * is [FinanzasDashboard.planOfNow], a comparison of the two strings and nothing more.
+ * is [FinanzasDashboard.planMonthDiffersFromTheMonthAsked], a comparison of the two strings and nothing more.
  */
 data class FinanzasDashboardPlan(
     val month: String,
@@ -261,7 +261,9 @@ data class FinanzasDashboardPlan(
  * is data for T5 to put into the app's own words (L6).
  *
  * [month] is the month the app asked for (Q10, S11: `/dashboard` is always called WITH `mes`) and [monthSource] says whether
- * finanzas used it or fell back; [plan] follows the clock instead, and [planOfNow] exposes that as the fact it is.
+ * finanzas used it or fell back. [plan] ALWAYS follows the server's clock (`now`), whether or not its month equals [month]: a
+ * page labels it as the plan of now in every case, and may add that its month differs when
+ * [planMonthDiffersFromTheMonthAsked] is true (S11).
  */
 data class FinanzasDashboard(
     val plan: FinanzasDashboardPlan,
@@ -278,11 +280,13 @@ data class FinanzasDashboard(
     val dataQuality: FinanzasDashboardDataQuality,
 ) {
     /**
-     * S11: the inner plan follows `now`, not the asked `mes` — `dashboard.json` asks `2026-03` and answers `plan.month:
-     * 2026-06` — so the block is the plan of the CURRENT month and must be labelled as such. The whole fact is this
+     * S11: `true` when the inner [plan]'s month is not [month], the month the app asked about — and nothing else. It says
+     * nothing about which clock the plan follows: [plan] ALWAYS follows the server's clock (`now`), whether or not its month
+     * equals the asked one — `dashboard.json` asks `2026-03` and answers `plan.month: 2026-06` — so a page labels the block as
+     * the plan of now in every case, and may add that its month differs when this is `true` (R3-001). The whole fact is this
      * comparison of two strings the answer carries: no figure is recomputed, no month is defaulted, nothing is stored.
      */
-    val planOfNow: Boolean get() = plan.month != month
+    val planMonthDiffersFromTheMonthAsked: Boolean get() = plan.month != month
 }
 
 /**

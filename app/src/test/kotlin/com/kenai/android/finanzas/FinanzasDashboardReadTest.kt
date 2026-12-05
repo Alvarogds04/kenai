@@ -28,7 +28,8 @@ import org.junit.Test
  *
  * The app always sends `mes` where it chooses the month (Q10, S11) — validated `YYYY-MM` before it is appended, so a month
  * that is not one never reaches the wire and a dashboard is never asked without one. Nothing is recomputed, formatted,
- * stored, retried, timed or logged here: `planOfNow` is a comparison of two strings the answer carries, nothing else.
+ * stored, retried, timed or logged here: `planMonthDiffersFromTheMonthAsked` is a comparison of two strings the answer
+ * carries, nothing else — the plan itself ALWAYS follows the server's clock (S11).
  *
  * Every expectation is a value READ FROM A FIXTURE. `dashboard.json`, `dashboard-sin-datos.json` and
  * `empty-db-dashboard.json` are the samples of 4 Dec copied byte for byte; the samples' frozen clock is asserted, never
@@ -326,7 +327,7 @@ class FinanzasDashboardReadTest {
         assertEquals(0L, dashboard.categories.distinctCategories)
         assertEquals(5, dashboard.cashflow.size)
         assertEquals(listOf(0L, 0L, 0L), dashboard.cashflow.last().let { listOf(it.incomeCents, it.expenseCents, it.netCents) })
-        assertTrue("the plan block still follows the clock, not the asked month", dashboard.planOfNow)
+        assertTrue("the plan's month is not the asked month (the plan still follows the clock; this flag says only that they differ)", dashboard.planMonthDiffersFromTheMonthAsked)
         assertEquals("2026-06", dashboard.plan.month)
         assertTrue(dashboard.plan.noDataYet)
     }
@@ -338,7 +339,7 @@ class FinanzasDashboardReadTest {
         assertEquals("2026-12", dashboard.month)
         assertEquals(FinanzasDashboardMonthSource.Default, dashboard.monthSource)
         assertTrue(dashboard.baseMonths.isEmpty())
-        assertFalse("the plan of the clock IS the asked month here, so the block is not «the plan of now»", dashboard.planOfNow)
+        assertFalse("the plan's month IS the asked month here — the plan still follows the clock, only the two months match", dashboard.planMonthDiffersFromTheMonthAsked)
         val plan = dashboard.plan
         assertEquals("2026-12", plan.month)
         assertFalse(plan.hasGoal)
@@ -619,20 +620,38 @@ class FinanzasDashboardReadTest {
         assertEquals("/api/v1/dashboard?mes=2099-01", typed.path)
     }
 
-    @Test fun thePlanOfNowIsAFactOfTheTwoStringsTheAnswerCarriesAndNothingElse() {
+    @Test fun theMonthComparisonIsAFactOfTheTwoStringsTheAnswerCarriesAndNothingElse() {
         // S11: the dashboard's inner plan follows the clock, not the asked month, so `dashboard.json` asks `2026-03` and
         // answers `plan.month: 2026-06`. The fact is that comparison and no figure is recomputed — the flag reads the two
         // strings, it does not compare the plan's figures with the month's.
         val asked = dashboard()
         assertEquals("2026-03", asked.month)
         assertEquals("2026-06", asked.plan.month)
-        assertTrue("the plan is the plan of now, not of the asked month", asked.planOfNow)
-        assertTrue(dashboard("dashboard-sin-datos.json", "2099-01").planOfNow)
+        assertTrue("the plan's month is not the month the app asked about", asked.planMonthDiffersFromTheMonthAsked)
+        assertTrue(dashboard("dashboard-sin-datos.json", "2099-01").planMonthDiffersFromTheMonthAsked)
         val same = decoded(patched { data -> data.getJSONObject("plan").put("month", "2026-03") })
-        assertFalse("when the two months are the same month, the plan is that month's", same.planOfNow)
-        assertFalse(dashboard("empty-db-dashboard.json", "2026-12").planOfNow)
+        assertFalse("the two months are one here, which is all this flag reports", same.planMonthDiffersFromTheMonthAsked)
+        assertFalse(dashboard("empty-db-dashboard.json", "2026-12").planMonthDiffersFromTheMonthAsked)
         assertEquals("no figure is touched by the fact", 104234L, asked.categories.totalCents)
         assertEquals(2950L, asked.plan.distanceToGoalCents)
+    }
+
+    @Test fun thePlanOfNowLabelDoesNotDependOnTheMonthsBeingEqual() {
+        // S11, R3-001: the inner plan ALWAYS follows the server's clock, so a page labels it «the plan of now» whether or not
+        // its month happens to equal the asked one. Only one fact varies — whether the two months differ — and that is the whole
+        // of what this flag reports: the sample re-asked with the plan's own month answers the same plan, only the flag flips.
+        val differing = dashboard()
+        val equal = decoded(patched { data -> data.put("month", data.getJSONObject("plan").getString("month")) }, "2026-06")
+        assertEquals("2026-03", differing.month)
+        assertEquals("the sample's answer now carries the plan's own month", "2026-06", equal.month)
+        assertTrue("months differ, so this flag says so", differing.planMonthDiffersFromTheMonthAsked)
+        assertFalse("months match, so the flag is false — the plan is STILL the plan of now, which is why the label cannot come from it", equal.planMonthDiffersFromTheMonthAsked)
+        assertEquals("equal months never make it another plan: it is the same block of the same clock", differing.plan, equal.plan)
+        assertEquals(
+            "and the answer's other figures are untouched by the month it was asked with",
+            listOf(differing.headline, differing.series, differing.categories.lines, differing.debts, differing.position),
+            listOf(equal.headline, equal.series, equal.categories.lines, equal.debts, equal.position),
+        )
     }
 
     @Test fun siblingsAtTheSameLevelAreNeverReadFromEachOther() {

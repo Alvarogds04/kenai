@@ -110,8 +110,8 @@ class FinanzasRead(private val transport: FinanzasReadTransport) {
         FinanzasMonth.parse(typed)?.let { dashboard(base, credentials, it) } ?: FinanzasReadResult.BadMonth
 
     /**
-     * The dashboard of [month], always asked WITH `mes` (Q10, S11) and with no other query. The inner `plan` block follows the
-     * server's clock, not this month, and [FinanzasDashboard.planOfNow] says so.
+     * The dashboard of [month], always asked WITH `mes` (Q10, S11) and with no other query. The inner `plan` block ALWAYS follows
+     * the server's clock, and [FinanzasDashboard.planMonthDiffersFromTheMonthAsked] says only whether its month differs from the asked one.
      */
     fun dashboard(base: FinanzasBaseUrl, credentials: FinanzasCredentials, month: FinanzasMonth): FinanzasReadResult<FinanzasDashboard> =
         read(base, credentials, FinanzasReadRequest.dashboard(month), FinanzasDashboardDecode::dashboard)
