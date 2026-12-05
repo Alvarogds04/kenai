@@ -33,8 +33,9 @@ sealed interface FinanzasAnswer {
 
 /**
  * What a finanzas page is in (S2, S3, S7, S8), decided here and drawn in T5. A page shows one of these and nothing else:
- * [Loading], an answer ([Loaded], [Empty], [MoreThanShown], [Inconsistent]), or the one cause of a read that did not answer
- * ([Unavailable], with the client's own per-cause value — never a second vocabulary of failures).
+ * [Loading], an answer ([Loaded], [Empty], [MoreThanShown], [Inconsistent]), the one cause of a read that did not answer
+ * ([Unavailable], with the client's own per-cause value — never a second vocabulary of failures), or [NoKey], which is not a
+ * cause and not an answer: there was no device key to ask with, so finanzas was never reached.
  *
  * The two list routes have an empty sentence and the other three do not: `/movimientos` is [Empty] only when `movements` is
  * empty **and** `total` is 0, and `/meses` is [Empty] when `months` is empty — the server sends no `noData` on any of these
@@ -66,6 +67,18 @@ sealed interface FinanzasReadState {
 
     /** See the KDoc above: `total` smaller than the rows, or negative. Never drawn as if the figures agreed. */
     data class Inconsistent(val answer: FinanzasAnswer) : FinanzasReadState
+
+    /**
+     * There is no device key to ask with: the caller's store answered `null` (nothing saved) or threw (a Keystore that would
+     * not open it). ZERO calls left the phone, so this is neither an answer nor a cause the client reported — and it is
+     * deliberately NOT [Unavailable] with [FinanzasReadResult.Offline]: a missing key is not «sin conexión», where the network
+     * may be perfectly fine, and telling the owner that would hide the only thing that fixes it.
+     *
+     * **What T5 must show, and only this:** «no hay clave guardada: ve a Ajustes › Finanzas» — a sentence that points at the
+     * fix, the key saved in Ajustes › Finanzas (KN-37). Never the «sin conexión» sentence of `Offline`, never a wait, and no
+     * retry button: nothing is retried here, and the owner's next action is to save a key, not to tap again.
+     */
+    data object NoKey : FinanzasReadState
 
     /** One cause, exactly as [FinanzasRead] answered it: `Busy`, `RateLimited`, `Offline`, `NotRecognised`, … (S7). Never retried. */
     data class Unavailable(val cause: FinanzasReadResult<Nothing>) : FinanzasReadState
@@ -101,8 +114,23 @@ sealed interface FinanzasReadState {
  * **A sequence, not only a token**: every recorded state carries a monotonic sequence number, and a state reaches the page
  * only while BOTH its token and its sequence are still the newest, checked under [lock] inside the [ui] task. A token alone
  * would let the [Loading] and the answer of the SAME flight arrive in the wrong order — a [ui] that is not FIFO — and a late
- * [Loading] would replace an answer with nothing running behind it (R3-003). Order is therefore guaranteed by this model and
- * does NOT depend on [ui] delivering its tasks in order.
+ * [Loading] would replace an answer with nothing running behind it (R3-003). So a state that has been SUPERSEDED before its
+ * [ui] task runs is never drawn, whatever order [ui] delivers its tasks in.
+ *
+ * **What the check does not promise**: the check and the publish are not one section — [show] takes [lock] to check and then
+ * publishes OUTSIDE it — so with a SERIAL [ui] publication order is also the order the checks passed in, which is what T5
+ * must have: the main looper, reached with `main.post`, and never a `context.mainExecutor` (which throws
+ * `RejectedExecutionException` once the looper quits). With a CONCURRENT [ui] executor two publications that both passed their
+ * own check can still be drawn in reverse order — each was the newest when its task checked, and the one that checked first
+ * may reach the page last — so this model promises no ordering an executor it does not own could take away.
+ *
+ * **Three things T5 must know** (none of them is a behaviour T5 may rely on): (a) a bad explicit [choose] made while a month
+ * is kept shows [Unavailable] with `FinanzasReadResult.BadMonth` at once, while that kept month is read — with no [Loading]
+ * in between — so T5 draws `BadMonth` as «the month typed is not valid» and expects the kept month's answer to replace it;
+ * (b) [enter] without a month on a page that chooses one replaces loaded figures with `BadMonth`, so T5 never calls it that
+ * way and always gives a month-selecting page a valid month on entry; (c) an [io] or [ui] executor that throws (a shut-down
+ * executor) leaves the page on [Loading] with nothing behind it — pre-existing in KN-37, unreachable through `main.post`
+ * and a single-thread [io] executor, which is the wiring this model is built for.
  *
  * **The two executors are enqueued under [lock] and never owned here**: `Executor.execute` may run a task inline on the
  * calling thread, as the tests' `direct` executor does, so the monitor is deliberately the re-entrant JVM monitor and this
@@ -300,12 +328,13 @@ class FinanzasReadModel(
 
     /**
      * One read of this page's route, and only through [FinanzasRead]'s five calls: this file builds no URL, appends no
-     * `mes` and never speaks to the transport. A build that cannot reach finanzas and a store that will not answer both read
-     * as no answer at all — nothing is guessed and nothing is shown as data.
+     * `mes` and never speaks to the transport. A build that cannot reach finanzas reads as no answer at all; a store with no
+     * key — absent or unreadable — is [FinanzasReadState.NoKey] and asks nothing, because nothing is guessed and nothing is
+     * shown as data.
      */
     private fun readState(month: FinanzasMonth?): FinanzasReadState {
         val url = base ?: return unavailable(FinanzasReadResult.Offline)
-        val who = credentialsOrNull() ?: return unavailable(FinanzasReadResult.Offline)
+        val who = credentialsOrNull() ?: return FinanzasReadState.NoKey
         return when (page) {
             FinanzasPage.MOVIMIENTOS -> shown(read.movimientos(url, who, requireNotNull(month)), ::movementsState)
             FinanzasPage.MESES -> shown(read.meses(url, who), ::monthsState)
@@ -315,7 +344,11 @@ class FinanzasReadModel(
         }
     }
 
-    /** The credentials of the caller's store, read now and kept nowhere: a store that will not answer is no answer either. */
+    /**
+     * The credentials of the caller's store, read now on [io] and kept nowhere. Absent (`null`) and unreadable (a throw — a
+     * Keystore that would not open the value) are ONE thing to the caller, [FinanzasReadState.NoKey]: both mean there is no
+     * key to ask with, and neither of them is finanzas' answer.
+     */
     private fun credentialsOrNull(): FinanzasCredentials? = try {
         credentials()
     } catch (_: Exception) {

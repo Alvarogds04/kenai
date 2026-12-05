@@ -18,8 +18,11 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -541,11 +544,172 @@ class FinanzasReadModelTest {
         assertSame("and its own value is what the client received", stored, transport.seen)
         val missing = model(FinanzasPage.MOVIMIENTOS, FakeTransport { body("movimientos-mes.json") }, credentials = { null })
         missing.enter(march)
-        assertEquals("no credentials: nothing is asked and nothing is shown as data", FinanzasReadState.Unavailable(FinanzasReadResult.Offline), missing.state())
+        assertEquals("no credentials: nothing is asked and nothing is shown as data", FinanzasReadState.NoKey, missing.state())
         val refused = model(FinanzasPage.MOVIMIENTOS, FakeTransport { body("movimientos-mes.json") }, credentials = { throw IllegalStateException("the Keystore would not open") })
         refused.enter(march)
-        assertEquals("a store that will not answer is no answer either", FinanzasReadState.Unavailable(FinanzasReadResult.Offline), refused.state())
+        assertEquals("a store that will not answer is no key either, never «sin conexión»", FinanzasReadState.NoKey, refused.state())
     }
+
+    @Test fun aMissingOrUnreadableKeyIsItsOwnStateAndNeverSinConexion() {
+        // F-7: an absent key and a Keystore that will not open it are ONE thing, and it is the owner's to fix in Ajustes ›
+        // Finanzas. It is not finanzas' answer and it is not a network condition: finanzas was never asked.
+        for (key in listOf<() -> FinanzasCredentials?>(
+            { null },
+            { throw IllegalStateException("the Keystore would not open") },
+        )) {
+            val transport = FakeTransport { body("movimientos-mes.json") }
+            val page = model(FinanzasPage.MOVIMIENTOS, transport, credentials = key)
+            page.enter(march)
+            assertEquals("no key is its own state, never a cause finanzas answered", FinanzasReadState.NoKey, page.state())
+            assertFalse(
+                "and never «sin conexión»: the network may be fine",
+                page.state() == FinanzasReadState.Unavailable(FinanzasReadResult.Offline),
+            )
+            assertEquals("nothing left the phone", 0, transport.calls)
+            page.enter(march)
+            assertEquals("an entry without a key asks nothing more", 0, transport.calls)
+            assertEquals("and the page still says exactly that", FinanzasReadState.NoKey, page.state())
+        }
+    }
+
+    @Test fun aKeptMonthIsStillHandedOverWhenTheKeyIsGoneAndItAnswersNoKeyToo() {
+        // The kept month is not lost with the key: it is still read (no call, nothing to ask with) and answers NoKey, so the
+        // page never stays on Loading(april) with nothing behind it.
+        var stored: FinanzasCredentials? = readCredentials()
+        val transport = held { body("movimientos-mes.json") }
+        val page = model(FinanzasPage.MOVIMIENTOS, transport, io = threaded, credentials = { stored })
+        page.enter(march)
+        assertTrue("the read is at the transport", started.await(2, TimeUnit.SECONDS))
+        page.choose("2026-04")
+        stored = null
+        gate.countDown()
+        await(page) { it is FinanzasReadState.NoKey }
+        assertEquals("one call: the kept month was read off the phone and had no key", 1, transport.calls)
+        assertEquals(listOf(path("2026-03")), transport.paths.toList())
+    }
+
+    @Test fun theCredentialsAreReadOnTheIoExecutorsThreadAndNeverOnTheCallers() {
+        // F-2: with an inline io executor a credentials read on the CALLING thread is indistinguishable from one inside the
+        // io task. This one records the thread it runs on, so the model must read the key inside the io task — before the
+        // transport, on its own thread — and never before it, on the page's.
+        val ioThread = AtomicReference<Thread?>(null)
+        val keyThread = AtomicReference<Thread?>(null)
+        val io = Executor { task -> Thread(task, "readmodel-test-io").also { ioThread.set(it); it.start() } }
+        val transport = FakeTransport { body("movimientos-mes.json") }
+        val page = model(
+            FinanzasPage.MOVIMIENTOS,
+            transport,
+            io = io,
+            credentials = { keyThread.set(Thread.currentThread()); readCredentials() },
+        )
+        val caller = Thread.currentThread()
+        page.enter(march)
+        await(page) { it is FinanzasReadState.Loaded }
+        assertNotNull("the key was read at all", keyThread.get())
+        assertNotSame("never on the thread that entered the page", caller, keyThread.get())
+        assertSame("on the io executor's own thread, which is the transport's too", ioThread.get(), keyThread.get())
+    }
+
+    @Test fun anEntryWithAMonthWhileAReadIsRunningChangesNothingAndTheAnswerStillLands() {
+        // F-1: an entry is not a choice, with a month or without one. If it bumped the token, the answer in flight would be
+        // dropped and the page would stay on Loading(march) with nothing behind it, forever.
+        val transport = held { body("movimientos-mes.json") }
+        val published = CopyOnWriteArrayList<FinanzasReadState>()
+        val page = inFlight(transport) { published += it }
+        page.enter(april)
+        assertEquals("the entry with a month is ignored whole: still march's loading", FinanzasReadState.Loading(march), page.state())
+        assertEquals("and nothing of it was published", listOf(FinanzasReadState.Loading(march)), published.toList())
+        release(page)
+        assertTrue("march's answer still lands: the token did not move", page.state() is FinanzasReadState.Loaded)
+        assertEquals("one call: an entry never asks a second time", listOf(path("2026-03")), transport.paths.toList())
+        assertEquals("the page ends on the answer, not on a loading with nothing behind it", listOf(FinanzasReadState.Loading(march), page.state()), published.toList())
+    }
+
+    @Test fun theS3BoundaryIsExactlyTheRowsShownOneMoreIsMoreOneFewerDoesNotAddUp() {
+        // S3, pinned AT the boundary instead of far from it: this server caps nothing (Q2), so every case is hand-written in
+        // memory and none of them is a fixture edited on disk.
+        fun stateOf(total: Int, rows: Int): FinanzasReadState {
+            val page = model(FinanzasPage.MOVIMIENTOS, FakeTransport { handWritten(total = total, rows = rows) })
+            page.enter(march)
+            return page.state()
+        }
+        val rows = 3
+        assertTrue("total == rows is the whole list: Loaded", stateOf(rows, rows) is FinanzasReadState.Loaded)
+        assertTrue("total == rows + 1 is «hay más»: the boundary is one more, not two", stateOf(rows + 1, rows) is FinanzasReadState.MoreThanShown)
+        assertTrue("total == rows - 1 is the contradiction: never drawn as if they agreed", stateOf(rows - 1, rows) is FinanzasReadState.Inconsistent)
+        assertTrue("and one over no rows is «hay más» too", stateOf(1, 0) is FinanzasReadState.MoreThanShown)
+    }
+
+    @Test fun nothingIsRecordedOrAskedAfterCloseNotEvenAnEntryOrAKeptMonth() {
+        // F-5: close() is final for the model. If `ask` lost its `left` check, an entry after close would record Loading and
+        // leave the page on it — a read that can never happen, shown as if one were running.
+        val transport = FakeTransport { body("movimientos-mes.json") }
+        val ui = Queue()
+        val published = CopyOnWriteArrayList<FinanzasReadState>()
+        val page = model(FinanzasPage.MOVIMIENTOS, transport, io = Queue(), ui = ui, publish = { published += it })
+        page.enter(march)
+        page.close()
+        page.enter(april)
+        page.choose("2026-04")
+        page.choose("2026-4")
+        ui.runAll()
+        assertEquals("nothing is recorded after close: the page is NotAsked", FinanzasReadState.NotAsked, page.state())
+        assertEquals("and nothing reached the page", emptyList<FinanzasReadState>(), published.toList())
+        assertEquals("no call left the phone", 0, transport.calls)
+    }
+
+    @Test fun anEntryIssuedWhileTheAnswerIsBeingPublishedNeverStartsASecondCall() {
+        // F-6: the flight is released AFTER the answer is recorded and published. Proof, in the narrowest window this model
+        // owns: the page is entered again from INSIDE the publish callback of the answer itself, and the flight must still be
+        // held there, so that entry asks nothing. What this does NOT prove: a real thread interleaving with the settle — it
+        // pins the order (record and publish, then release) that makes such a window impossible, not the race itself.
+        val transport = FakeTransport { body("movimientos-mes.json") }
+        var page: FinanzasReadModel? = null
+        var reentered = false
+        page = model(
+            FinanzasPage.MOVIMIENTOS,
+            transport,
+            publish = { state ->
+                if (state is FinanzasReadState.Loaded && !reentered) {
+                    reentered = true
+                    page?.enter(march)
+                }
+            },
+        )
+        page.enter(march)
+        assertTrue("the entry was made from inside the publish", reentered)
+        assertEquals("the flight was still held there: one call, never two", 1, transport.calls)
+        assertTrue("and the answer it was published with is the state of the page", page.state() is FinanzasReadState.Loaded)
+    }
+
+    @Test fun noFinanzasClientOrModelFileTouchesAPreferenceAFileOrTheKeystore() {
+        // F-4, the structural half of Q8 over the WHOLE finanzas client and not only this model's file: a store could be
+        // named in any of them. Comments are stripped first, because a KDoc may SAY Keystore while the file never touches
+        // one (FinanzasReadModel.kt says exactly that). The two credential files are exempt by name: they are the store's own
+        // contract and the controller that owns it, which is where a Keystore belongs — the Android side of it is
+        // `app/KeystoreFinanzasTokenStore`, outside core/ — and nothing else here may name one.
+        val legitimate = mapOf(
+            "FinanzasTokenStore.kt" to "the three credentials' own contract: save, read, exists, delete",
+            "FinanzasConnect.kt" to "KN-37's controller, which reads and writes that store and says what its failure means",
+        )
+        val dir = File("src/main/kotlin/com/kenai/android/core")
+        val files: List<File> = dir.listFiles { f: File -> f.name.startsWith("Finanzas") && f.name.endsWith(".kt") }
+            ?.sortedBy { it.name } ?: emptyList()
+        assertTrue("the finanzas files of core/ are found: ${files.map { it.name }}", files.size >= 5)
+        for (name in legitimate.keys) assertTrue("the exempt file $name still exists", files.any { it.name == name })
+        for (file in files) {
+            if (file.name in legitimate) continue
+            val code = withoutComments(file.readText())
+            for (forbidden in listOf("SharedPreferences", "DataStore", "Keystore", "java.io.File")) {
+                assertFalse("${file.name} never names «$forbidden» in code", code.contains(forbidden))
+            }
+        }
+    }
+
+    /** A Kotlin file without its comments: a KDoc may name a store, a line of code that uses one is what the guard refuses. */
+    private fun withoutComments(source: String): String =
+        source.replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), " ")
+            .lines().joinToString("\n") { it.substringBefore("//") }
 
     @Test fun theModelHoldsNoStoreNoFileAndNoClockAnAnswerCouldStayIn() {
         // Q8: the answer lives in memory only. By construction: no parameter of the model is a store, a file, a preference
