@@ -453,6 +453,8 @@
     "finanzas_column_bank": "Banco",
     "finanzas_column_balance": "Saldo",
     "finanzas_column_month": "Mes",
+    "finanzas_month_hint": "Mes (AAAA-MM)",
+    "finanzas_month_choose": "Ver el mes",
     "finanzas_column_count": "Movimientos contados",
     "finanzas_column_income": "Ingresos",
     "finanzas_column_expense": "Gastos",

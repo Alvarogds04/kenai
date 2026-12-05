@@ -453,6 +453,8 @@
     <string name="finanzas_column_bank">Banco</string>
     <string name="finanzas_column_balance">Saldo</string>
     <string name="finanzas_column_month">Mes</string>
+    <string name="finanzas_month_hint">Mes (AAAA-MM)</string>
+    <string name="finanzas_month_choose">Ver el mes</string>
     <string name="finanzas_column_count">Movimientos contados</string>
     <string name="finanzas_column_income">Ingresos</string>
     <string name="finanzas_column_expense">Gastos</string>

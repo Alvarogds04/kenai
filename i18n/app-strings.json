@@ -453,6 +453,8 @@
     "finanzas_column_bank": "Bank",
     "finanzas_column_balance": "Balance",
     "finanzas_column_month": "Month",
+    "finanzas_month_hint": "Month (YYYY-MM)",
+    "finanzas_month_choose": "Show month",
     "finanzas_column_count": "Counted movements",
     "finanzas_column_income": "Income",
     "finanzas_column_expense": "Expenses",

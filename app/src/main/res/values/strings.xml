@@ -453,6 +453,8 @@
     <string name="finanzas_column_bank">Bank</string>
     <string name="finanzas_column_balance">Balance</string>
     <string name="finanzas_column_month">Month</string>
+    <string name="finanzas_month_hint">Month (YYYY-MM)</string>
+    <string name="finanzas_month_choose">Show month</string>
     <string name="finanzas_column_count">Counted movements</string>
     <string name="finanzas_column_income">Income</string>
     <string name="finanzas_column_expense">Expenses</string>
