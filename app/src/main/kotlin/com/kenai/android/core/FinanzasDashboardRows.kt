@@ -33,6 +33,25 @@ interface FinanzasDashboardLabels {
     /** S11: the app's sentence that the plan is about [planMonth] and not about the month the page asked for. */
     fun planMonthDiffers(planMonth: String): String
 
+    /**
+     * F6: where the goal's window stands, and the two answers it can have. The flags' meaning is the producer's own and it is
+     * written down twice: «`true` when `now` is before the goal window» (`dashboard.ts:283` of `~/Apps/finanzas/src/core/`) and
+     * «`true` when `now` is after the window: the last month is reported» (`dashboard.ts:285`), the same two cases
+     * `planMonthOf` documents as «still show the last month once the goal is over» (`dashboard.ts:345–350`); the samples'
+     * README reads the block's month as «the goal month that contains *now* (first before the window, last after it,
+     * `beforeStart`/`afterEnd` say which)» (`README.md:291` of `~/Apps/finanzas/odd/api-samples/`).
+     *
+     * Neither answer carries a figure (no digits, L6): the plan's month is already beside [planHeading], and this row says only
+     * WHERE the window stands. The page hands them over as a label and its value because the page's one shape is a
+     * label-and-value row: the label names the thing, the sentence answers it, exactly as [FinanzasPlanLabels.incomeFixed] and
+     * [FinanzasPlanLabels.noFixedIncome] do on the plan page.
+     */
+    val planWindow: String
+
+    val planWindowEnded: String
+
+    val planWindowNotStarted: String
+
     /** «sin datos todavía»: the answer's own absence of data, where it lives (`series[]`, `plan`, `plan.progress`). */
     val noDataYet: String
 
@@ -49,6 +68,19 @@ interface FinanzasDashboardLabels {
     val monthNoData: String
 
     val headlineAvailable: String
+
+    /**
+     * F5: the two figures the answer TIED to [headlineAvailable], drawn right under it because the first one can be read as
+     * spendable after variable spending when the other two are missing. The producer names what they are: «`starting liquid +
+     * counted income - committed outflows`» (`dashboard.ts:78–79`: what [headlineAvailable] adds up) and «`availableToSpend -
+     * variable estimate`: what is really left» (`dashboard.ts:80–81`) — the whole `DashboardHeadline` block is `dashboard.ts:74–88`
+     * — while the estimate subtracted is the simulator's own figure for the month, so the two never disagree
+     * (`dashboard.ts:27–30`). Nothing is recomputed here (S4) and nothing is formatted but through an entry of [FinanzasFormat].
+     */
+    val headlineMarginAfterVariable: String
+
+    val headlineVariableEstimate: String
+
     val headlineStartingLiquid: String
     val headlineCommitted: String
     val headlineVerdict: String
@@ -227,9 +259,14 @@ interface FinanzasDashboardLabels {
  * zero spend under the flag says the no-data word instead of asserting «dentro del límite» about a month with no data.
  *
  * **What the page does not draw, and why** (the ledger):
- * `headline.marginAfterVariableCents`, `variableEstimateCents` and `countedIncomeCents` are the headline's own breakdown into
- * an estimated variable spend and a counted income; the page draws the three figures the owner acts on (what is available,
- * what was liquid at the start, what is committed) and the answer's verdict, and the breakdown has no app sentence of its own.
+ * F5 changed this ledger: `headline.marginAfterVariableCents` and `variableEstimateCents` ARE drawn now, right under
+ * [FinanzasDashboardLabels.headlineAvailable] and before the rest of the block, because the answer's own KDoc names the three
+ * as one sum (`dashboard.ts:78–82`: available = liquid + income − committed, and the margin = available − the variable
+ * estimate, «what is really left»). The margin goes through the SIGNED entry — `verdict` is `positive` exactly when the margin
+ * «is not negative» (`dashboard.ts:86–87`, computed at `:854`), so it is a figure that can carry a minus — and the estimate
+ * through the magnitude one, like the `series[]` estimate it is the same simulator figure as (`dashboard.ts:27–30`, and
+ * [FinanzasDashboardLabels.seriesEstimate]). `headline.countedIncomeCents` still has no app sentence of its own and is not
+ * drawn: it is one of the two terms of a sum whose total and whose remainder are already on the page.
  * `series[].expenseCents` and `cashflow[].expenseCents`/`incomeCents` are NOT omitted: they are drawn, each under its own
  * label, and the equality the sample happens to show is reported rather than relied on (R2-001). The samples answer `expenseCents` ==
  * `actualExpenseCents` (`39100/39100`, `84800/84800`, `104234/104234`, `0/0`), and **no contract sentence says it must**: the
@@ -244,9 +281,11 @@ interface FinanzasDashboardLabels {
  * omitted: they count the goal's machinery and the questions finanzas' own prose asks (which this page never draws), and a
  * bare index would point at nothing. `hasGoal` IS read, but as the first thing the goal's row asks (F1): `false` means there is
  * no goal, so no goal figure is drawn and the row says [FinanzasDashboardLabels.planNoGoal] instead — README:292 reads
- * `goalCents: 0` without a goal, and a zero there is the absence of a goal, not a goal of nothing. The other booleans
- * (`beforeStart`, `afterEnd`, `metaIncludesSavings`,
- * `progress.started`, the debts' `verified`) are not drawn: a boolean has no app word here and is not a figure. `plan.progress`'s
+ * `goalCents: 0` without a goal, and a zero there is the absence of a goal, not a goal of nothing. `beforeStart` and `afterEnd`
+ * ARE read (F6): they are the one place the answer says the goal's window does not contain `now`, and the page says it in its
+ * own words when either is `true` ([FinanzasDashboardLabels.planWindow]); with both `false` — the ordinary case, and the one
+ * every other sample answers — there is no row at all. The other booleans (`metaIncludesSavings`, `progress.started`, the
+ * debts' `verified`) are not drawn: a boolean has no app word here and is not a figure. `plan.progress`'s
  * `day`/`daysInMonth`/`month` are the calendar position of the block, not the owner's money, and the plan month is already
  * named by the block's heading. `categories.month`/`baseMonths` and `categories.otherCount`/`distinctCategories` are the
  * answer's own bookkeeping about a list the page draws line by line.
@@ -355,6 +394,11 @@ object FinanzasDashboardRows {
         private fun headline() {
             val headline = dashboard.headline
             signed(labels.headlineAvailable, headline.availableToSpendCents)
+            // F5: the answer's own breakdown, right under the figure it is a breakdown of — what is really left once the
+            // estimated variable spend is subtracted, and then that estimate. Signed first (the margin may be negative, and
+            // `verdict` is nothing but its sign), magnitude second (an estimate of a spend).
+            signed(labels.headlineMarginAfterVariable, headline.marginAfterVariableCents)
+            magnitude(labels.headlineVariableEstimate, headline.variableEstimateCents)
             signed(labels.headlineStartingLiquid, headline.startingLiquidCents)
             signed(labels.headlineCommitted, headline.committedCents)
             text(labels.headlineVerdict, FinanzasFormat.word(headline.verdict, words))
@@ -367,6 +411,14 @@ object FinanzasDashboardRows {
             text(labels.planHeading, planMonth)
             if (dashboard.planMonthDiffersFromTheMonthAsked) {
                 text(labels.planMonthDiffers(planMonth), month(dashboard.month))
+            }
+            // F6: where the goal's window stands. The two flags are mutually exclusive in the producer (`planMonthOf`,
+            // `dashboard.ts:345–370`: before the window, inside it, or after it) and both `false` is the ordinary case, which
+            // draws no row at all.
+            if (plan.beforeStart) {
+                text(labels.planWindow, labels.planWindowNotStarted)
+            } else if (plan.afterEnd) {
+                text(labels.planWindow, labels.planWindowEnded)
             }
             // The answer carries the flag in two places of the same block; the block says it once.
             if (plan.noDataYet || plan.progress.noDataYet) text(labels.planState, labels.noDataYet)

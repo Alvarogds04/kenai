@@ -39,12 +39,17 @@ internal class FakeDashboardLabels : FinanzasDashboardLabels {
     override val monthSource = "D-month-source"
     override val planHeading = "D-plan-now"
     override fun planMonthDiffers(planMonth: String): String = "D-plan-differs($planMonth)"
+    override val planWindow = "D-plan-window"
+    override val planWindowEnded = "D-plan-window-ended"
+    override val planWindowNotStarted = "D-plan-window-not-started"
     override val noDataYet = "D-no-data-yet"
     override val partial = "D-partial"
     override val serverNotice = "D-notice"
     override val noData = "D-no-data"
     override val monthNoData = "D-month-no-data"
     override val headlineAvailable = "D-available"
+    override val headlineMarginAfterVariable = "D-available-after-variable"
+    override val headlineVariableEstimate = "D-variable-estimate"
     override val headlineStartingLiquid = "D-starting-liquid"
     override val headlineCommitted = "D-committed"
     override val headlineVerdict = "D-verdict"
@@ -237,12 +242,17 @@ class FinanzasDashboardRowsTest {
             listOf(
                 D.monthSource to W.monthExplicit,
                 D.headlineAvailable to "5.776,00 €",
+                // F5: the answer's own breakdown of the figure above — what is really left, then the estimate it subtracts.
+                D.headlineMarginAfterVariable to "5.181,50 €",
+                D.headlineVariableEstimate to "594,50 €",
                 D.headlineStartingLiquid to "4.231,00 €",
                 D.headlineCommitted to "955,00 €",
                 D.headlineVerdict to W.verdictPositive,
                 // S11: the inner plan is the plan of NOW (2026-06), never the asked month's (2026-03), and the page says so.
                 D.planHeading to "junio de 2026",
                 D.planMonthDiffers("junio de 2026") to "marzo de 2026",
+                // F6: the sample answers `afterEnd: true` (now = 2026-12, the window ends 2026-06), so the block says it.
+                D.planWindow to D.planWindowEnded,
                 D.planState to D.noDataYet,
                 D.planGoal to "1.200,00 €",
                 D.planReserved to "1.200,00 €",
@@ -341,9 +351,10 @@ class FinanzasDashboardRowsTest {
         // of its own instead of drawing either.
         assertEquals(D.serverNotice, view.note)
         // Every figure the page draws is one the answer carried, drawn by the formatter: nothing is summed or re-derived.
-        assertEquals(93, pairs(view).size)
+        // 93 from C2b's page + F5's two breakdown rows + F6's one window row (the sample answers `afterEnd: true`).
+        assertEquals(96, pairs(view).size)
         assertEquals(answer.month, "2026-03")
-        assertEquals(93, view.rows.size)
+        assertEquals(96, view.rows.size)
     }
 
     @Test fun thePageDrawsNoFigureTheAnswerDidNotCarry() {
@@ -359,6 +370,8 @@ class FinanzasDashboardRowsTest {
             }
         }
         both(answer.headline.availableToSpendCents)
+        both(answer.headline.marginAfterVariableCents)
+        both(answer.headline.variableEstimateCents)
         both(answer.headline.startingLiquidCents)
         both(answer.headline.committedCents)
         both(answer.plan.goalCents)
@@ -439,6 +452,73 @@ class FinanzasDashboardRowsTest {
         // The sentence's own slot is the plan's month, which could not be named; its value is the month actually asked.
         assertEquals("marzo de 2026", valueOf(oddView, D.planMonthDiffers(W.unknown)))
         assertTrue("a raw month reached the page: ${values(oddView)}", values(oddView).none { it.contains("ZZRAWZZ") })
+    }
+
+    // ── F5: the headline's own breakdown, right under the figure it breaks down ────────────────────
+
+    @Test fun theHeadlineDrawsItsOwnBreakdownRightUnderTheFigureItBreaksDown() {
+        val answer = march()
+        val view = loaded()
+        // The answer's own figures, in the order the answer's KDoc ties them: available, what is really left after the
+        // variable estimate, that estimate, and only then the rest of the block.
+        val headline = pairs(view).filter { (label, _) ->
+            label in setOf(
+                D.headlineAvailable, D.headlineMarginAfterVariable, D.headlineVariableEstimate, D.headlineStartingLiquid,
+            )
+        }
+        assertEquals(
+            listOf(
+                D.headlineAvailable to "5.776,00 €",
+                D.headlineMarginAfterVariable to "5.181,50 €",
+                D.headlineVariableEstimate to "594,50 €",
+                D.headlineStartingLiquid to "4.231,00 €",
+            ),
+            headline,
+        )
+        // The margin is the SIGNED family: `verdict` is nothing but its sign, so a minus of its own is drawn once.
+        val negativeMargin = answer.copy(headline = answer.headline.copy(marginAfterVariableCents = -10000))
+        assertEquals(minus + "100,00 €", valueOf(loaded(answer = negativeMargin), D.headlineMarginAfterVariable))
+        // The estimate is a spend, so it is a MAGNITUDE: a minus it does not carry is not invented but answered as the
+        // unknown word, exactly like the series' estimate of the same simulator figure.
+        val negativeEstimate = answer.copy(headline = answer.headline.copy(variableEstimateCents = -59450))
+        assertEquals(W.unknown, valueOf(loaded(answer = negativeEstimate), D.headlineVariableEstimate))
+        // Both languages, the same two rows: only the separators and the decimal mark follow the owner's locale.
+        val english = loaded(en)
+        assertEquals("5,181.50 €", valueOf(english, D.headlineMarginAfterVariable))
+        assertEquals("594.50 €", valueOf(english, D.headlineVariableEstimate))
+        assertEquals("5,776.00 €", valueOf(english, D.headlineAvailable))
+    }
+
+    // ── F6: where the goal's window stands, and only when the answer says it is outside it ─────────
+
+    @Test fun thePlanBlockSaysWhenTheGoalsWindowHasEndedOrHasNotStarted() {
+        val answer = march()
+        // The sample answers `afterEnd: true` (the window 2026-03…2026-06 is over and the block shows its last month).
+        assertTrue(answer.plan.afterEnd && !answer.plan.beforeStart)
+        assertEquals(D.planWindowEnded, valueOf(loaded(), D.planWindow))
+        // The other state is the other sentence: the window has not begun.
+        val before = answer.copy(plan = answer.plan.copy(beforeStart = true, afterEnd = false))
+        assertEquals(D.planWindowNotStarted, valueOf(loaded(answer = before), D.planWindow))
+        // Inside the window — both flags false — there is NO row: the answer says `now` is inside it and the page says nothing.
+        val inside = answer.copy(plan = answer.plan.copy(beforeStart = false, afterEnd = false))
+        assertTrue(
+            "a window row survived a window that contains now: ${pairs(loaded(answer = inside))}",
+            pairs(loaded(answer = inside)).none { (label, _) -> label == D.planWindow },
+        )
+        // The same from the sample that answers both flags false: an empty database inside its own window.
+        val empty = dashboard("empty-db-dashboard.json")
+        assertTrue(!empty.plan.beforeStart && !empty.plan.afterEnd)
+        val emptyView = loaded(answer = empty)
+        assertTrue(
+            "a window row survived an answer with no flag: ${pairs(emptyView)}",
+            pairs(emptyView).none { (label, _) -> label == D.planWindow },
+        )
+        // The two states are two different words, and neither is a figure: the month is beside the heading, not here.
+        assertNotEquals(D.planWindowEnded, D.planWindowNotStarted)
+        for (view in listOf(loaded(), loaded(en), loaded(locale = en, answer = before))) {
+            val row = pairs(view).single { (label, _) -> label == D.planWindow }
+            assertTrue("a window sentence carries a digit: $row", row.second.none { it.isDigit() })
+        }
     }
 
     // ── S10: which formatter entry each family got, and why ───────────────────────────────────────
@@ -712,7 +792,9 @@ class FinanzasDashboardRowsTest {
         // to say `0,00 €`. What is left is what no flag covers (headline, categories, debts, position).
         val view = loaded(answer = dashboard("empty-db-dashboard.json"))
         val zeros = pairs(view).filter { (_, value) -> value == "0,00 €" }
-        assertEquals(zeros.joinToString(", ") { it.first }, 11, zeros.size)
+        // 11 from C2b's page + the headline's two F5 rows: that block carries no `noDataYet` flag at all, so its zeros are the
+        // answer's own measurements of an empty database and are drawn as such, like the three the baseline already drew.
+        assertEquals(zeros.joinToString(", ") { it.first }, 13, zeros.size)
         // R3-001: the reservation is CONFIGURED (`plan.ts:2505`), so «nothing reserved» is a real `0,00 €` the baseline drew.
         assertEquals("0,00 €", valueOf(view, D.planReserved))
         for (label in listOf(
@@ -1038,6 +1120,17 @@ class FinanzasDashboardRowsTest {
             "finanzas_dashboard_cashflow_income" to ("Money in · %1\$s" to "Entradas de dinero · %1\$s"),
             "finanzas_dashboard_cashflow_expense" to ("Money out · %1\$s" to "Salidas de dinero · %1\$s"),
             "finanzas_dashboard_headline_available" to ("Available to spend" to "Disponible para gastar"),
+            // F5: the breakdown of the headline figure, in the app's own words on both sides of it.
+            "finanzas_dashboard_headline_margin_after_variable" to (
+                "Left after the variable spend" to "Queda tras el gasto variable"
+                ),
+            "finanzas_dashboard_headline_variable_estimate" to (
+                "Estimated variable spend" to "Gasto variable estimado"
+                ),
+            // F6: the goal window's row and its two states.
+            "finanzas_dashboard_plan_window" to ("Goal window" to "Plazo de la meta"),
+            "finanzas_dashboard_plan_window_ended" to ("It has already ended" to "Ya ha terminado"),
+            "finanzas_dashboard_plan_window_not_started" to ("It has not started yet" to "Todavía no ha empezado"),
             "finanzas_dashboard_position_neto" to ("Net position" to "Posición neta"),
             "finanzas_dashboard_position_neto_incomplete" to ("Net position (incomplete)" to "Posición neta (incompleta)"),
             "finanzas_dashboard_data_incomplete_months" to ("Months with incomplete data" to "Meses con datos incompletos"),
@@ -1058,6 +1151,10 @@ class FinanzasDashboardRowsTest {
             val notice = strings.getValue("finanzas_plan_server_notice")
             assertTrue("$name: the notice is a command", !notice.contains("finanzas "))
             assertTrue("$name: the notice carries a figure", notice.none { it.isDigit() })
+            // F6: the two states of the goal's window are sentences, not figures.
+            for (key in listOf("finanzas_dashboard_plan_window_ended", "finanzas_dashboard_plan_window_not_started")) {
+                assertTrue("$name/$key carries a figure: ${strings.getValue(key)}", strings.getValue(key).none { it.isDigit() })
+            }
         }
         // The plan's own sentence is the dashboard's too: one shared app notice, so the two pages cannot drift.
         assertNotEquals(english.getValue("finanzas_plan_server_notice"), spanish.getValue("finanzas_plan_server_notice"))

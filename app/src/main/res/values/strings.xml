@@ -519,10 +519,15 @@
     <string name="finanzas_dashboard_plan_month_differs">The plan is for %1$s, not for the month you asked about</string>
     <string name="finanzas_dashboard_plan_state">How the plan is going</string>
     <string name="finanzas_dashboard_plan_no_goal">No savings goal</string>
+    <string name="finanzas_dashboard_plan_window">Goal window</string>
+    <string name="finanzas_dashboard_plan_window_ended">It has already ended</string>
+    <string name="finanzas_dashboard_plan_window_not_started">It has not started yet</string>
     <string name="finanzas_dashboard_partial">partial</string>
     <string name="finanzas_dashboard_no_data">There is no finance data yet.</string>
     <string name="finanzas_dashboard_month_no_data">There is no data for this month yet.</string>
     <string name="finanzas_dashboard_headline_available">Available to spend</string>
+    <string name="finanzas_dashboard_headline_margin_after_variable">Left after the variable spend</string>
+    <string name="finanzas_dashboard_headline_variable_estimate">Estimated variable spend</string>
     <string name="finanzas_dashboard_headline_starting_liquid">Liquid at the start</string>
     <string name="finanzas_dashboard_headline_committed">Committed</string>
     <string name="finanzas_dashboard_headline_verdict">How the month ends</string>
