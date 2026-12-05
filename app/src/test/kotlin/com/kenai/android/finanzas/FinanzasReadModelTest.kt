@@ -18,6 +18,7 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -547,29 +548,78 @@ class FinanzasReadModelTest {
         assertEquals("no credentials: nothing is asked and nothing is shown as data", FinanzasReadState.NoKey, missing.state())
         val refused = model(FinanzasPage.MOVIMIENTOS, FakeTransport { body("movimientos-mes.json") }, credentials = { throw IllegalStateException("the Keystore would not open") })
         refused.enter(march)
-        assertEquals("a store that will not answer is no key either, never «sin conexión»", FinanzasReadState.NoKey, refused.state())
+        assertEquals("a store that will not answer is its own state, never «sin conexión»", FinanzasReadState.KeyUnreadable, refused.state())
     }
 
     @Test fun aMissingOrUnreadableKeyIsItsOwnStateAndNeverSinConexion() {
-        // F-7: an absent key and a Keystore that will not open it are ONE thing, and it is the owner's to fix in Ajustes ›
-        // Finanzas. It is not finanzas' answer and it is not a network condition: finanzas was never asked.
-        for (key in listOf<() -> FinanzasCredentials?>(
-            { null },
-            { throw IllegalStateException("the Keystore would not open") },
-        )) {
+        // F-7, R3-001: the store's two failures are two states, because their advice differs. ABSENT (the store answered
+        // `null`) is no key saved, so the fix is Ajustes › Finanzas. UNREADABLE (the store threw) is a key that may well be
+        // saved and could not be opened just now, so replacing it would be the wrong next step. Neither is finanzas' answer
+        // and neither is a network condition: finanzas was never asked.
+        val cases = listOf<Pair<() -> FinanzasCredentials?, FinanzasReadState>>(
+            { null } to FinanzasReadState.NoKey,
+            { throw IllegalStateException("the Keystore would not open") } to FinanzasReadState.KeyUnreadable,
+        )
+        for ((key, state) in cases) {
             val transport = FakeTransport { body("movimientos-mes.json") }
             val page = model(FinanzasPage.MOVIMIENTOS, transport, credentials = key)
             page.enter(march)
-            assertEquals("no key is its own state, never a cause finanzas answered", FinanzasReadState.NoKey, page.state())
+            assertEquals("$state is its own state, never a cause finanzas answered", state, page.state())
             assertFalse(
                 "and never «sin conexión»: the network may be fine",
                 page.state() == FinanzasReadState.Unavailable(FinanzasReadResult.Offline),
             )
             assertEquals("nothing left the phone", 0, transport.calls)
             page.enter(march)
-            assertEquals("an entry without a key asks nothing more", 0, transport.calls)
-            assertEquals("and the page still says exactly that", FinanzasReadState.NoKey, page.state())
+            assertEquals("an entry without a usable key asks nothing more", 0, transport.calls)
+            assertEquals("and the page still says exactly that", state, page.state())
         }
+    }
+
+    @Test fun aKeptMonthAnswersTheStoresOwnOutcomeAndTheNextFlightAsksItAgain() {
+        // R3-001: the kept month answers ITS state, not the one the flight before it saw, and nothing of that outcome is
+        // remembered — the store is readable for march, throws for the kept april (KeyUnreadable, no call) and is readable
+        // again on the next entry, which answers with data: a Keystore that opens late is never condemned to the first failure.
+        val attempts = AtomicInteger()
+        val transport = held { body("movimientos-mes.json") }
+        val page = model(
+            FinanzasPage.MOVIMIENTOS,
+            transport,
+            io = threaded,
+            credentials = {
+                if (attempts.incrementAndGet() == 2) throw IllegalStateException("the Keystore would not open")
+                readCredentials()
+            },
+        )
+        page.enter(march)
+        assertTrue("march's read is at the transport", started.await(2, TimeUnit.SECONDS))
+        page.choose("2026-04")
+        gate.countDown()
+        await(page) { it is FinanzasReadState.KeyUnreadable }
+        assertEquals("the kept month was read off the phone and asked nothing", 1, transport.calls)
+        assertEquals(listOf(path("2026-03")), transport.paths.toList())
+        page.enter(april)
+        await(page) { it is FinanzasReadState.Loaded }
+        assertEquals("the next flight asked the store again: no outcome is cached", 2, transport.calls)
+    }
+
+    @Test fun aStoreFailureNeverPutsItsMessageOrTheKeyInTheState() {
+        // R3-001, what the page must NOT do, pinned: a Keystore's exception text is not the owner's sentence and could quote
+        // what it failed to decrypt, so nothing of it travels — the state is a data object that carries no message.
+        val secret = "fnz_" + "S".repeat(43)
+        val published = CopyOnWriteArrayList<FinanzasReadState>()
+        val page = model(
+            FinanzasPage.MOVIMIENTOS,
+            FakeTransport { body("movimientos-mes.json") },
+            credentials = { throw IllegalStateException("cannot decrypt the saved key $secret") },
+            publish = { published += it },
+        )
+        page.enter(march)
+        assertEquals("the failure is its own state and nothing else", FinanzasReadState.KeyUnreadable, page.state())
+        assertEquals("which is what reached the page", FinanzasReadState.KeyUnreadable, published.last())
+        val observed = published.map { it.toString() }
+        assertFalse("no state carries the secret: $observed", observed.any { it.contains(secret) })
+        assertFalse("nor the exception's own text", observed.any { it.contains("cannot decrypt") })
     }
 
     @Test fun aKeptMonthIsStillHandedOverWhenTheKeyIsGoneAndItAnswersNoKeyToo() {

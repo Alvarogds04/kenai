@@ -34,8 +34,8 @@ sealed interface FinanzasAnswer {
 /**
  * What a finanzas page is in (S2, S3, S7, S8), decided here and drawn in T5. A page shows one of these and nothing else:
  * [Loading], an answer ([Loaded], [Empty], [MoreThanShown], [Inconsistent]), the one cause of a read that did not answer
- * ([Unavailable], with the client's own per-cause value — never a second vocabulary of failures), or [NoKey], which is not a
- * cause and not an answer: there was no device key to ask with, so finanzas was never reached.
+ * ([Unavailable], with the client's own per-cause value — never a second vocabulary of failures), or [NoKey] / [KeyUnreadable],
+ * which are neither a cause nor an answer: there was no usable device key to ask with, so finanzas was never reached.
  *
  * The two list routes have an empty sentence and the other three do not: `/movimientos` is [Empty] only when `movements` is
  * empty **and** `total` is 0, and `/meses` is [Empty] when `months` is empty — the server sends no `noData` on any of these
@@ -69,16 +69,31 @@ sealed interface FinanzasReadState {
     data class Inconsistent(val answer: FinanzasAnswer) : FinanzasReadState
 
     /**
-     * There is no device key to ask with: the caller's store answered `null` (nothing saved) or threw (a Keystore that would
-     * not open it). ZERO calls left the phone, so this is neither an answer nor a cause the client reported — and it is
-     * deliberately NOT [Unavailable] with [FinanzasReadResult.Offline]: a missing key is not «sin conexión», where the network
-     * may be perfectly fine, and telling the owner that would hide the only thing that fixes it.
+     * There is no device key to ask with: the caller's store answered `null` (nothing saved, which is not the same as a key
+     * that would not open — see [KeyUnreadable]). ZERO calls left the phone, so this is neither an answer nor a cause the
+     * client reported — and it is deliberately NOT [Unavailable] with [FinanzasReadResult.Offline]: a missing key is not «sin
+     * conexión», where the network may be perfectly fine, and telling the owner that would hide the only thing that fixes it.
      *
      * **What T5 must show, and only this:** «no hay clave guardada: ve a Ajustes › Finanzas» — a sentence that points at the
      * fix, the key saved in Ajustes › Finanzas (KN-37). Never the «sin conexión» sentence of `Offline`, never a wait, and no
      * retry button: nothing is retried here, and the owner's next action is to save a key, not to tap again.
      */
     data object NoKey : FinanzasReadState
+
+    /**
+     * The caller's store THREW while reading the key (R3-001): a saved key may well exist and could not be opened just now. It
+     * is [NoKey]'s opposite in advice, and a state of its own for that reason — the key is not known to be missing, so telling
+     * the owner to save one could make them replace a key that is still there. ZERO calls left the phone, and this is NOT
+     * [Unavailable] with [FinanzasReadResult.Offline]: finanzas was never asked and the network may be fine.
+     *
+     * Nothing of the failure travels: the state carries no message, no exception and no secret, because a Keystore's text is
+     * not the owner's sentence and may quote what it failed to read. Nothing is retried and no outcome is remembered: a later
+     * read asks the store again, so a store that recovers answers with data.
+     *
+     * **What T5 must show, and only this:** «no se pudo leer la clave guardada (puede ser temporal); no la reemplaces: vuelve
+     * a intentarlo» — never the «sin conexión» sentence of `Offline`, never the exception's own text, and no retry button.
+     */
+    data object KeyUnreadable : FinanzasReadState
 
     /** One cause, exactly as [FinanzasRead] answered it: `Busy`, `RateLimited`, `Offline`, `NotRecognised`, … (S7). Never retried. */
     data class Unavailable(val cause: FinanzasReadResult<Nothing>) : FinanzasReadState
@@ -328,13 +343,18 @@ class FinanzasReadModel(
 
     /**
      * One read of this page's route, and only through [FinanzasRead]'s five calls: this file builds no URL, appends no
-     * `mes` and never speaks to the transport. A build that cannot reach finanzas reads as no answer at all; a store with no
-     * key — absent or unreadable — is [FinanzasReadState.NoKey] and asks nothing, because nothing is guessed and nothing is
-     * shown as data.
+     * `mes` and never speaks to the transport. A build that cannot reach finanzas reads as no answer at all; a store that
+     * answered `null` is [FinanzasReadState.NoKey], one that threw while reading the key is [FinanzasReadState.KeyUnreadable],
+     * and neither asks anything, because nothing is guessed and nothing is shown as data.
      */
     private fun readState(month: FinanzasMonth?): FinanzasReadState {
         val url = base ?: return unavailable(FinanzasReadResult.Offline)
-        val who = credentialsOrNull() ?: return FinanzasReadState.NoKey
+        val stored = try {
+            credentials()
+        } catch (_: Exception) {
+            return FinanzasReadState.KeyUnreadable
+        }
+        val who = stored ?: return FinanzasReadState.NoKey
         return when (page) {
             FinanzasPage.MOVIMIENTOS -> shown(read.movimientos(url, who, requireNotNull(month)), ::movementsState)
             FinanzasPage.MESES -> shown(read.meses(url, who), ::monthsState)
@@ -342,17 +362,6 @@ class FinanzasReadModel(
             FinanzasPage.PLAN -> shown(read.plan(url, who), asLoaded(FinanzasAnswer::Plan))
             FinanzasPage.DASHBOARD -> shown(read.dashboard(url, who, requireNotNull(month)), asLoaded(FinanzasAnswer::Dashboard))
         }
-    }
-
-    /**
-     * The credentials of the caller's store, read now on [io] and kept nowhere. Absent (`null`) and unreadable (a throw — a
-     * Keystore that would not open the value) are ONE thing to the caller, [FinanzasReadState.NoKey]: both mean there is no
-     * key to ask with, and neither of them is finanzas' answer.
-     */
-    private fun credentialsOrNull(): FinanzasCredentials? = try {
-        credentials()
-    } catch (_: Exception) {
-        null
     }
 
     /** A decoded answer, then what this page says about it; a failure keeps the client's own cause (S7). */
