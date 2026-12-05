@@ -57,11 +57,20 @@ interface FinanzasDashboardLabels {
     val planState: String
 
     /**
-     * F1: the app's own word for an answer that says there IS no goal (`hasGoal: false`). The samples' own per-key table reads
-     * `data.plan.hasGoal` / `goalCents` as «always (`goalCents: 0` without a goal)» (`README.md:292` of
-     * `~/Apps/finanzas/odd/api-samples/`), so that zero is the absence of a goal and not a goal of nothing: no goal figure is
-     * drawn and this word says why. It is not [noDataYet] (the month has no rows) and not [FinanzasWords.unknown] (the figure
-     * is unknown): three states, three sentences.
+     * F1: the app's own word for an answer that says there IS no goal (`hasGoal: false`). It is the sentence that REPLACES the
+     * goal figure: the samples' own per-key table reads `data.plan.hasGoal` / `goalCents` as «always (`goalCents: 0` without a
+     * goal)» (`README.md:292` of `~/Apps/finanzas/odd/api-samples/`), so that zero is the absence of a goal and not a goal of
+     * nothing, and no goal figure is drawn. It is not [noDataYet] (the month has no rows) and not [FinanzasWords.unknown] (the
+     * figure is unknown): three states, three sentences.
+     *
+     * It deliberately has NO default value and NO production implementation: the only implementer is the test fake, and the
+     * production adapter is C3's, not written yet. A default here would let that adapter forget the sentence silently, so the
+     * compiler keeps asking for it until C3 binds it to the catalogue key `finanzas_dashboard_plan_no_goal`.
+     * `FinanzasLabelsTableTest` lists every member of the label interfaces with its key by reflection, so a member without a
+     * table row, a row whose member is gone, or a key missing from either catalogue fails that test.
+     *
+     * R3-001 of review-94fc6eaee82d0a1d read this member as breaking an existing production implementation of the interface;
+     * its premise was not true — there is exactly one implementer, the test fake, and it carries the sentence.
      */
     val planNoGoal: String
     val planGoal: String
