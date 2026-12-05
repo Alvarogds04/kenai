@@ -79,9 +79,18 @@ interface FinanzasDashboardLabels {
 
     fun seriesIncome(month: String): String
 
+    /** `series[].expenseCents` under its OWN label: R2-001 draws it, because no contract sentence ties it to [seriesActualExpense]. */
+    fun seriesExpense(month: String): String
+
     fun seriesActualExpense(month: String): String
 
     fun seriesEstimate(month: String): String
+
+    /** `cashflow[].incomeCents`, drawn under its own label (R2-001), and the month's own signed net below it. */
+    fun cashflowIncome(month: String): String
+
+    /** `cashflow[].expenseCents`, drawn under its own label (R2-001). */
+    fun cashflowExpense(month: String): String
 
     fun cashflowNet(month: String): String
 
@@ -104,7 +113,17 @@ interface FinanzasDashboardLabels {
 
     fun debtInstallment(name: String): String
 
-    /** A debt's `installmentCents: null`: the debt has no installment — «sin cuota», not the unknown word. */
+    /**
+     * A debt's `installmentCents: null`: the debt has NO installment — «sin cuota», not the unknown word and not `0,00 €`.
+     *
+     * The contract settles it PER KEY, and it is quoted here because it is the whole reason this is not
+     * [FinanzasWords.unknown]: the samples' README says «`data.debts.items[].installmentCents` | **null** when the debt has no
+     * installment» (`README.md:277` of `~/Apps/finanzas/odd/api-samples/`, the per-key table that also reads
+     * `outstandingCents`' null as «never declared (unknown, never `0`)»), and the sample's own provenance adds the debts WITHOUT a
+     * `--cuota` (`README.md:39–41`: «Tarjeta de ejemplo», C and D) as exactly the three that answer `null`. The general note that
+     * «`null` always means *unknown / not applicable*» (`README.md:317`) does not override the per-key row: here the applicable
+     * reading is «no installment». A real `0` is still a figure the answer measured and is drawn as `0,00 €`: never one string.
+     */
     val debtNoInstallment: String
 
     fun cardDeclaredDebt(name: String): String
@@ -146,10 +165,11 @@ interface FinanzasDashboardLabels {
  * **Nothing is computed and nothing is formatted here** (S4). Every figure is a field of the answer, drawn through the entry
  * of [FinanzasFormat] the document gives its FAMILY, chosen by the family and never by the value in hand:
  *
- * - `magnitude` for every figure the contract calls a positive magnitude or a target: `series[].incomeCents`,
- *   `actualExpenseCents` and `estimateCents`, a category line's `amountCents` and `medianCents`, `categories.totalCents`, the
- *   plan block's `goalCents`, `reservedCents`, the progress line's `capCents` and `spentCents` and its `withoutCap.spentCents`,
- *   the debts' `outstandingCents` and `installmentCents` and their two totals, `cards[].declaredDebtCents` and, when it ever
+ * - `magnitude` for every figure the contract calls a positive magnitude or a target: `series[].incomeCents`, `expenseCents`,
+ *   `actualExpenseCents` and `estimateCents`, `cashflow[].incomeCents` and `expenseCents`, a category line's `amountCents` and
+ *   `medianCents`, `categories.totalCents`, the plan block's `goalCents`, `reservedCents`, the progress line's `capCents` and
+ *   `spentCents` and its `withoutCap.spentCents`, the debts' `outstandingCents` and `installmentCents` and their two totals,
+ *   `cards[].declaredDebtCents` and, when it ever
  *   arrives, `cards[].limitCents`. A magnitude never gets a minus: a negative in that family is a broken answer, and
  *   [FinanzasFormat.magnitude] answers the unknown word instead of a figure the contract does not carry (S10).
  * - `money` for every figure that carries its sign: `headline.availableToSpendCents`, `startingLiquidCents` and
@@ -182,10 +202,14 @@ interface FinanzasDashboardLabels {
  * `headline.marginAfterVariableCents`, `variableEstimateCents` and `countedIncomeCents` are the headline's own breakdown into
  * an estimated variable spend and a counted income; the page draws the three figures the owner acts on (what is available,
  * what was liquid at the start, what is committed) and the answer's verdict, and the breakdown has no app sentence of its own.
- * `series[].expenseCents` and `cashflow[].expenseCents`/`incomeCents` are not drawn separately because they are the SAME
- * figures as the point's `actualExpenseCents` and `incomeCents` (the samples answer `39100/39100`, `84800/84800`,
- * `104234/104234`, `0/0`), so drawing them would show one number twice under two labels; the `cashflow` block draws the one
- * figure it adds, its signed `netCents`. `expenseCents`' own family is a magnitude, and it rides on `actualExpenseCents`.
+ * `series[].expenseCents` and `cashflow[].expenseCents`/`incomeCents` are NOT omitted: they are drawn, each under its own
+ * label, and the equality the sample happens to show is reported rather than relied on (R2-001). The samples answer `expenseCents` ==
+ * `actualExpenseCents` (`39100/39100`, `84800/84800`, `104234/104234`, `0/0`), and **no contract sentence says it must**: the
+ * samples' README's per-key table for `/dashboard` (README.md:261–302) lists `series[].*` as always present without tying any
+ * two of its figures, `## Contract facts` of the KN-38 document records the same tree, and no line states that a `cashflow` row
+ * repeats its `series` point. A sample is one answer, not an invariant, so hiding two fields behind one would lose a figure the
+ * day the server gives them different values — hence three labels, not one. Both families are magnitudes, so neither can take a
+ * minus its bytes do not carry (S10).
  * `plan.months[]` is not drawn month by month: its twelve figures per row have no app labels of their own, and a table of them
  * is the plan page's job (C2), which draws the same result block for one month; the plan block here draws the head figures and
  * the progress below says where the plan month stands. `plan.goalMonths`, `positionInGoal` and `openQuestionsCount` are
@@ -343,16 +367,34 @@ object FinanzasDashboardRows {
                     continue
                 }
                 magnitude(labels.seriesIncome(month), point.incomeCents)
+                magnitude(labels.seriesExpense(month), point.expenseCents)
                 magnitude(labels.seriesActualExpense(month), point.actualExpenseCents)
                 magnitude(labels.seriesEstimate(month), point.estimateCents)
                 if (point.partial) text(labels.seriesState(month), labels.partial)
             }
         }
 
-        /** The one figure this block adds: the month's own signed net, negative allowed (S10). */
+        /**
+         * The `cashflow` block's three figures — the month's income, its expense and their signed net — one row each, under
+         * their own labels (R2-001), in the answer's order.
+         *
+         * R3-002: a month the `series` marks `noDataYet` keeps that state here, because its `0/0/0` is not a measurement (S2,
+         * S2-der) — `dashboard.json` asks `2026-03`, marks `2026-04` `noDataYet` and still answers a `2026-04` cashflow row. The
+         * block says the app's own word ([FinanzasDashboardLabels.noDataYet], the very word the point uses) and no figure at
+         * all, instead of a `0,00 €` net the owner would read as a fact. A cashflow month without a `series` point is marked
+         * absent by nothing and keeps its three figures.
+         */
         private fun cashflow() {
+            val noData = dashboard.series.filter { it.noDataYet }.map { it.month }.toSet()
             for (row in dashboard.cashflow) {
-                signed(labels.cashflowNet(month(row.month)), row.netCents)
+                val month = month(row.month)
+                if (row.month in noData) {
+                    text(labels.cashflowNet(month), labels.noDataYet)
+                    continue
+                }
+                magnitude(labels.cashflowIncome(month), row.incomeCents)
+                magnitude(labels.cashflowExpense(month), row.expenseCents)
+                signed(labels.cashflowNet(month), row.netCents)
             }
         }
 
@@ -377,7 +419,8 @@ object FinanzasDashboardRows {
             for (debt in debts.items) {
                 val name = FinanzasPageRows.shownData(debt.creditor)
                 magnitude(labels.debtOutstanding(name), debt.outstandingCents)
-                // A debt with no installment says so; it is not an unknown amount (S2, the model's own reading).
+                // «sin cuota»: the contract's own per-key reading of this null — a debt with no installment, not an unknown amount
+                // (the KDoc of [FinanzasDashboardLabels.debtNoInstallment] quotes the sentence; R3-001 answered, not changed).
                 text(labels.debtInstallment(name), debt.installmentCents?.let { FinanzasFormat.magnitude(it, locale, words).text } ?: labels.debtNoInstallment)
                 // `periodicity` is free text this build knows no vocabulary for: omitted, never drawn raw (L6).
             }

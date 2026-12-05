@@ -524,8 +524,11 @@
     <string name="finanzas_dashboard_progress_status">Progress · %1$s</string>
     <string name="finanzas_dashboard_series_state">Data · %1$s</string>
     <string name="finanzas_dashboard_series_income">Income · %1$s</string>
+    <string name="finanzas_dashboard_series_expense">Expense · %1$s</string>
     <string name="finanzas_dashboard_series_actual_expense">Actual expense · %1$s</string>
     <string name="finanzas_dashboard_series_estimate">Estimated expense · %1$s</string>
+    <string name="finanzas_dashboard_cashflow_income">Money in · %1$s</string>
+    <string name="finanzas_dashboard_cashflow_expense">Money out · %1$s</string>
     <string name="finanzas_dashboard_categories_total">Total spent</string>
     <string name="finanzas_dashboard_category_amount">Amount · %1$s</string>
     <string name="finanzas_dashboard_category_share">Share · %1$s</string>

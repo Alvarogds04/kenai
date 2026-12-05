@@ -2,6 +2,7 @@ package com.kenai.android.finanzas
 
 import com.kenai.android.core.FinanzasAnswer
 import com.kenai.android.core.FinanzasDashboard
+import com.kenai.android.core.FinanzasDashboardCashflow
 import com.kenai.android.core.FinanzasDashboardDecode
 import com.kenai.android.core.FinanzasDashboardLabels
 import com.kenai.android.core.FinanzasDashboardMonthSource
@@ -63,8 +64,11 @@ internal class FakeDashboardLabels : FinanzasDashboardLabels {
     override fun progressStatus(name: String): String = "D-progress-status($name)"
     override fun seriesState(month: String): String = "D-series-state($month)"
     override fun seriesIncome(month: String): String = "D-series-income($month)"
+    override fun seriesExpense(month: String): String = "D-series-expense($month)"
     override fun seriesActualExpense(month: String): String = "D-series-actual($month)"
     override fun seriesEstimate(month: String): String = "D-series-estimate($month)"
+    override fun cashflowIncome(month: String): String = "D-cashflow-income($month)"
+    override fun cashflowExpense(month: String): String = "D-cashflow-expense($month)"
     override fun cashflowNet(month: String): String = "D-cashflow-net($month)"
     override val categoriesTotal = "D-categories-total"
     override fun categoryAmount(name: String): String = "D-category-amount($name)"
@@ -254,20 +258,30 @@ class FinanzasDashboardRowsTest {
                 D.progressOver("Ocio") to "0,00 €",
                 D.progressStatus("Ocio") to W.progressWithin,
                 D.seriesIncome("enero de 2026") to "2.500,00 €",
+                D.seriesExpense("enero de 2026") to "391,00 €",
                 D.seriesActualExpense("enero de 2026") to "391,00 €",
                 D.seriesEstimate("enero de 2026") to "0,00 €",
                 D.seriesIncome("febrero de 2026") to "2.500,00 €",
+                D.seriesExpense("febrero de 2026") to "848,00 €",
                 D.seriesActualExpense("febrero de 2026") to "848,00 €",
                 D.seriesEstimate("febrero de 2026") to "391,00 €",
                 D.seriesIncome("marzo de 2026") to "2.500,00 €",
+                D.seriesExpense("marzo de 2026") to "1.042,34 €",
                 D.seriesActualExpense("marzo de 2026") to "1.042,34 €",
                 D.seriesEstimate("marzo de 2026") to "594,50 €",
                 // The sample's `2026-04` point is `noDataYet`: its zeros are not figures and the page says the app's word.
                 D.seriesState("abril de 2026") to D.noDataYet,
+                D.cashflowIncome("enero de 2026") to "2.500,00 €",
+                D.cashflowExpense("enero de 2026") to "391,00 €",
                 D.cashflowNet("enero de 2026") to "2.109,00 €",
+                D.cashflowIncome("febrero de 2026") to "2.500,00 €",
+                D.cashflowExpense("febrero de 2026") to "848,00 €",
                 D.cashflowNet("febrero de 2026") to "1.652,00 €",
+                D.cashflowIncome("marzo de 2026") to "2.500,00 €",
+                D.cashflowExpense("marzo de 2026") to "1.042,34 €",
                 D.cashflowNet("marzo de 2026") to "1.457,66 €",
-                D.cashflowNet("abril de 2026") to "0,00 €",
+                // R3-002: the month the series marks `noDataYet` keeps that state here — no figure, no `0,00 €` net.
+                D.cashflowNet("abril de 2026") to D.noDataYet,
                 D.categoriesTotal to "1.042,34 €",
                 D.categoryAmount("Vivienda") to "700,00 €",
                 D.categoryShare("Vivienda") to "67,16 %",
@@ -318,9 +332,9 @@ class FinanzasDashboardRowsTest {
         // of its own instead of drawing either.
         assertEquals(D.serverNotice, view.note)
         // Every figure the page draws is one the answer carried, drawn by the formatter: nothing is summed or re-derived.
-        assertEquals(80, pairs(view).size)
+        assertEquals(89, pairs(view).size)
         assertEquals(answer.month, "2026-03")
-        assertEquals(80, view.rows.size)
+        assertEquals(89, view.rows.size)
     }
 
     @Test fun thePageDrawsNoFigureTheAnswerDidNotCarry() {
@@ -355,7 +369,9 @@ class FinanzasDashboardRowsTest {
         both(answer.position.netoCents)
         both(answer.position.porPercibirCents)
         for (point in answer.series) both(point.incomeCents, point.estimateCents)
+        for (point in answer.series) allowed += mag(point.expenseCents)
         for (point in answer.series) allowed += mag(point.actualExpenseCents)
+        for (row in answer.cashflow) both(row.incomeCents, row.expenseCents)
         for (row in answer.cashflow) both(row.netCents)
         for (line in answer.plan.progress.lines) both(line.capCents, line.spentCents)
         for (line in answer.plan.progress.lines) allowed += mag(line.overCents)
@@ -530,6 +546,87 @@ class FinanzasDashboardRowsTest {
         val noData = loaded(answer = dashboard("dashboard-sin-datos.json"))
         assertEquals(D.monthNoData, noData.note)
         assertEquals(D.noDataYet, valueOf(noData, D.seriesState("enero de 2099")))
+    }
+
+    // ── R3-002: a month's absence reaches the cashflow row too, never its zero ───────────────────
+
+    @Test fun aCashflowMonthTheSeriesMarksWithoutDataSaysTheAppWordAndDrawsNoZero() {
+        val answer = march()
+        val view = loaded()
+        // `dashboard.json`'s `2026-04` point is `noDataYet` and its cashflow row answers 0/0/0: those zeros are not measurements.
+        assertTrue(answer.series.first { it.month == "2026-04" }.noDataYet)
+        assertEquals(D.noDataYet, valueOf(view, D.cashflowNet("abril de 2026")))
+        // The same month draws NO figure at all — not the `0,00 €` net, not a zero income or expense — so the page never shows
+        // April as both «sin datos todavía» and a measured zero.
+        val april = pairs(view).filter { (label, _) -> label.endsWith("abril de 2026)") && label.startsWith("D-cashflow") }
+        assertTrue("the April cashflow block is missing: ${pairs(view)}", april.isNotEmpty())
+        assertTrue("a month without data drew a cashflow figure: $april", april.none { (_, drawn) -> drawn.any { it.isDigit() } })
+        assertTrue("a month without data drew a zero: $april", april.none { (_, drawn) -> drawn == "0,00 €" })
+        // A month WITH data keeps its own three figures: the absence is the month's, never the block's.
+        assertEquals("2.500,00 €", valueOf(view, D.cashflowIncome("marzo de 2026")))
+        assertEquals("1.042,34 €", valueOf(view, D.cashflowExpense("marzo de 2026")))
+        assertEquals("1.457,66 €", valueOf(view, D.cashflowNet("marzo de 2026")))
+        // A cashflow month with NO `series` point is not marked absent by anything, so it keeps the figures it carries.
+        val unmarked = answer.copy(cashflow = answer.cashflow + FinanzasDashboardCashflow("2026-05", 100000, 40000, 60000))
+        assertEquals("600,00 €", valueOf(loaded(answer = unmarked), D.cashflowNet("mayo de 2026")))
+    }
+
+    // ── R3-001: a debt with no installment is neither an unknown amount nor a zero ─────────────────
+
+    @Test fun aDebtWithoutInstallmentSaysSoAndIsNotTheUnknownWordNorAZero() {
+        val answer = march()
+        // The samples' README settles the meaning PER KEY: «`data.debts.items[].installmentCents` | **null** when the debt has
+        // no installment» (`README.md:277` of the samples folder). So null is «sin cuota», never `desconocido` and never `0,00 €`.
+        assertNull(answer.debts.items.first { it.creditor == "Tarjeta de ejemplo" }.installmentCents)
+        // Three debts, three different answers: no installment, a real zero and a real figure are three different strings.
+        val three = answer.copy(
+            debts = answer.debts.copy(
+                items = answer.debts.items.map {
+                    when (it.creditor) {
+                        "Tarjeta de ejemplo" -> it.copy(installmentCents = null)
+                        "Acreedor de ejemplo C" -> it.copy(installmentCents = 0)
+                        else -> it
+                    }
+                },
+            ),
+        )
+        val view = loaded(answer = three)
+        assertEquals(D.debtNoInstallment, valueOf(view, D.debtInstallment("Tarjeta de ejemplo")))
+        assertEquals("0,00 €", valueOf(view, D.debtInstallment("Acreedor de ejemplo C")))
+        assertEquals("90,00 €", valueOf(view, D.debtInstallment("Acreedor de ejemplo A")))
+        // The three words are three strings, and the no-installment sentence is neither a figure nor the unknown word.
+        assertEquals(3, setOf(D.debtNoInstallment, W.unknown, "0,00 €").size)
+        assertTrue("the no-installment words carry a digit", D.debtNoInstallment.none { it.isDigit() })
+    }
+
+    // ── R2-001: distinct fields are drawn, never hidden behind the sample's equality ────────────────
+
+    @Test fun theDistinctSeriesAndCashflowFieldsAreDrawnUnderTheirOwnLabels() {
+        val answer = march()
+        val view = loaded()
+        // The sample happens to answer `expenseCents` == `actualExpenseCents`; no contract sentence makes that an invariant, so
+        // BOTH are drawn, each under its own label — the equality is reported, never relied on (R2-001, the drawing branch).
+        val january = answer.series.first { it.month == "2026-01" }
+        assertEquals(january.expenseCents, january.actualExpenseCents)
+        assertEquals(january.expenseCents, answer.cashflow.first { it.month == "2026-01" }.expenseCents)
+        assertNotEquals(D.seriesExpense("enero de 2026"), D.seriesActualExpense("enero de 2026"))
+        assertEquals("391,00 €", valueOf(view, D.seriesExpense("enero de 2026")))
+        assertEquals("391,00 €", valueOf(view, D.seriesActualExpense("enero de 2026")))
+        assertEquals("2.500,00 €", valueOf(view, D.cashflowIncome("enero de 2026")))
+        assertEquals("391,00 €", valueOf(view, D.cashflowExpense("enero de 2026")))
+        // A future answer that gives the distinct fields DIFFERENT values is drawn twice, and neither value is hidden.
+        val different = answer.copy(
+            series = answer.series.map { if (it.month == "2026-01") it.copy(expenseCents = 40000) else it },
+            cashflow = answer.cashflow.map {
+                if (it.month == "2026-01") it.copy(incomeCents = 260000, expenseCents = 40000, netCents = 220000) else it
+            },
+        )
+        val split = loaded(answer = different)
+        assertEquals("400,00 €", valueOf(split, D.seriesExpense("enero de 2026")))
+        assertEquals("391,00 €", valueOf(split, D.seriesActualExpense("enero de 2026")))
+        assertEquals("2.600,00 €", valueOf(split, D.cashflowIncome("enero de 2026")))
+        assertEquals("400,00 €", valueOf(split, D.cashflowExpense("enero de 2026")))
+        assertEquals("2.200,00 €", valueOf(split, D.cashflowNet("enero de 2026")))
     }
 
     // ── L6: finanzas' prose is data, and the page says only its own sentence ─────────────────────
@@ -719,6 +816,10 @@ class FinanzasDashboardRowsTest {
             "finanzas_dashboard_card_limit_unknown" to ("limit unknown" to "límite desconocido"),
             "finanzas_dashboard_category_no_history" to ("no history" to "sin historial"),
             "finanzas_dashboard_debt_no_installment" to ("no installment" to "sin cuota"),
+            // R2-001: the distinct fields' own labels, one placeholder each, in both catalogues.
+            "finanzas_dashboard_series_expense" to ("Expense · %1\$s" to "Gasto · %1\$s"),
+            "finanzas_dashboard_cashflow_income" to ("Money in · %1\$s" to "Entradas de dinero · %1\$s"),
+            "finanzas_dashboard_cashflow_expense" to ("Money out · %1\$s" to "Salidas de dinero · %1\$s"),
             "finanzas_dashboard_headline_available" to ("Available to spend" to "Disponible para gastar"),
             "finanzas_dashboard_position_neto" to ("Net position" to "Posición neta"),
             "finanzas_dashboard_position_neto_incomplete" to ("Net position (incomplete)" to "Posición neta (incompleta)"),
