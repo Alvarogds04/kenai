@@ -1,7 +1,6 @@
 package com.kenai.android.core
 
 import java.util.concurrent.Executor
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Which of the five read pages a [FinanzasReadModel] drives: it decides the route, whether a month is sent and which empty
@@ -90,10 +89,25 @@ sealed interface FinanzasReadState {
  * caller's own store read (`{ store.read() }`, the same `FinanzasTokenStore.read()` KN-37's wiring uses) asked on [io] at
  * each call — never kept here, never printed, never part of a state.
  *
- * **Threads and the one flight**: the blocks — the store read and the HTTPS call — run on [io], and a state reaches the page
- * on [ui]. [working] is the same atomic in-flight flag as KN-37's: a request while one is in flight starts no second call.
- * A late answer never lands on a newer month: every accepted request has its own token, and the token is checked under
- * [lock] both where the state becomes current and where it is published.
+ * **Threads, the one flight and the order of states**: the blocks — the store read and the HTTPS call — run on [io], never
+ * under [lock], and a state reaches the page on [ui]. Every transition of this model — claiming the flight, keeping a month
+ * for after it, bumping the token, recording [current], enqueuing the [ui] publication that belongs to it, releasing the
+ * flight, handing the kept month to the next read and [close] — happens inside ONE `synchronized (lock)` section, so «is a
+ * read in flight?» and its consequence can never be separated by a settle: either the flight is still held and the month is
+ * kept (and the settle that releases the flight, taking the same lock afterwards, necessarily sees it), or the settle ran
+ * first and the month is claimed as an ordinary read. There is no third outcome, and no part of a transition can be
+ * observed half-done by another thread.
+ *
+ * **A sequence, not only a token**: every recorded state carries a monotonic sequence number, and a state reaches the page
+ * only while BOTH its token and its sequence are still the newest, checked under [lock] inside the [ui] task. A token alone
+ * would let the [Loading] and the answer of the SAME flight arrive in the wrong order — a [ui] that is not FIFO — and a late
+ * [Loading] would replace an answer with nothing running behind it (R3-003). Order is therefore guaranteed by this model and
+ * does NOT depend on [ui] delivering its tasks in order.
+ *
+ * **The two executors are enqueued under [lock] and never owned here**: `Executor.execute` may run a task inline on the
+ * calling thread, as the tests' `direct` executor does, so the monitor is deliberately the re-entrant JVM monitor and this
+ * model never blocks on another thread while holding it; a publisher that waits for another thread needing this model would
+ * deadlock, and none does.
  */
 class FinanzasReadModel(
     private val page: FinanzasPage,
@@ -109,143 +123,180 @@ class FinanzasReadModel(
      */
     private val base: FinanzasBaseUrl? = (FinanzasBaseUrl.parse(FinanzasConnect.DEFAULT_BASE) as? BaseUrlParse.Accepted)?.url
 
-    private val working = AtomicBoolean(false)
     private val lock = Any()
 
     /**
-     * The state the page draws, the token of the request it belongs to, and whether the page has left: guarded by [lock], so
-     * the three can never disagree with each other.
+     * Everything a transition touches: the state the page draws and the sequence of the newest state recorded in it, the
+     * token of the newest accepted request and whether one is in flight, the month kept for after it, and whether the page
+     * has left. One [lock] guards all of them, and no transition changes two of them in two steps (class KDoc).
      */
     private var current: FinanzasReadState = FinanzasReadState.NotAsked
+    private var newest = 0L
     private var flight = 0L
-    private var left = false
-
+    private var flying = false
     private var pending: FinanzasReadState.Loading? = null
+    private var left = false
 
     /** The state the page draws, as it was last accepted: [FinanzasReadState.NotAsked] until the page is entered. */
     fun state(): FinanzasReadState = synchronized(lock) { current }
 
-    /** One read of this page, on entry and again on every entry: nothing of the last answer is reused (S8, Q8). */
-    fun enter(month: FinanzasMonth? = null) = ask(month, retain = false)
+    /**
+     * One read of this page, on entry and again on every entry: nothing of the last answer is reused (S8, Q8). An entry that
+     * cannot be accepted because a read is in flight — with a month or without one — changes NOTHING: no token, no state, no
+     * publication, no call, and the answer in flight still lands (TV-003). An entry is not a choice.
+     */
+    fun enter(month: FinanzasMonth? = null) = ask(month, explicit = false)
 
     /**
      * The owner's explicit month change, from the value the page shows: it is validated by [FinanzasMonth.parse] first, so
-     * `2026-3` asks nothing and says why, and never reaches the transport.
+     * `2026-3` asks nothing and says why, and never reaches the transport. Unlike an entry, an explicit choice is never
+     * dropped: made while a read is in flight it is kept and read when that flight ends (the latest winning), and a month
+     * that is not `YYYY-MM` is answered [FinanzasReadResult.BadMonth] at once, ending the answer on its way without losing a
+     * month already kept.
      */
     fun choose(typed: String) {
         val month = FinanzasMonth.parse(typed)
-        if (month == null) refuse(FinanzasReadResult.BadMonth) else ask(month, retain = true)
+        if (month == null) refuse(FinanzasReadResult.BadMonth) else ask(month, explicit = true)
     }
 
     /**
-     * The page left: the answer and the month kept waiting are dropped with it and [state] is [FinanzasReadState.NotAsked]
-     * again, so no figure of a page that is gone stays readable (Q8, R1-001). Nothing is published or read afterwards. No
-     * executor is shut down and none is owned here: the two are the caller's, and a page that comes back builds a new model.
+     * The page left: the answer and the month kept waiting are dropped with it, the flight is released and [state] is
+     * [FinanzasReadState.NotAsked] again, so no figure of a page that is gone stays readable (Q8, R1-001). Nothing is
+     * published or read afterwards, and the sequence moves on so a publication still waiting on [ui] is stale. No executor
+     * is shut down and none is owned here: the two are the caller's, and a page that comes back builds a new model.
      */
     fun close() {
-        synchronized(lock) { left = true; pending = null; current = FinanzasReadState.NotAsked }
+        synchronized(lock) {
+            left = true
+            flying = false
+            pending = null
+            current = FinanzasReadState.NotAsked
+            newest += 1
+        }
     }
 
     /**
-     * One read of [month] — the month the page chose, and `null` on the three pages that have none. A page that chooses the
-     * month is never read without one (Q10, S11): there is no default month here, so it answers [FinanzasReadResult.BadMonth]
+     * One read of [month] — the month the page chose, `null` on the three pages that have none. A page that chooses the month
+     * is never read without one (Q10, S11): there is no default month here, so it answers [FinanzasReadResult.BadMonth]
      * instead of asking finanzas a question the owner did not ask.
      *
-     * One flight, and one thing a second request may keep: an explicit month change ([retain]) made while one is in flight is
-     * held as [pending] — the latest winning, the months in between never read — and read when that flight ends (S8, R3-001).
+     * One flight, and one thing a request made meanwhile may keep: an explicit month change ([explicit]) is held as [pending]
+     * — the latest winning, the months in between never read — and read when that flight ends (S8, R3-001). The claim, the
+     * kept month, its [Loading] state and its token are decided in ONE section, so no settle can slip between them (TV-001).
      */
-    private fun ask(month: FinanzasMonth?, retain: Boolean) {
+    private fun ask(month: FinanzasMonth?, explicit: Boolean) {
         val asked = if (page.choosesTheMonth) month else null
         if (page.choosesTheMonth && asked == null) {
-            refuse(FinanzasReadResult.BadMonth)
+            if (explicit) refuse(FinanzasReadResult.BadMonth) else refuseEntry(FinanzasReadResult.BadMonth)
             return
         }
         val next = FinanzasReadState.Loading(asked)
-        val token = take() ?: return run { if (retain) keep(next) }
-        deliver(token, next)
-        io.execute { read(token, asked) }
+        var token = 0L
+        var start = false
+        synchronized(lock) {
+            if (left) return
+            if (!flying) {
+                flying = true
+                flight += 1
+                token = flight
+                record(flight, next)
+                start = true
+            } else if (explicit) {
+                flight += 1
+                pending = next
+                record(flight, next)
+            }
+        }
+        if (start) io.execute { read(token, asked) }
     }
 
     /**
-     * The one flight of the page: the new request's token, or `null` when the page was left or a read is already running.
-     * A request that is not accepted changes nothing at all — the answer in flight still lands, and the ignored month is what
-     * the owner can ask for once it has.
+     * A choice that cannot be a read: its one cause, never the network. It is the page's state at once, and the token moves
+     * on so an answer already travelling can no longer replace it; the flight, if any, is left to [settle], which still
+     * reads the month kept for after it. Nothing is claimed and nothing is released here (TV-003).
      */
-    private fun take(): Long? {
-        if (!working.compareAndSet(false, true)) return null
-        synchronized(lock) {
-            if (left) {
-                working.set(false)
-                return null
-            }
-            flight += 1
-            return flight
-        }
-    }
-
-    /** The month change made while a read is in flight: kept as [pending] and shown at once; the flight stays taken (R3-001). */
-    private fun keep(next: FinanzasReadState.Loading) {
-        val token = synchronized(lock) {
-            if (left) return
-            pending = next
-            ++flight
-        }
-        deliver(token, next)
-    }
-
-    /** A request that cannot be made: its one cause, never the network. It takes the flight only when free (R3-001). */
     private fun refuse(cause: FinanzasReadResult<Nothing>) {
-        var claimed = false
-        val token = synchronized(lock) {
+        synchronized(lock) {
             if (left) return
-            claimed = working.compareAndSet(false, true)
-            ++flight
+            flight += 1
+            record(flight, unavailable(cause))
         }
-        deliver(token, unavailable(cause))
-        if (claimed) settle()
     }
 
-    /** The flight ends: the gate is released and a month kept meanwhile starts now, under the token the choice published. */
+    /**
+     * An ENTRY that cannot be a read (no month on a page that chooses one) while a read is in flight: ignored whole — no
+     * token, no state, no publication — because a page re-entered without a month is not a choice and must not throw away
+     * the answer on its way (TV-003). With nothing in flight the same answer is shown, as it always was.
+     */
+    private fun refuseEntry(cause: FinanzasReadResult<Nothing>) {
+        synchronized(lock) {
+            if (left || flying) return
+            flight += 1
+            record(flight, unavailable(cause))
+        }
+    }
+
+    /**
+     * The state the page is in, recorded and published: [current] becomes [next], the sequence moves on and the [ui] task that
+     * publishes it is enqueued — all in ONE section, so the publication is always ahead of anything the settle that follows
+     * can start, and its sequence can never be older than a state recorded before it. Must be called holding [lock].
+     */
+    private fun record(token: Long, next: FinanzasReadState) {
+        current = next
+        newest += 1
+        val mine = newest
+        ui.execute { show(token, mine, next) }
+    }
+
+    /** The [ui] half of [record]: the state reaches the page only while it is still the newest one of the newest flight. */
+    private fun show(token: Long, mine: Long, next: FinanzasReadState) {
+        if (synchronized(lock) { !left && token == flight && mine == newest }) publish(next)
+    }
+
+    /**
+     * The flight ends: released and, in the SAME section, the month kept meanwhile — if there is one — is taken and handed to
+     * the next read, so the read that releases the flight can never miss a month kept before it and no month is ever left
+     * waiting for a flight that is over. The [io] task that runs it is enqueued outside the section: the call is not a
+     * transition and the transport never runs inside the lock.
+     */
     private fun settle() {
-        var next: FinanzasReadState.Loading? = null
+        var month: FinanzasMonth? = null
+        var hand = false
         var token = 0L
         synchronized(lock) {
-            working.set(false)
-            if (!left) pending?.let { next = it; token = flight; working.set(true) }
+            flying = false
+            val kept = pending
+            if (!left && kept != null) {
+                pending = null
+                flying = true
+                token = flight
+                month = kept.month
+                hand = true
+            }
         }
-        next?.let { io.execute { read(token, it.month) } }
+        if (hand) io.execute { read(token, month) }
     }
 
-    /** One read of [month] for [token], unless a [close] or a newer change took it over first; [settle] runs either way (R2-001). */
+    /**
+     * One read of [month] for [token], off [lock]: the store read and the HTTPS call are the only work that runs outside it. A
+     * [close] or a newer choice before the call is a read that asks nothing; one after it is an answer dropped whole, and
+     * [settle] runs on every path — the `finally` is the only place the flight is released (R2-001).
+     */
     private fun read(token: Long, month: FinanzasMonth?) {
-        val mine = synchronized(lock) { if (left || token != flight) false else { pending = null; true } }
-        if (!mine) return settle()
         try {
-            deliver(token, readState(month))
-        } catch (_: Exception) {
-            deliver(token, unavailable(FinanzasReadResult.Offline))
+            if (!synchronized(lock) { !left && token == flight }) return
+            val answer = try {
+                readState(month)
+            } catch (_: Exception) {
+                unavailable(FinanzasReadResult.Offline)
+            }
+            synchronized(lock) {
+                if (!left && token == flight) record(token, answer)
+            }
         } finally {
             settle()
         }
     }
-
-    /**
-     * One state for the page, when it is still this request's to publish. A state of an older token — the answer of a month
-     * the owner has already left — and any state after [close] are dropped whole, and the check is under [lock] in BOTH
-     * places: where the state becomes [current] and where it reaches [ui], because a publish can still be waiting there when
-     * the page has moved on.
-     */
-    private fun deliver(token: Long, next: FinanzasReadState) {
-        val accepted = synchronized(lock) {
-            if (left || token != flight) false else {
-                current = next
-                true
-            }
-        }
-        if (accepted) ui.execute { if (stillCurrent(token)) publish(next) }
-    }
-
-    private fun stillCurrent(token: Long): Boolean = synchronized(lock) { !left && token == flight }
 
     /**
      * One read of this page's route, and only through [FinanzasRead]'s five calls: this file builds no URL, appends no

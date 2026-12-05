@@ -14,8 +14,10 @@ import com.kenai.android.core.FinanzasResponse
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -74,6 +76,38 @@ class FinanzasReadModelTest {
 
         fun runAll() {
             while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        }
+    }
+
+    /**
+     * The io side of the stress test: the model's reads wait here until a thread of the test runs them, so the read already
+     * in flight and the owner's month change can be started at the same instant by two real threads. The gate is then
+     * switched to inline, so the read the settle hands over runs on the settling thread at once, inside that same window.
+     */
+    private class Lane : Executor {
+        private val tasks = ArrayDeque<Runnable>()
+
+        @Volatile
+        var inline = false
+
+        override fun execute(command: Runnable) {
+            if (inline) {
+                command.run()
+                return
+            }
+            synchronized(tasks) { tasks += command }
+        }
+
+        fun runNext() {
+            val next = synchronized(tasks) { tasks.removeFirstOrNull() } ?: return
+            next.run()
+        }
+
+        fun drain() {
+            while (true) {
+                val next = synchronized(tasks) { tasks.removeFirstOrNull() } ?: return
+                next.run()
+            }
         }
     }
 
@@ -223,12 +257,142 @@ class FinanzasReadModelTest {
 
     @Test fun aMonthThatIsNotYyyyMmIsAnsweredAtOnceAndTheKeptMonthIsStillRead() {
         val transport = held { if (it.contains("2026-04")) body("movimientos-mes.json") else body("movimientos-mes-sin-filas.json") }
-        val model = inFlight(transport)
+        val published = CopyOnWriteArrayList<FinanzasReadState>()
+        val model = inFlight(transport) { published += it }
         model.choose("2026-04")
         model.choose("2026-4")
         assertEquals("the refusal is the page's state at once, never march's loading", FinanzasReadState.Unavailable(FinanzasReadResult.BadMonth), model.state())
         release(model)
         assertEquals("april was kept through the refusal and is read after march", listOf(path("2026-03"), path("2026-04")), transport.paths.toList())
+        assertEquals("and april is what the page ends on: the kept month is read, not the refused one", FinanzasReadState.Loading(april), published[1])
+        assertTrue("march's answer was superseded by the refusal and never reached the page", published.none { it is FinanzasReadState.Empty })
+        assertTrue("the page shows april's answer, never the refusal of the month nobody asked for", model.state() is FinanzasReadState.Loaded)
+    }
+
+    @Test fun aBadMonthChosenInFlightWithNothingKeptIsTheStateAndTheAnswerOnItsWayCannotReplaceIt() {
+        // An EXPLICIT choice that cannot be a read is never dropped, and it does end the answer on its way; nothing else of
+        // the page changes, nothing is kept and nothing is asked twice.
+        val transport = held { body("movimientos-mes-sin-filas.json") }
+        val published = CopyOnWriteArrayList<FinanzasReadState>()
+        val threads = CopyOnWriteArrayList<Thread>()
+        val io = Executor { task -> Thread(task, "readmodel-test-io").also { threads += it; it.start() } }
+        val page = model(FinanzasPage.MOVIMIENTOS, transport, io = io, publish = { published += it })
+        page.enter(march)
+        assertTrue("the read is at the transport, so its answer is on its way", started.await(2, TimeUnit.SECONDS))
+        page.choose("2026-4")
+        assertEquals("the refusal is the page's state at once", FinanzasReadState.Unavailable(FinanzasReadResult.BadMonth), page.state())
+        gate.countDown()
+        threads.forEach { it.join(5_000) }
+        assertFalse("the read finished and released the flight", threads.any { it.isAlive })
+        assertEquals("the answer of march was already on its way and cannot replace it", FinanzasReadState.Unavailable(FinanzasReadResult.BadMonth), page.state())
+        assertEquals("one call: the refusal asks nothing and nothing is retried", 1, transport.calls)
+        assertFalse("and nothing is kept, so no second read follows", published.any { it is FinanzasReadState.Empty || it is FinanzasReadState.Loaded })
+    }
+
+    @Test fun anEntryWithoutAMonthWhileAReadIsRunningChangesNothingAtAll() {
+        // TV-003: a page re-entered with no month (its own month not chosen yet) is not a choice. It must not move the
+        // token, must not replace the loading state and must not throw away the answer already in flight.
+        val transport = held { body("movimientos-mes.json") }
+        val published = CopyOnWriteArrayList<FinanzasReadState>()
+        val page = inFlight(transport) { published += it }
+        page.enter()
+        assertEquals("the entry is ignored whole, state included", FinanzasReadState.Loading(march), page.state())
+        page.enter()
+        assertEquals("and again", FinanzasReadState.Loading(march), page.state())
+        release(page)
+        assertTrue("the answer in flight still lands", page.state() is FinanzasReadState.Loaded)
+        assertEquals("one call: neither entry asked anything", listOf(path("2026-03")), transport.paths.toList())
+        assertEquals("and neither of them was published to the page", listOf(FinanzasReadState.Loading(march), page.state()), published.toList())
+    }
+
+    @Test fun aStaleLoadingOfTheSameFlightNeverReplacesTheAnswerThatAlreadyLanded() {
+        // TV-002, made deterministic: the loading marker and the answer of the SAME flight reach the ui queue, and the test
+        // runs the answer FIRST and the marker LAST — what a ui that is not FIFO does. Only the answer may be published.
+        val io = Queue()
+        val ui = Queue()
+        val transport = FakeTransport { body("movimientos-mes.json") }
+        val published = CopyOnWriteArrayList<FinanzasReadState>()
+        val page = model(FinanzasPage.MOVIMIENTOS, transport, io = io, ui = ui, publish = { published += it })
+        page.enter(march)
+        io.runAll()
+        val tasks = ui.takeAll()
+        assertEquals("the loading marker and the answer of one flight, nothing else", 2, tasks.size)
+        tasks[1].run()
+        tasks[0].run()
+        assertTrue("the answer stands: nothing is left loading with no read behind it", page.state() is FinanzasReadState.Loaded)
+        assertEquals("and the stale marker of the same flight was dropped, never published over the answer", 1, published.size)
+        assertTrue("the one published state is the answer", published.single() is FinanzasReadState.Loaded)
+    }
+
+    @Test fun anInlineUiExecutorPublishesUnderTheLockWithoutDeadlocking() {
+        // The publisher may be called from inside the model's own monitor, because a `direct` ui runs the task on the calling
+        // thread — the model's monitor is the re-entrant JVM one on purpose, and this page reaches back for its state.
+        val published = CopyOnWriteArrayList<FinanzasReadState>()
+        var page: FinanzasReadModel? = null
+        page = model(
+            FinanzasPage.MOVIMIENTOS,
+            FakeTransport { body("movimientos-mes.json") },
+            io = threaded,
+            ui = direct,
+            publish = { published += it; page?.state() },
+        )
+        page.enter(march)
+        val model = page
+        await(model) { it is FinanzasReadState.Loaded }
+        assertEquals("the marker and then the answer, published in that order and from inside the lock", listOf(FinanzasReadState.Loading(march), model.state()), published.toList())
+    }
+
+    @Test fun noRoundOfAChoiceCollidingWithASettleLeavesThePageLoadingWithNothingToRead() {
+        // TV-001, forced with real threads and real lock contention: the owner's month change (thread A) and the flight it
+        // collides with (thread B, running the read to completion) start at the same instant, while a third thread hammers
+        // the model's own monitor — which is what a busy phone does and what makes the two orderings of A and B possible
+        // inside a window of a few nanoseconds. Only two outcomes are allowed: the choice is kept and read when that flight
+        // ends, or the flight was already over and the choice is a read of its own. A page parked on Loading(april) with
+        // nothing in flight and nothing kept is the handoff race, and it fails.
+        val rounds = 2_000
+        repeat(rounds) { round ->
+            val transport = FakeTransport { path ->
+                if (path.contains("2026-04")) body("movimientos-mes-sin-filas.json") else body("movimientos-mes.json")
+            }
+            val io = Lane()
+            val ui = Queue()
+            val published = CopyOnWriteArrayList<FinanzasReadState>()
+            val page = model(FinanzasPage.MOVIMIENTOS, transport, io = io, ui = ui, publish = { published += it })
+            page.enter(march)
+            io.inline = true
+            val all = CyclicBarrier(3)
+            val stop = AtomicBoolean(false)
+            val thrown = CopyOnWriteArrayList<Throwable>()
+            fun racer(work: () -> Unit) = Thread({
+                try {
+                    all.await(5, TimeUnit.SECONDS)
+                    work()
+                } catch (t: Throwable) {
+                    thrown += t
+                }
+            })
+            val choice = racer { page.choose("2026-04") }
+            val flight = racer { io.runNext() }
+            val contender = racer { while (!stop.get()) page.state() }
+            listOf(choice, flight, contender).forEach { it.start() }
+            choice.join(15_000)
+            flight.join(15_000)
+            stop.set(true)
+            contender.join(15_000)
+            assertTrue("round $round: the three threads finished — $thrown", thrown.isEmpty())
+            assertFalse("round $round: the three threads are done", choice.isAlive || flight.isAlive || contender.isAlive)
+            io.drain()
+            ui.runAll()
+            val paths = transport.paths.toList()
+            assertTrue("round $round: the page is april's answer, never left loading with nothing to read — state ${page.state()}, calls $paths", page.state() is FinanzasReadState.Empty)
+            // Two orders are correct and both must end the same way: the entry's read reaches the transport before the
+            // choice (two calls) or the choice supersedes it first (one call, and the entry's read is the one dropped — a
+            // call whose answer could only be discarded is never made). What may never happen is a month read twice.
+            assertTrue("round $round: at most one call per request, never a retry — $paths", paths.size <= 2)
+            assertEquals("round $round: the month chosen last is read exactly once — $paths", 1, paths.count { it == path("2026-04") })
+            assertTrue("round $round: the entry's read is made at most once — $paths", paths.count { it == path("2026-03") } <= 1)
+            assertEquals("round $round: and that answer is the last state published, no stale marker after it — $published", page.state(), published.last())
+        }
     }
 
     @Test fun closeDropsTheLoadedAnswerAndAMonthKeptWaitingAndNothingFollows() {
@@ -261,7 +425,8 @@ class FinanzasReadModelTest {
 
     @Test fun aLateAnswerOfAnOlderMonthNeverOverwritesTheNewerMonthsState() {
         // Both executors are the test's. march's answer is delivered to the page and, before that publish runs, the owner
-        // changes the month and april's answer is delivered too: the older answer lands LAST and must change nothing.
+        // changes the month and april's answer is delivered too: every state runs in the worst order the two can produce —
+        // april's answer BEFORE april's own loading marker, then march's pair — and only april's answer may be published.
         val io = Queue()
         val ui = Queue()
         val transport = FakeTransport { path -> if (path.contains("2026-04")) body("movimientos-mes-sin-filas.json") else body("movimientos-mes.json") }
@@ -274,11 +439,12 @@ class FinanzasReadModelTest {
         assertEquals("two reads, one per month", 2, transport.calls)
         val all = ui.takeAll()
         assertEquals("a loading marker and an answer for each read", 4, all.size)
-        // april's loading, april's answer, then the two states of march — the late answer last of all.
-        for (index in listOf(2, 3, 0, 1)) all[index].run()
+        // april's answer (index 3), april's own loading marker (2), then the two states of march (1, 0): the answer first.
+        for (index in listOf(3, 2, 1, 0)) all[index].run()
         assertTrue("the page is april's answer", model.state() is FinanzasReadState.Empty)
         assertTrue("and the late answer of march never reached it", published.none { it is FinanzasReadState.Loaded })
-        assertEquals("only the newer month's states were published", 2, published.size)
+        assertEquals("only the newest state of the newest month was published, one single state", 1, published.size)
+        assertTrue("april's loading marker was dropped by the sequence: it is older than april's answer", published.single() is FinanzasReadState.Empty)
     }
 
     @Test fun nothingIsPublishedAfterThePageIsLeftAndNothingMoreIsAsked() {
