@@ -30,7 +30,9 @@ import com.kenai.android.R
 import com.kenai.android.app.AppModel
 import com.kenai.android.core.FinanzasConnectOutcome
 import com.kenai.android.core.FinanzasField
+import com.kenai.android.core.FinanzasPage
 import com.kenai.android.core.FinanzasStatus
+import com.kenai.android.core.IconKind
 import com.kenai.android.core.Spacing
 import com.kenai.android.core.StatusPalette
 import com.kenai.android.core.TypeScale
@@ -45,9 +47,16 @@ import com.kenai.android.core.TypeScale
  * ON PURPOSE: they are never put in a saved state, a Bundle, a navigation argument, a log, a message, a description or the
  * clipboard, they are cleared as soon as the connection exists, and the page stops drawing them while it does. The Keystore
  * and the HTTPS call run in [com.kenai.android.core.FinanzasConnect]'s own thread, never here: this only draws its state.
+ *
+ * **Once there is a connection, this page is the way into the read half** (KN-38 T5/C3b2b): one entry per list page —
+ * movimientos, meses and categorías, with the catalogue's own words and no word typed for them here (L6) — reporting the page
+ * the owner tapped through [onOpenPage]. The entries are drawn only while [FinanzasStatus.CONNECTED], because without a
+ * connection there is no page to read. Which month a page opens on is not this page's business and no clock is read here: the
+ * caller decides, and the movimientos page opens on the phone's calendar month at the tap. The plan and the dashboard are
+ * C4's and have no entry, so no tap leads to a page this build cannot draw.
  */
 @Composable
-fun FinanzasScreen(model: AppModel, onBack: () -> Unit) {
+fun FinanzasScreen(model: AppModel, onBack: () -> Unit, onOpenPage: (FinanzasPage) -> Unit) {
     val t = tokens()
     val state = model.finanzasState
     // Not secrets, but close to them: the three pasted values live in plain remembers and go with the screen (S1).
@@ -134,7 +143,24 @@ fun FinanzasScreen(model: AppModel, onBack: () -> Unit) {
                 }
             }
         }
+        // C3b2b: the three list pages, one tap each, and only with a connection — without one there is nothing to read and no
+        // page to open. Each row says the catalogue's own name and nothing else: no count, no figure, no word typed here (L6).
+        if (state.status == FinanzasStatus.CONNECTED) item {
+            Panel {
+                PageRow(R.string.finanzas_page_movimientos, FinanzasPage.MOVIMIENTOS, onOpenPage)
+                RowDivider()
+                PageRow(R.string.finanzas_page_meses, FinanzasPage.MESES, onOpenPage)
+                RowDivider()
+                PageRow(R.string.finanzas_page_categorias, FinanzasPage.CATEGORIAS, onOpenPage)
+            }
+        }
     }
+}
+
+/** One page of the read half, as a row of the connect page: its own catalogue word and the chevron of a link, like Ajustes'. */
+@Composable
+private fun PageRow(label: Int, page: FinanzasPage, onOpenPage: (FinanzasPage) -> Unit) {
+    ListRow(stringResource(label), onClick = { onOpenPage(page) }, trailing = { KenaiIcon(IconKind.CHEVRON, tint = tokens().textDim.c(), size = 20.dp) })
 }
 
 /** «Conectado a …» or «Sin conexión configurada»: whether a connection exists, and the address a connection uses. */

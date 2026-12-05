@@ -62,9 +62,16 @@ class BottomBarOverSheetsTest {
         assertFalse(main.contains("questionPill != null ||"))
     }
 
+    /**
+     * The bar's visibility is the sheet layer's rule. KN-38 T5/C3b2b adds the place below Ajustes to it and nothing else: the
+     * place is AND-ed on top, so an open sheet still hides the bar, and the activity no longer calls the two-argument
+     * `Nav.barVisible`, which knows nothing of any sheet. The place's own rule is tested in `NavigationTest`.
+     */
     @Test fun theBarFollowsTheSheetRule() {
         assertTrue(main.contains("SheetLayer.barVisible("))
-        assertFalse("the bar no longer ignores the sheets", main.contains("Nav.barVisible("))
+        assertTrue("the place is AND-ed on top of the sheet rule", main.contains("Nav.barVisible(screen, keyboardOpen, finanzasPlaceNow)"))
+        assertFalse("the bar no longer ignores the sheets", main.contains("Nav.barVisible(screen, keyboardOpen)"))
+        assertFalse("and the old flag no longer hides it on its own", main.contains("&& !finanzasShown"))
     }
 
     @Test fun theSheetReachesTheBottomEdgeAndKeepsItsButtonsAboveTheNavigationBar() {

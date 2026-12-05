@@ -70,5 +70,8 @@ class SecureScreensTest {
         for (sheet in listOf("ApprovalSheet(", "PairConfirm(")) assertTrue(sheet, src.contains(sheet))
         assertFalse("the question is a screen now, not a sheet", src.contains("questionSheetShown"))
         assertTrue("Home's hero is part of the decision", src.contains("approvalPending = model.approvals.isNotEmpty()"))
+        // KN-38 T5/C3b2b: a finanzas page of figures reaches the decision, from the gated place and from nowhere else.
+        assertTrue("the page's figures reach the decision", src.contains("finanzasFigures = finanzasFigures,"))
+        assertTrue("and a page place is what raises them", src.contains("val finanzasFigures = finanzasPlaceNow is FinanzasPlace.Page"))
     }
 }

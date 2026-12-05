@@ -1,5 +1,7 @@
 package com.kenai.android.core
 
+import java.util.Locale
+
 /** The four places the bottom bar leads to, in artboard 35's order: Inicio · Agents · Chat · Ajustes (KN-22). */
 enum class Tab { HOME, AGENTS, CHAT, SETTINGS }
 
@@ -11,9 +13,9 @@ enum class Screen { HOME, AGENTS, CHAT, SETTINGS, HISTORY, HISTORY_DETAIL, GALLE
 
 /**
  * A place opened BELOW Ajustes (KN-37 L17, KN-38 T5/C3): the finanzas entry page — the connect page — or one of the five pages
- * of the read half. It is deliberately NOT a [Screen]: it lives under `Screen.SETTINGS` exactly where the Boolean it replaces
- * lived, so it adds no root, no bar tab, no [Nav.tabOf] arm and no [Nav.back] arm, and every rule about it is the single rule
- * [Nav.placeBelow] enforces — a place means something only while Ajustes is the selected screen.
+ * of the read half. It is deliberately NOT a [Screen]: it lives under `Screen.SETTINGS`, so it adds no root, no bar tab, no
+ * [Nav.tabOf] arm and no [Nav.back] arm, and every rule about it is the single rule [Nav.placeBelow] enforces — a place means
+ * something only while Ajustes is the selected screen.
  *
  * It is not saved either: nothing in [Nav.restore] reads it, so a recreated activity (a rotation, a light/dark switch, the
  * process ended in the background) opens the Ajustes root and never a page the owner did not ask for now. Re-entering a page is
@@ -89,17 +91,11 @@ object Nav {
     fun barVisible(screen: Screen, keyboardOpen: Boolean): Boolean = !keyboardOpen && screen in ROOTS
 
     /**
-     * Is a page opened BELOW Ajustes showing? [open] is that page's own flag — Ajustes › Finanzas has no [Screen] yet (KN-37
-     * T2) — and it means something only while Ajustes is the selected screen: there it hides the bar like any page below a
-     * tab, and anywhere else it is nothing, so a flag left raised by leaving Ajustes can never hide the bar, eat Back or
-     * reopen the page by itself (R2-002, R3-001, R4-003).
-     */
-    fun pageBelow(screen: Screen, open: Boolean): Boolean = open && screen == Screen.SETTINGS
-
-    /**
-     * The place opened below Ajustes, or `null` when there is nothing to show: [place] itself on Ajustes, and nothing anywhere
-     * else. This is the same rule as the Boolean [pageBelow] above, carried by the place the pages now need — so a place left
-     * raised by leaving Ajustes is nothing at all, and the activity clears it from here instead of trusting it.
+     * The place opened below Ajustes — the connect page KN-37 added or one of its pages (KN-38 T5, KN-37 L17) — or `null` when
+     * there is nothing to show: [place] itself on Ajustes, and nothing anywhere else. A page below a tab has no [Screen] of its
+     * own, so it means something only while Ajustes is the selected screen: there it hides the bar like any other page below a
+     * tab, and anywhere else it is nothing, so a place left open by leaving Ajustes can never hide the bar, eat Back or reopen
+     * the page by itself (R2-002, R3-001, R4-003). The activity clears the place from this answer instead of trusting it.
      */
     fun placeBelow(screen: Screen, place: FinanzasPlace?): FinanzasPlace? = if (screen == Screen.SETTINGS) place else null
 
@@ -108,6 +104,19 @@ object Nav {
      * [placeBelow] is the one rule for.
      */
     fun openFinanzas(): FinanzasPlace = FinanzasPlace.Connect
+
+    /**
+     * The month a page opens on when the owner has not chosen one, out of the two numbers a calendar gives (KN-38 T5/C3b2b,
+     * the decision of 4 Dec — option 1: «the phone's calendar month at the tap»). It is a PURE function of those two numbers,
+     * because the clock is the activity's business: no page, host, presenter or read model asks what day it is here.
+     *
+     * It goes through [FinanzasMonth.parse] like every read call does, so it cannot produce a month the parser would refuse —
+     * zero-padded, one to twelve, four digits of year — and month 0, month 13 or year 0 answer `null`, which opens no page at
+     * all. The format uses `Locale.ROOT` so the digits are the ASCII ones the contract spells, never the phone
+     * locale's: a locale with its own numerals would otherwise build a month the parser (correctly) rejects.
+     */
+    fun finanzasMonthOf(year: Int, month: Int): FinanzasMonth? =
+        FinanzasMonth.parse(String.format(Locale.ROOT, "%04d-%02d", year, month))
 
     /**
      * Entering one of the five pages from the connect page, or `null` when it cannot be entered: a page that chooses its month
@@ -145,7 +154,7 @@ object Nav {
 
     /**
      * The bar on the roots, and NOT while a place is open under Ajustes: Ajustes › Finanzas and its pages are pages below a tab,
-     * like the history list, so they hide the bar exactly as the Boolean wiring did (KN-37 L17). The keyboard still wins.
+     * like the history list, so they hide the bar exactly as any other page below a tab does (KN-37 L17). The keyboard still wins.
      */
     fun barVisible(screen: Screen, keyboardOpen: Boolean, place: FinanzasPlace?): Boolean =
         barVisible(screen, keyboardOpen) && place == null

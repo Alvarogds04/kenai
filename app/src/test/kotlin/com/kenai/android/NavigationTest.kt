@@ -89,7 +89,7 @@ class NavigationTest {
     /**
      * KN-38 T5/C3a: Ajustes › Finanzas is a PLACE below Ajustes and not a new [Screen] (KN-37 L17). The place means something
      * only while Ajustes is the selected screen: anywhere else it is nothing, so a place left behind by leaving Ajustes can
-     * never hide the bar, eat Back or reopen the page by itself — the contract a Boolean [Nav.pageBelow] already had.
+     * never hide the bar, eat Back or reopen the page by itself.
      */
     @Test fun aFinanzasPlaceCountsOnlyWhileAjustesIsTheSelectedScreen() {
         val march = FinanzasMonth.parse("2026-03")!!
