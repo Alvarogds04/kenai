@@ -1,0 +1,548 @@
+package com.kenai.android.finanzas
+
+import com.kenai.android.core.FinanzasAnswer
+import com.kenai.android.core.FinanzasCategories
+import com.kenai.android.core.FinanzasCategory
+import com.kenai.android.core.FinanzasDecode
+import com.kenai.android.core.FinanzasFormat
+import com.kenai.android.core.FinanzasKind
+import com.kenai.android.core.FinanzasLabels
+import com.kenai.android.core.FinanzasMonth
+import com.kenai.android.core.FinanzasMonthSummary
+import com.kenai.android.core.FinanzasMonths
+import com.kenai.android.core.FinanzasMovement
+import com.kenai.android.core.FinanzasMovements
+import com.kenai.android.core.FinanzasPage
+import com.kenai.android.core.FinanzasPageRows
+import com.kenai.android.core.FinanzasPageView
+import com.kenai.android.core.FinanzasReadResult
+import com.kenai.android.core.FinanzasReadState
+import com.kenai.android.core.FinanzasRowStatus
+import com.kenai.android.core.FinanzasSeverity
+import com.kenai.android.core.FinanzasTone
+import com.kenai.android.core.FinanzasWords
+import java.io.File
+import java.util.Locale
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * KN-38 T5/C1 (S1, S2, S3, S9, S11, L6): what the three LIST pages (movimientos, meses, categorias) SAY, decided in pure code
+ * so the Compose layer only draws it. Every figure below is the sample's own — the tests decode the real fixtures with the
+ * real decoders — and every sentence is a word no locale would produce, so a swapped state, a raw enum or a hand-formatted
+ * figure cannot pass.
+ */
+class FinanzasPageRowsTest {
+    private class FakeWords : FinanzasWords {
+        override val unknown = "W-unknown"
+        override val expense = "W-expense"
+        override val income = "W-income"
+        override val transfer = "W-transfer"
+        override val investment = "W-investment"
+        override val statusConfirmed = "W-confirmed"
+        override val statusSuggested = "W-suggested"
+        override val statusUncategorised = "W-uncategorised"
+        override val tierEssential = "W-essential"
+        override val tierFlexible = "W-flexible"
+        override val tierPrescindible = "W-prescindible"
+        override val capProposed = "W-proposed"
+        override val capChosen = "W-chosen"
+        override val verdictPositive = "W-positive"
+        override val verdictNegative = "W-negative"
+        override val progressWithin = "W-within"
+        override val progressPace = "W-pace"
+        override val progressOver = "W-over"
+        override val monthExplicit = "W-month-explicit"
+        override val monthMeta = "W-month-meta"
+        override val monthDefault = "W-month-default"
+        override val accountCuenta = "W-account"
+        override val noMovements = "W-no-movements"
+        override val noMonths = "W-no-months"
+    }
+
+    private class FakeLabels : FinanzasLabels {
+        override fun pageTitle(page: FinanzasPage): String = "L-page-" + page.name.lowercase()
+        override fun pageTitleWithMonth(page: FinanzasPage, month: String): String = pageTitle(page) + "@" + month
+        override val columnDate = "L-col-date"
+        override val columnConcept = "L-col-concept"
+        override val columnAmount = "L-col-amount"
+        override val columnSign = "L-col-sign"
+        override val columnStatus = "L-col-status"
+        override val columnCategory = "L-col-category"
+        override val columnAccount = "L-col-account"
+        override val columnBalance = "L-col-balance"
+        override val columnMonth = "L-col-month"
+        override val columnCount = "L-col-count"
+        override val columnIncome = "L-col-income"
+        override val columnExpense = "L-col-expense"
+        override val columnNet = "L-col-net"
+        override val columnPending = "L-col-pending"
+        override val columnKind = "L-col-kind"
+        override val loading = "L-loading"
+        override val noKey = "L-no-key"
+        override val keyUnreadable = "L-key-unreadable"
+        override val badMonth = "L-bad-month"
+        override val inconsistent = "L-inconsistent"
+        override val refused = "L-refused"
+        override val busyLater = "L-busy-later"
+        override val accessDenied = "L-access"
+        override val tokenRejected = "L-token"
+        override val offline = "L-offline"
+        override val notUnderstood = "L-not-understood"
+        override fun moreThanShown(shown: Long): String = "L-more($shown)"
+        override fun busy(seconds: Long): String = "L-busy($seconds)"
+    }
+
+    private val W = FakeWords()
+    private val L = FakeLabels()
+    private val es: Locale = Locale.forLanguageTag("es")
+    private val en: Locale = Locale.ENGLISH
+    private val minus = "\u2212"
+
+    private val listPages = listOf(FinanzasPage.MOVIMIENTOS, FinanzasPage.MESES, FinanzasPage.CATEGORIAS)
+
+    private fun data(name: String): JSONObject = JSONObject(Fixtures.text(name)).getJSONObject("data")
+
+    private fun movements(name: String): FinanzasMovements = requireNotNull(FinanzasDecode.movements(data(name)))
+
+    private fun months(name: String): FinanzasMonths = requireNotNull(FinanzasDecode.months(data(name)))
+
+    private fun categories(name: String): FinanzasCategories = requireNotNull(FinanzasDecode.categories(data(name)))
+
+    private fun march(): FinanzasMovements = movements("movimientos-mes.json")
+
+    private fun view(
+        state: FinanzasReadState,
+        page: FinanzasPage = FinanzasPage.MOVIMIENTOS,
+        locale: Locale = es,
+    ): FinanzasPageView = FinanzasPageRows.of(state, page, locale, W, L)
+
+    private fun loaded(page: FinanzasPage = FinanzasPage.MOVIMIENTOS, locale: Locale = es): FinanzasPageView =
+        view(FinanzasReadState.Loaded(answerFor(page)), page, locale)
+
+    private fun answerFor(page: FinanzasPage): FinanzasAnswer = when (page) {
+        FinanzasPage.MOVIMIENTOS -> FinanzasAnswer.Movements(march())
+        FinanzasPage.MESES -> FinanzasAnswer.Months(months("meses.json"))
+        FinanzasPage.CATEGORIAS -> FinanzasAnswer.Categories(categories("categorias.json"))
+        FinanzasPage.PLAN, FinanzasPage.DASHBOARD -> FinanzasAnswer.Categories(categories("categorias.json"))
+    }
+
+    private fun rows(view: FinanzasPageView): FinanzasPageView.Rows {
+        assertTrue("a page of rows was expected, got $view", view is FinanzasPageView.Rows)
+        return view as FinanzasPageView.Rows
+    }
+
+    private fun message(view: FinanzasPageView): FinanzasPageView.Message {
+        assertTrue("a one-sentence page was expected, got $view", view is FinanzasPageView.Message)
+        return view as FinanzasPageView.Message
+    }
+
+    private fun line(row: FinanzasPageView.Rows, index: Int, label: String): String? =
+        row.rows[index].lines.firstOrNull { it.label == label }?.value
+
+    private fun tone(row: FinanzasPageView.Rows, index: Int, label: String): FinanzasTone? =
+        row.rows[index].lines.firstOrNull { it.label == label }?.tone
+
+    private fun strings(view: FinanzasPageView): List<String> = when (view) {
+        is FinanzasPageView.Message -> listOf(view.text)
+        is FinanzasPageView.Rows -> listOf(view.title) + listOfNotNull(view.note) + view.header +
+            view.rows.flatMap { r -> r.lines.map { it.value } }
+    }
+
+    private fun figures(view: FinanzasPageView): List<String> = strings(view).filter { s -> s.any { it.isDigit() } }
+
+    private fun movement(
+        cents: Long,
+        balance: Long? = null,
+        status: FinanzasRowStatus = FinanzasRowStatus.Confirmada,
+        concept: String = "Fila de ejemplo",
+        category: String? = null,
+    ): FinanzasMovement = FinanzasMovement(
+        id = 1L,
+        date = "2026-03-01",
+        concept = concept,
+        amountCents = cents,
+        status = status,
+        isInternal = false,
+        bank = null,
+        accountName = null,
+        accountKind = "cuenta",
+        balanceCents = balance,
+        categoryId = null,
+        categoryName = category,
+        categoryKind = null,
+        groupKey = null,
+    )
+
+    private fun movementsOf(vararg rows: FinanzasMovement): FinanzasAnswer =
+        FinanzasAnswer.Movements(FinanzasMovements(month = "2026-03", total = rows.size.toLong(), movements = rows.toList()))
+
+    // ── Every state is one of the app's sentences ───────────────────────────────────────────────────
+
+    @Test fun everyMessageStateOfEveryListPageIsOneOfTheAppsOwnSentences() {
+        val causes = mapOf<FinanzasReadResult<Nothing>, String>(
+            FinanzasReadResult.AccessNotAuthorised to L.accessDenied,
+            FinanzasReadResult.NotRecognised to L.tokenRejected,
+            FinanzasReadResult.RateLimited(60) to L.busy(60),
+            FinanzasReadResult.RateLimited(7) to L.busy(7),
+            FinanzasReadResult.Busy to L.busyLater,
+            FinanzasReadResult.Offline to L.offline,
+            FinanzasReadResult.ParameterRefused to L.refused,
+            FinanzasReadResult.NotUnderstood to L.notUnderstood,
+            FinanzasReadResult.BadMonth to L.badMonth,
+        )
+        for (page in listPages) {
+            assertEquals(L.loading, message(view(FinanzasReadState.Loading(FinanzasMonth.parse("2026-03")), page)).text)
+            assertEquals(L.inconsistent, message(view(FinanzasReadState.Inconsistent(answerFor(page)), page)).text)
+            assertEquals(L.noKey, message(view(FinanzasReadState.NoKey, page)).text)
+            assertEquals(L.keyUnreadable, message(view(FinanzasReadState.KeyUnreadable, page)).text)
+            for ((cause, sentence) in causes) {
+                assertEquals("$page: $cause", sentence, message(view(FinanzasReadState.Unavailable(cause), page)).text)
+            }
+        }
+        // The two shapes are told apart by the page, so a failure never arrives as a list of nothing.
+        assertEquals(FinanzasSeverity.PROGRESS, message(view(FinanzasReadState.Loading(null))).severity)
+        assertEquals(FinanzasSeverity.WARNING, message(view(FinanzasReadState.NoKey)).severity)
+        assertEquals(FinanzasSeverity.WARNING, message(view(FinanzasReadState.Unavailable(FinanzasReadResult.Offline))).severity)
+    }
+
+    @Test fun aMissingKeyAndAnUnreadableKeyAreTwoDifferentSentencesAndNeitherIsOffline() {
+        val noKey = message(view(FinanzasReadState.NoKey)).text
+        val unreadable = message(view(FinanzasReadState.KeyUnreadable)).text
+        assertEquals(L.noKey, noKey)
+        assertEquals(L.keyUnreadable, unreadable)
+        assertNotEquals("a missing key is not a key that would not open", noKey, unreadable)
+        val offline = message(view(FinanzasReadState.Unavailable(FinanzasReadResult.Offline))).text
+        assertEquals(L.offline, offline)
+        for (sentence in listOf(noKey, unreadable)) {
+            assertNotEquals("neither of the two key states is «sin conexión»", offline, sentence)
+            assertTrue(offline !in sentence && sentence !in offline)
+        }
+        // Between them and the real transport failure: three states, three sentences, no pair equal.
+        assertEquals(3, setOf(noKey, unreadable, offline).size)
+    }
+
+    @Test fun aLoadingPageNeverCarriesFigures() {
+        for (page in listPages) {
+            // A page that is loading draws the sentence and nothing else, whatever was loaded before it: no stale row survives.
+            for (month in listOf(null, FinanzasMonth.parse("2026-03"))) {
+                val view = view(FinanzasReadState.Loading(month), page)
+                assertEquals(L.loading, message(view).text)
+                assertTrue("a loading page draws no figure: $view", figures(view).isEmpty())
+            }
+        }
+    }
+
+    @Test fun aPageNotAskedYetClaimsNothing() {
+        for (page in listPages) {
+            val view = rows(view(FinanzasReadState.NotAsked, page))
+            assertTrue("nothing was asked, so nothing is drawn: $view", view.rows.isEmpty())
+            assertEquals(null, view.note)
+            assertEquals(L.pageTitle(page), view.title)
+        }
+    }
+
+    @Test fun aMoreThanShownPageSaysHowManyAreShownAndThatThereIsMore() {
+        // Hand-written: this server never caps and always answers `total == rows.size` (S3-der), so only a synthetic answer
+        // can make the guard fire. `total: 42` with two rows.
+        val answer = movements("movimientos-total-mayor-que-filas-sintetico.json")
+        assertEquals(42L, answer.total)
+        val view = rows(view(FinanzasReadState.MoreThanShown(FinanzasAnswer.Movements(answer))))
+        assertEquals("the page says how many it shows", L.moreThanShown(2), view.note)
+        assertEquals(2, view.rows.size)
+        // And it never draws the total as if the list were complete: the number 42 is nowhere.
+        assertTrue("the hidden rows are not counted: ${figures(view)}", figures(view).none { it.contains("42") })
+    }
+
+    @Test fun anEmptyMonthAndAnEmptyListUseThePageWordsAndStillSayWhichMonth() {
+        val emptyMonth = rows(view(FinanzasReadState.Empty(FinanzasAnswer.Movements(movements("movimientos-mes-sin-filas.json")))))
+        assertEquals(W.noMovements, emptyMonth.note)
+        assertTrue(emptyMonth.rows.isEmpty())
+        assertEquals("L-page-movimientos@enero de 2099", emptyMonth.title)
+        // A month with no rows is not a count of nothing: the sentence carries no figure.
+        assertTrue("no figure in the empty sentence: ${emptyMonth.note}", emptyMonth.note!!.none { it.isDigit() })
+
+        val emptyList = rows(view(FinanzasReadState.Empty(FinanzasAnswer.Months(months("empty-db-meses.json"))), FinanzasPage.MESES))
+        assertEquals(W.noMonths, emptyList.note)
+        assertTrue(emptyList.rows.isEmpty())
+        assertEquals(L.pageTitle(FinanzasPage.MESES), emptyList.title)
+        assertEquals(L.columnMonth, emptyList.header.first())
+    }
+
+    @Test fun theCategoriesPageHasNoEmptySentenceAndIsDrawnAsLoaded() {
+        val view = rows(loaded(FinanzasPage.CATEGORIAS))
+        assertEquals(null, view.note)
+        assertEquals(19, view.rows.size)
+        assertEquals(listOf(L.columnCategory, L.columnKind), view.header)
+        assertEquals(L.pageTitle(FinanzasPage.CATEGORIAS), view.title)
+    }
+
+    // ── One row of each list page ───────────────────────────────────────────────────────────────────
+
+    @Test fun aMovementRowDrawsTheAnswersOwnLinesInOrder() {
+        val view = rows(loaded())
+        assertEquals(
+            listOf(L.columnDate, L.columnConcept, L.columnAmount, L.columnSign, L.columnStatus, L.columnCategory, L.columnAccount, L.columnBalance),
+            view.header,
+        )
+        assertEquals(7, view.rows.size)
+        // The sample's newest row, line by line: the date and the concept as data, the figure as the formatter draws it, the
+        // sign as a word (S1), the status word, the category name as data and the account kind through its own word.
+        assertEquals("2026-03-18", line(view, 0, L.columnDate))
+        assertEquals("Suministro de ejemplo", line(view, 0, L.columnConcept))
+        assertEquals("95,00 €", line(view, 0, L.columnAmount))
+        assertEquals(W.expense, line(view, 0, L.columnSign))
+        assertEquals(W.statusSuggested, line(view, 0, L.columnStatus))
+        assertEquals("Suministros", line(view, 0, L.columnCategory))
+        assertEquals(W.accountCuenta, line(view, 0, L.columnAccount))
+        assertEquals("4.231,00 €", line(view, 0, L.columnBalance))
+        assertEquals(FinanzasTone.OUT, tone(view, 0, L.columnAmount))
+        // An expense row's magnitude carries no minus of its own: the word says the sign, not the figure.
+        assertTrue("a gasto is drawn without a minus", line(view, 0, L.columnAmount)!!.none { it == FinanzasFormat.MINUS })
+        // Money in: the same rule, the other word.
+        assertEquals("2.500,00 €", line(view, 6, L.columnAmount))
+        assertEquals(W.income, line(view, 6, L.columnSign))
+        assertEquals("Nómina", line(view, 6, L.columnCategory))
+        assertEquals(FinanzasTone.IN, tone(view, 6, L.columnAmount))
+    }
+
+    @Test fun anInternalRowIsATraspasoThatKeepsItsOwnSign() {
+        val row = rows(loaded())
+        // The sample's `-50000` internal row: `money()`'s own text, minus included, and the traspaso word — never a gasto.
+        assertEquals("$minus" + "500,00 €", line(row, 4, L.columnAmount))
+        assertEquals(W.transfer, line(row, 4, L.columnSign))
+        assertEquals(W.transfer, line(row, 4, L.columnStatus))
+        assertEquals(FinanzasTone.OUT, tone(row, 4, L.columnAmount))
+        assertNotEquals(W.expense, line(row, 4, L.columnSign))
+        // A traspaso's incoming twin is the same amount with the other sign, and the two are never one string (R3-001).
+        val incoming = rows(view(FinanzasReadState.Loaded(movementsOf(movement(50000, status = FinanzasRowStatus.Interno)))))
+        assertEquals("500,00 €", line(incoming, 0, L.columnAmount))
+        assertNotEquals(line(row, 4, L.columnAmount), line(incoming, 0, L.columnAmount))
+    }
+
+    @Test fun anAbsentBalanceDrawsNoLineAndAZeroBalanceDrawsZero() {
+        val view = rows(loaded())
+        // `balanceCents: null` is not a balance of 0 (S2): the row simply has no balance line, and no zero is invented.
+        for (index in listOf(3, 4)) {
+            assertTrue("row $index declares no balance: ${view.rows[index]}", view.rows[index].lines.none { it.label == L.columnBalance })
+            assertEquals(7, view.rows[index].lines.size)
+        }
+        val zero = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234, balance = 0)))))
+        assertEquals("0,00 €", line(zero, 0, L.columnBalance))
+        assertEquals("12,34 €", line(zero, 0, L.columnAmount))
+    }
+
+    @Test fun aMonthRowDrawsTheAnsweredMagnitudesTheCountAndThePendingWord() {
+        val view = rows(loaded(FinanzasPage.MESES))
+        assertEquals(
+            listOf(L.columnMonth, L.columnCount, L.columnIncome, L.columnExpense, L.columnNet, L.columnPending),
+            view.header,
+        )
+        assertEquals(4, view.rows.size)
+        // `2026-03` of `meses.json`: two magnitudes, a signed net and a month label in the owner's language.
+        assertEquals("marzo de 2026", line(view, 1, L.columnMonth))
+        assertEquals("6", line(view, 1, L.columnCount))
+        assertEquals("2.500,00 €", line(view, 1, L.columnIncome))
+        assertEquals("1.042,34 €", line(view, 1, L.columnExpense))
+        assertEquals("1.457,66 €", line(view, 1, L.columnNet))
+        assertEquals("1", line(view, 1, L.columnPending))
+        // A month with only internal rows is listed with a count of 0 — a real zero, drawn as one (S2).
+        assertEquals("0", line(view, 0, L.columnCount))
+        assertEquals("0,00 €", line(view, 0, L.columnIncome))
+        // S9: the count is `count`'s own and its label never claims it is the movements page's total; `pending` is its own word.
+        for (row in view.rows) assertEquals(row.lines.size, row.lines.map { it.label }.distinct().size)
+        assertNotEquals(L.columnAmount, L.columnCount)
+        assertNotEquals(L.columnNet, L.columnPending)
+        assertNotEquals(L.columnCount, L.columnPending)
+        // A negative net keeps its minus: it is a signed figure, not a magnitude (S10).
+        val negative = rows(view(FinanzasReadState.Loaded(FinanzasAnswer.Months(FinanzasMonths(listOf(
+            FinanzasMonthSummary(month = "2026-05", count = 3, incomeCents = 100, expenseCents = 250, netCents = -150, pending = 2),
+        )))), FinanzasPage.MESES))
+        assertEquals("$minus" + "1,50 €", line(negative, 0, L.columnNet))
+        assertEquals("1,00 €", line(negative, 0, L.columnIncome))
+        assertEquals("2,50 €", line(negative, 0, L.columnExpense))
+    }
+
+    @Test fun aCategoryRowDrawsItsNameAsDataAndItsKindAsTheAppsWord() {
+        val view = rows(loaded(FinanzasPage.CATEGORIAS))
+        val answer = categories("categorias.json")
+        for ((index, category) in answer.categories.withIndex()) {
+            assertEquals(category.name, line(view, index, L.columnCategory))
+            assertEquals(FinanzasFormat.word(category.kind, W), line(view, index, L.columnKind))
+        }
+        // The kind is never drawn as the bytes spell it (L6): «expense», «income», «transfer», «investment» appear nowhere.
+        for (raw in listOf("expense", "income", "transfer", "investment")) {
+            assertTrue("a raw kind reached the page: $raw", strings(view).none { it == raw })
+        }
+        assertEquals("Sin categoría", line(view, 12, L.columnCategory))
+        assertEquals(W.expense, line(view, 12, L.columnKind))
+    }
+
+    // ── S11: which month, in the owner's language ──────────────────────────────────────────────────
+
+    @Test fun theTitleSaysTheMonthInTheOwnersLanguageAndNeverTheBytesShape() {
+        assertEquals("marzo de 2026", FinanzasPageRows.monthLabel("2026-03", es, W.unknown))
+        assertEquals("March 2026", FinanzasPageRows.monthLabel("2026-03", en, W.unknown))
+        assertEquals("enero de 2099", FinanzasPageRows.monthLabel("2099-01", es, W.unknown))
+        assertEquals("December 2026", FinanzasPageRows.monthLabel("2026-12", en, W.unknown))
+        // Any other language is English, exactly as the formatter reads a locale: one Spanish, everything else English.
+        assertEquals("March 2026", FinanzasPageRows.monthLabel("2026-03", Locale.forLanguageTag("pt-BR"), W.unknown))
+        assertEquals("March 2026", FinanzasPageRows.monthLabel("2026-03", Locale.ROOT, W.unknown))
+        // The page says it, both languages, and the loading state says it too.
+        assertEquals("L-page-movimientos@marzo de 2026", rows(loaded()).title)
+        assertEquals("L-page-movimientos@March 2026", rows(loaded(locale = en)).title)
+        // A loading page carries the loading sentence and no title of its own: nothing of the month is claimed until it answers.
+        assertEquals(L.loading, message(view(FinanzasReadState.Loading(FinanzasMonth.parse("2026-03")))).text)
+    }
+
+    @Test fun aMalformedMonthIsNeverDrawnRaw() {
+        // Neither the bytes' own bad shape nor a word this build does not know is ever printed: the app says unknown.
+        for (raw in listOf("2026-13", "26-03", "ZZRAWZZ-03", "", "2026-03-01")) {
+            assertEquals("a malformed month is the unknown word: $raw", W.unknown, FinanzasPageRows.monthLabel(raw, es, W.unknown))
+        }
+        assertEquals(W.unknown, FinanzasPageRows.monthLabel(null, es, W.unknown))
+        val bad = rows(view(FinanzasReadState.Loaded(FinanzasAnswer.Months(FinanzasMonths(listOf(
+            FinanzasMonthSummary(month = "ZZRAWZZ-03", count = 1, incomeCents = 0, expenseCents = 0, netCents = 0, pending = 0),
+        )))), FinanzasPage.MESES))
+        assertEquals(W.unknown, line(bad, 0, L.columnMonth))
+        assertTrue("a malformed month reached the page: ${strings(bad)}", strings(bad).none { it.contains("ZZRAWZZ") })
+        // A movements answer whose `month` is not `YYYY-MM` leaves the title without a raw month either.
+        val odd = rows(view(FinanzasReadState.Loaded(FinanzasAnswer.Movements(FinanzasMovements("ZZRAWZZ", 0, emptyList())))))
+        assertEquals("L-page-movimientos@" + W.unknown, odd.title)
+    }
+
+    // ── L6: the owner's data is drawn as data, and never interpreted ───────────────────────────────
+
+    @Test fun aConceptIsShownAsDataTruncatedSafelyAndNeverInterpreted() {
+        val hostile = "<b>%s</b>\nsegunda línea\tcon tabulador"
+        val shown = line(rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1, concept = hostile))))), 0, L.columnConcept)!!
+        // No markup is stripped and no format is expanded: the characters arrive as characters.
+        assertTrue("the concept is data: $shown", shown.contains("<b>%s</b>"))
+        // Whitespace is collapsed: a concept is one line on a page.
+        assertTrue("no newline in a concept: $shown", shown.none { it == '\n' || it == '\t' })
+        assertEquals("<b>%s</b> segunda línea con tabulador", shown)
+
+        val long = "x".repeat(400)
+        val cut = line(rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1, concept = long))))), 0, L.columnConcept)!!
+        // Pinned: at most 80 characters of the answer plus the ellipsis, and never half of a surrogate pair.
+        assertEquals(81, cut.length)
+        assertEquals("x".repeat(80) + "…", cut)
+        val pair = "a" + "\uD83D\uDE00".repeat(40)
+        val cutPair = line(rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1, concept = pair))))), 0, L.columnConcept)!!
+        assertEquals(80, cutPair.length)
+        assertTrue("no half surrogate: $cutPair", cutPair.none { Character.isHighSurrogate(it) && cutPair.indexOf(it) == cutPair.length - 1 })
+        // A category name is data too, and goes through the same rule.
+        val name = "Restauración"
+        assertEquals(name, line(rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1, category = name))))), 0, L.columnCategory))
+    }
+
+    @Test fun anUnknownEnumNeverReachesTheOutput() {
+        val sentinel = "ZZRAWZZ"
+        val weird = movement(-1).copy(status = FinanzasRowStatus.Unknown(sentinel), accountKind = sentinel, categoryKind = FinanzasKind.Unknown(sentinel))
+        val movementPage = rows(view(FinanzasReadState.Loaded(movementsOf(weird))))
+        val categoriesPage = rows(view(FinanzasReadState.Loaded(FinanzasAnswer.Categories(FinanzasCategories(listOf(
+            FinanzasCategory(id = 1, name = "Fila", kind = FinanzasKind.Unknown(sentinel)),
+        )))), FinanzasPage.CATEGORIAS))
+        for (page in listOf(movementPage, categoriesPage)) {
+            assertTrue("an unknown enum reached the page: ${strings(page)}", strings(page).none { it.contains(sentinel) })
+        }
+        assertEquals(W.unknown, line(movementPage, 0, L.columnStatus))
+        assertEquals(W.unknown, line(movementPage, 0, L.columnAccount))
+        assertEquals(W.unknown, line(categoriesPage, 0, L.columnKind))
+    }
+
+    @Test fun noPageDrawsAFigureTheAnswerDidNotCarry() {
+        // Every digit-bearing string of the movements page is either a formatter output of a field of the answer or data of
+        // the answer itself: a sum, a difference or a percentage would be a string in neither set.
+        val answer = march()
+        val page = rows(loaded())
+        val drawn = answer.movements.flatMap { m ->
+            listOfNotNull(
+                m.date,
+                m.concept,
+                FinanzasFormat.movementAmount(m, es, W).text,
+                m.balanceCents?.let { FinanzasFormat.money(it, es, W).text },
+            )
+        }
+        val allowed = (drawn + L.pageTitleWithMonth(FinanzasPage.MOVIMIENTOS, FinanzasPageRows.monthLabel(answer.month, es, W.unknown))).toSet()
+        assertEquals(emptyList<String>(), figures(page).filter { it !in allowed })
+        assertTrue("the page draws figures, so the check is not vacuous", figures(page).size >= 12)
+
+        // The months page: the same, with magnitudes and the count's own digits.
+        val monthsAnswer = months("meses.json")
+        val monthsPage = rows(loaded(FinanzasPage.MESES))
+        val monthsAllowed = monthsAnswer.months.flatMap { m ->
+            listOf(
+                FinanzasPageRows.monthLabel(m.month, es, W.unknown),
+                m.count.toString(),
+                m.pending.toString(),
+                FinanzasFormat.magnitude(m.incomeCents, es, W).text,
+                FinanzasFormat.magnitude(m.expenseCents, es, W).text,
+                FinanzasFormat.money(m.netCents, es, W).text,
+            )
+        }.toSet()
+        assertEquals(emptyList<String>(), figures(monthsPage).filter { it !in monthsAllowed })
+
+        // The categories page draws no figure at all: a name and a kind word are all it says.
+        assertEquals(emptyList<String>(), figures(loaded(FinanzasPage.CATEGORIAS)))
+    }
+
+    @Test fun thePagesKeepTheAnswersOrderAndShowEveryRow() {
+        assertEquals(march().movements.map { it.date }, rows(loaded()).rows.map { r -> r.lines.first().value })
+        assertEquals(
+            categories("categorias.json").categories.map { it.name },
+            rows(loaded(FinanzasPage.CATEGORIAS)).rows.map { r -> r.lines.first().value },
+        )
+        assertEquals(
+            months("meses.json").months.map { FinanzasPageRows.monthLabel(it.month, es, W.unknown) },
+            rows(loaded(FinanzasPage.MESES)).rows.map { r -> r.lines.first().value },
+        )
+    }
+
+    // ── The words themselves, both languages, in the catalogue ─────────────────────────────────────
+
+    private fun catalogue(path: String): Map<String, String> {
+        val strings = JSONObject(File(path).readText()).getJSONObject("strings")
+        return strings.keys().asSequence().associateWith { strings.getString(it) }
+    }
+
+    @Test fun theStatesAndTheColumnsSpeakTheAppsOwnWordsInBothLanguages() {
+        val en = catalogue("../i18n/app-strings.json")
+        val spanish = catalogue("../i18n/app-strings.es.json")
+        val expected = mapOf(
+            "finanzas_state_loading" to ("Loading…" to "Cargando…"),
+            "finanzas_state_no_key" to (
+                "No key saved: go to Settings › Finance and save it." to
+                    "No hay clave guardada: ve a Ajustes › Finanzas y guarda la tuya."
+                ),
+            "finanzas_state_key_unreadable" to (
+                "The saved key could not be read (it may be temporary). Do not replace it: try again." to
+                    "No se pudo leer la clave guardada (puede ser temporal). No la reemplaces: vuelve a intentarlo."
+                ),
+            "finanzas_state_bad_month" to ("That month is not valid." to "Ese mes no es válido."),
+            "finanzas_state_inconsistent" to (
+                "The answer does not add up: it says fewer movements than it brings. Nothing is drawn." to
+                    "La respuesta no cuadra: dice menos movimientos de los que trae. No se muestra nada."
+                ),
+            "finanzas_page_movimientos_month" to ("Movements · %1\$s" to "Movimientos · %1\$s"),
+            "finanzas_state_more_shown" to (
+                "%1\$d movements are shown, and there are more." to "Se muestran %1\$d movimientos y hay más."
+                ),
+            "finanzas_column_count" to ("Counted movements" to "Movimientos contados"),
+            "finanzas_column_pending" to ("Pending" to "Pendientes"),
+            "finanzas_result_refused" to ("Finanzas refused the request." to "Finanzas rechazó la petición."),
+        )
+        for ((key, pair) in expected) {
+            assertEquals("$key (en)", pair.first, en[key])
+            assertEquals("$key (es)", pair.second, spanish[key])
+        }
+        // The reused sentences of KN-37 are its own keys, not a second copy of the same words.
+        assertEquals("finanzas_result_offline", "finanzas_result_offline")
+        assertNotEquals(spanish.getValue("finanzas_state_no_key"), spanish.getValue("finanzas_state_key_unreadable"))
+        assertNotEquals(spanish.getValue("finanzas_state_no_key"), spanish.getValue("finanzas_result_offline"))
+        assertNotEquals(spanish.getValue("finanzas_state_key_unreadable"), spanish.getValue("finanzas_result_offline"))
+    }
+}

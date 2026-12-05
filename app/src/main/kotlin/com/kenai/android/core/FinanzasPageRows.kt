@@ -1,0 +1,363 @@
+package com.kenai.android.core
+
+import java.time.Month
+import java.time.format.TextStyle
+import java.util.Locale
+
+/**
+ * How a page's single sentence reads (KN-38 T5): [PROGRESS] while one read is on its way, [WARNING] for everything else the
+ * page has to say when it cannot show rows — a missing key, a failed read, an answer that contradicts itself.
+ */
+enum class FinanzasSeverity { PROGRESS, WARNING }
+
+/** The direction of a figure, as a hint for the drawing layer only: the sign itself is always said with a word (S1). */
+enum class FinanzasTone { PLAIN, OUT, IN }
+
+/** One line of a row: the column label it sits under, the value, and the hint above. */
+data class FinanzasPageLine(val label: String, val value: String, val tone: FinanzasTone = FinanzasTone.PLAIN)
+
+/** One row of a list page: its lines, in the order the page's header names them. */
+data class FinanzasPageRow(val lines: List<FinanzasPageLine>)
+
+/** What a page draws and nothing else: one [Message], or a titled list with an optional [note] under it. */
+sealed interface FinanzasPageView {
+    data class Message(val text: String, val severity: FinanzasSeverity) : FinanzasPageView
+
+    /**
+     * [title] always says the page and, when the page has a month, which month in the owner's language (S11). [header] names
+     * the columns the row lines use. [note] is the one sentence a list may carry — «hay más», «sin movimientos» — and is
+     * `null` when the page has none.
+     */
+    data class Rows(
+        val title: String,
+        val header: List<String>,
+        val rows: List<FinanzasPageRow>,
+        val note: String?,
+    ) : FinanzasPageView
+}
+
+/**
+ * The sentences, page titles and column labels a page needs, handed in from outside so this file stays Android-free and pure.
+ * It is deliberately SEPARATE from [FinanzasWords]: the formatter's interface does not grow a page's vocabulary, and T5's C3
+ * backs both with string resources. Every property is an app-owned word — never a server sentence, never an English server
+ * text, never a `finanzas …` command (L6) — and the words are reused from KN-37's `finanzas_result_*` where they exist:
+ * [accessDenied], [tokenRejected], [offline] and [notUnderstood] are those keys, plus [busy] for a `429`.
+ */
+interface FinanzasLabels {
+    /** The page's own name: «Movimientos», «Meses», «Categorías», «Plan», «Panel». */
+    fun pageTitle(page: FinanzasPage): String
+
+    /**
+     * A page that has a month: the page's own name and the month label, in one title (S11). The month arrives already in the
+     * owner's language, and the sentence is one string resource with one slot — `finanzas_page_movimientos_month` today.
+     */
+    fun pageTitleWithMonth(page: FinanzasPage, month: String): String
+
+    val columnDate: String
+    val columnConcept: String
+    val columnAmount: String
+    val columnSign: String
+    val columnStatus: String
+    val columnCategory: String
+    val columnAccount: String
+    val columnBalance: String
+    val columnMonth: String
+
+    /** S9: the raw `count` of `/meses`, which does not reconcile with the movements page — the label never claims it does. */
+    val columnCount: String
+    val columnIncome: String
+    val columnExpense: String
+    val columnNet: String
+    val columnPending: String
+    val columnKind: String
+
+    val loading: String
+
+    /** No key is saved: the page points at Ajustes › Finanzas, which is where it is fixed. Never «sin conexión». */
+    val noKey: String
+
+    /** The saved key could not be opened just now: it may be temporary, it must not be replaced. Never «sin conexión». */
+    val keyUnreadable: String
+    val badMonth: String
+    val inconsistent: String
+
+    /** A `400`: finanzas refused a parameter, and not one character of its English prose is drawn (S7). */
+    val refused: String
+
+    /** A `503` with no wait to quote: finanzas answered and could not do it. */
+    val busyLater: String
+    val accessDenied: String
+    val tokenRejected: String
+    val offline: String
+    val notUnderstood: String
+
+    /**
+     * S3: how many rows are shown, and that there are more. Only the shown count is a figure of this sentence, and the
+     * number arrives as the number it is: the resource's `%1$d` draws it, so no page formats a figure by hand.
+     */
+    fun moreThanShown(shown: Long): String
+
+    /** A `429`: finanzas asked to wait this many seconds. Reuses KN-37's `finanzas_result_busy`, whose `%1$d` draws it. */
+    fun busy(seconds: Long): String
+}
+
+/**
+ * KN-38 T5, commit C1 (S1, S2, S3, S9, S11, L6): what the three LIST pages say — movimientos, meses and categorias — decided in
+ * pure code, so the Compose layer only draws what this returns and every decision is testable on the JVM.
+ *
+ * **No figure is computed here and none is formatted here.** Every number a row shows is an output of [FinanzasFormat]
+ * (`money` for a signed figure, `magnitude` for a contract magnitude, `movementAmount` for a movement's row), asked for the
+ * family the document names, never for the value that happens to be in hand (S10). A count (`count`, `total`, `pending`) is
+ * not money: it is drawn by [digits] as the plain digits the formatter uses everywhere, never grouped, never with a currency.
+ *
+ * **The app's own words, always** (L6): a sentence here comes from [FinanzasLabels] or from [FinanzasWords], an enum goes
+ * through [FinanzasFormat.word], and the owner's DATA — a movement's concept, a category's name, a date — is shown as data,
+ * trimmed and truncated by [shownData] and never interpreted: no markup is stripped, no format is expanded, no `finanzas …`
+ * command is passed on. A `null` category is the uncategorised word, a `null` balance is no line at all (S2: absence is not
+ * zero), a `null` account kind is the unknown word.
+ *
+ * **The states** (see [FinanzasReadState]): a page that is loading draws its one sentence and NO row, so no stale figure
+ * survives a second read. `NoKey` and `KeyUnreadable` are two different sentences and neither is «sin conexión», which belongs
+ * to [FinanzasReadResult.Offline] alone. `Empty` is the page's own empty sentence ([FinanzasFormat.emptyPage]) with no figure
+ * in it, `MoreThanShown` says how many rows are shown and that there are more (S3, and never draws `total` as a complete
+ * list), `Inconsistent` says the answer does not add up and draws nothing, and every `Unavailable` cause gets its one
+ * sentence. The pages are [FinanzasPage]; the plan and the dashboard are C2 of this unit and this file draws them as nothing
+ * yet — never a figure of a page it does not present.
+ */
+object FinanzasPageRows {
+    /** The longest piece of the owner's data a line draws before the ellipsis: one row, one line, never a wall of text. */
+    private const val MAX_DATA = 80
+
+    /** What ends a truncated value. One character, so the cut length is exactly [MAX_DATA]. */
+    private const val ELLIPSIS = "…"
+
+    private val SPANISH: Locale = Locale.forLanguageTag("es")
+    private val ENGLISH: Locale = Locale.ENGLISH
+
+    /**
+     * A `YYYY-MM` month in the owner's language: «marzo de 2026», «March 2026» (S11). Two languages only, read exactly as
+     * [FinanzasFormat] reads one — Spanish for every `es` tag, English for every other locale — so no page mixes a Spanish
+     * month with English figures. No clock is read. Anything that is not a month this app would ask finanzas about is
+     * [unknown]: a malformed month is never drawn, and neither is the text the owner typed.
+     */
+    fun monthLabel(raw: String?, locale: Locale, unknown: String): String {
+        val month = raw?.let(FinanzasMonth::parse) ?: return unknown
+        val named = Month.of(month.value.substring(5, 7).toInt())
+        val year = month.value.substring(0, 4).toInt()
+        return if (locale.language == "es") {
+            "${named.getDisplayName(TextStyle.FULL, SPANISH)} de $year"
+        } else {
+            "${named.getDisplayName(TextStyle.FULL, ENGLISH)} $year"
+        }
+    }
+
+    /** The whole page: one state, one page, one language, the words it draws and the labels it reads. Pure and thread-safe. */
+    fun of(
+        state: FinanzasReadState,
+        page: FinanzasPage,
+        locale: Locale,
+        words: FinanzasWords,
+        labels: FinanzasLabels,
+    ): FinanzasPageView = when (state) {
+        FinanzasReadState.NotAsked -> rows(page, null, locale, words, labels, null)
+        // A read on its way: the sentence and nothing else, so a figure of the last answer is never left standing (S8).
+        is FinanzasReadState.Loading -> FinanzasPageView.Message(labels.loading, FinanzasSeverity.PROGRESS)
+        is FinanzasReadState.Loaded -> rows(page, state.answer, locale, words, labels, null)
+        is FinanzasReadState.Empty -> rows(page, state.answer, locale, words, labels, FinanzasFormat.emptyPage(page, words))
+        is FinanzasReadState.MoreThanShown ->
+            rows(page, state.answer, locale, words, labels, labels.moreThanShown(shownRows(state.answer)))
+        // Understood and contradictory: neither figure is dropped to 0 nor drawn as if they agreed.
+        is FinanzasReadState.Inconsistent -> FinanzasPageView.Message(labels.inconsistent, FinanzasSeverity.WARNING)
+        FinanzasReadState.NoKey -> FinanzasPageView.Message(labels.noKey, FinanzasSeverity.WARNING)
+        FinanzasReadState.KeyUnreadable -> FinanzasPageView.Message(labels.keyUnreadable, FinanzasSeverity.WARNING)
+        is FinanzasReadState.Unavailable -> FinanzasPageView.Message(sentence(state.cause, labels), FinanzasSeverity.WARNING)
+    }
+
+    /** One cause, one of the app's sentences: KN-37's own words where they exist, and one of its own where they do not. */
+    private fun sentence(cause: FinanzasReadResult<Nothing>, labels: FinanzasLabels): String = when (cause) {
+        FinanzasReadResult.AccessNotAuthorised -> labels.accessDenied
+        FinanzasReadResult.NotRecognised -> labels.tokenRejected
+        is FinanzasReadResult.RateLimited -> labels.busy(cause.retryAfterSeconds.toLong())
+        FinanzasReadResult.Busy -> labels.busyLater
+        FinanzasReadResult.Offline -> labels.offline
+        FinanzasReadResult.ParameterRefused -> labels.refused
+        FinanzasReadResult.NotUnderstood -> labels.notUnderstood
+        FinanzasReadResult.BadMonth -> labels.badMonth
+        // Not a cause a page can be in: a failure carries no answer, so this case is unreachable through FinanzasReadState.
+        is FinanzasReadResult.Loaded<*> -> labels.notUnderstood
+    }
+
+    /** How many rows the answer brought — the shown count of the «hay más» sentence, never its `total` (S3). */
+    private fun shownRows(answer: FinanzasAnswer): Long = when (answer) {
+        is FinanzasAnswer.Movements -> answer.answer.movements.size.toLong()
+        is FinanzasAnswer.Months -> answer.answer.months.size.toLong()
+        is FinanzasAnswer.Categories -> answer.answer.categories.size.toLong()
+        is FinanzasAnswer.Plan, is FinanzasAnswer.Dashboard -> 0L
+    }
+
+    /**
+     * A page of rows: the title of the page (and of its month, when it has one), the columns, the rows the answer carries in
+     * the order it carries them, and the one note the state adds. An answer that is not this page's answer, and the two pages
+     * C2 has not drawn yet, answer the page's title and no row at all.
+     */
+    private fun rows(
+        page: FinanzasPage,
+        answer: FinanzasAnswer?,
+        locale: Locale,
+        words: FinanzasWords,
+        labels: FinanzasLabels,
+        note: String?,
+    ): FinanzasPageView {
+        val body = answer?.let { body(it, page, locale, words, labels) }
+        return FinanzasPageView.Rows(
+            title = title(page, body?.first, locale, words, labels),
+            header = header(page, labels),
+            rows = body?.second.orEmpty(),
+            note = note,
+        )
+    }
+
+    /** The month the page is about (for the title) and the rows of its answer, or `null` for a page this commit does not draw. */
+    private fun body(
+        answer: FinanzasAnswer,
+        page: FinanzasPage,
+        locale: Locale,
+        words: FinanzasWords,
+        labels: FinanzasLabels,
+    ): Pair<String?, List<FinanzasPageRow>>? = when (page) {
+        FinanzasPage.MOVIMIENTOS -> (answer as? FinanzasAnswer.Movements)?.answer?.let { movements ->
+            movements.month to movements.movements.map { movementRow(it, locale, words, labels) }
+        }
+        FinanzasPage.MESES -> (answer as? FinanzasAnswer.Months)?.answer?.let { months ->
+            null to months.months.map { monthRow(it, locale, words, labels) }
+        }
+        FinanzasPage.CATEGORIAS -> (answer as? FinanzasAnswer.Categories)?.answer?.let { categories ->
+            null to categories.categories.map { categoryRow(it, words, labels) }
+        }
+        // C2 of T5: the plan and the dashboard. Nothing is drawn from an answer this commit does not present.
+        FinanzasPage.PLAN, FinanzasPage.DASHBOARD -> null
+    }
+
+    /** The page's name, and the month in the owner's language when the page has one (S11). */
+    private fun title(
+        page: FinanzasPage,
+        month: String?,
+        locale: Locale,
+        words: FinanzasWords,
+        labels: FinanzasLabels,
+    ): String {
+        val base = labels.pageTitle(page)
+        return month?.let { labels.pageTitleWithMonth(page, monthLabel(it, locale, words.unknown)) } ?: base
+    }
+
+    /** The columns of a page, in the order its rows write their lines. */
+    private fun header(page: FinanzasPage, labels: FinanzasLabels): List<String> = when (page) {
+        FinanzasPage.MOVIMIENTOS -> listOf(
+            labels.columnDate,
+            labels.columnConcept,
+            labels.columnAmount,
+            labels.columnSign,
+            labels.columnStatus,
+            labels.columnCategory,
+            labels.columnAccount,
+            labels.columnBalance,
+        )
+        FinanzasPage.MESES -> listOf(
+            labels.columnMonth,
+            labels.columnCount,
+            labels.columnIncome,
+            labels.columnExpense,
+            labels.columnNet,
+            labels.columnPending,
+        )
+        FinanzasPage.CATEGORIAS -> listOf(labels.columnCategory, labels.columnKind)
+        FinanzasPage.PLAN, FinanzasPage.DASHBOARD -> emptyList()
+    }
+
+    /**
+     * One row of `/movimientos`: the date and the concept as data, [FinanzasFormat.movementAmount]'s own text and word (an
+     * internal row is a traspaso and keeps its own sign, S10), the status word, the category's name or the uncategorised word,
+     * the account kind through its own word, and the balance through `money` ONLY when the answer carries one — a `null`
+     * balance is not a zero and is not worth a line (S2).
+     */
+    private fun movementRow(
+        movement: FinanzasMovement,
+        locale: Locale,
+        words: FinanzasWords,
+        labels: FinanzasLabels,
+    ): FinanzasPageRow {
+        val amount = FinanzasFormat.movementAmount(movement, locale, words)
+        val tone = when {
+            amount.word == words.unknown -> FinanzasTone.PLAIN
+            movement.amountCents < 0 -> FinanzasTone.OUT
+            else -> FinanzasTone.IN
+        }
+        val lines = mutableListOf(
+            FinanzasPageLine(labels.columnDate, shownData(movement.date)),
+            FinanzasPageLine(labels.columnConcept, shownData(movement.concept)),
+            FinanzasPageLine(labels.columnAmount, amount.text, tone),
+            FinanzasPageLine(labels.columnSign, amount.word, tone),
+            FinanzasPageLine(labels.columnStatus, FinanzasFormat.word(movement.status, words)),
+            FinanzasPageLine(labels.columnCategory, movement.categoryName?.let(::shownData) ?: words.statusUncategorised),
+            FinanzasPageLine(labels.columnAccount, FinanzasFormat.accountKind(movement.accountKind, words)),
+        )
+        movement.balanceCents?.let { balance ->
+            lines += FinanzasPageLine(labels.columnBalance, FinanzasFormat.money(balance, locale, words).text)
+        }
+        return FinanzasPageRow(lines)
+    }
+
+    /**
+     * One row of `/meses`: the month in the owner's language, the answer's own `count` under a label that never claims it is
+     * the movements page's total (S9), `incomeCents` and `expenseCents` as the MAGNITUDES they are, `netCents` as the signed
+     * figure it is (it may be negative, S10), and `pending` as a count with its own word.
+     */
+    private fun monthRow(
+        summary: FinanzasMonthSummary,
+        locale: Locale,
+        words: FinanzasWords,
+        labels: FinanzasLabels,
+    ): FinanzasPageRow = FinanzasPageRow(
+        listOf(
+            FinanzasPageLine(labels.columnMonth, monthLabel(summary.month, locale, words.unknown)),
+            FinanzasPageLine(labels.columnCount, digits(summary.count)),
+            FinanzasPageLine(labels.columnIncome, FinanzasFormat.magnitude(summary.incomeCents, locale, words).text),
+            FinanzasPageLine(labels.columnExpense, FinanzasFormat.magnitude(summary.expenseCents, locale, words).text),
+            FinanzasPageLine(labels.columnNet, FinanzasFormat.money(summary.netCents, locale, words).text),
+            FinanzasPageLine(labels.columnPending, digits(summary.pending)),
+        ),
+    )
+
+    /** One row of `/categorias`: the name as data — `Sin categoría` here is a name, with its accent — and the kind as a word. */
+    private fun categoryRow(category: FinanzasCategory, words: FinanzasWords, labels: FinanzasLabels): FinanzasPageRow =
+        FinanzasPageRow(
+            listOf(
+                FinanzasPageLine(labels.columnCategory, shownData(category.name)),
+                FinanzasPageLine(labels.columnKind, FinanzasFormat.word(category.kind, words)),
+            ),
+        )
+
+    /**
+     * A COUNT, drawn as the plain digits the formatter uses everywhere — never grouped, never with a currency, because a
+     * count is not money. A count is the answer's own integer: nothing here adds, subtracts or divides.
+     */
+    private fun digits(value: Long): String = value.toString()
+
+    /**
+     * The owner's data, ready for one line: every run of whitespace and every control character becomes ONE space, the ends
+     * are trimmed, and a value longer than [MAX_DATA] is cut there and ended with [ELLIPSIS] — never in the middle of a pair
+     * of surrogate halves. Nothing else is done to it: `<`, `%s` and `{x}` are the owner's characters and are drawn as they
+     * are, never escaped, never expanded and never executed (L6).
+     */
+    private fun shownData(text: String): String {
+        // Every blank becomes one space, and the empty pieces around them are dropped: that collapses a run and trims the ends.
+        val trimmed = text.map { if (isBlank(it)) ' ' else it }.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+        if (trimmed.length <= MAX_DATA) return trimmed
+        val cut = if (Character.isHighSurrogate(trimmed[MAX_DATA - 1])) MAX_DATA - 1 else MAX_DATA
+        return trimmed.substring(0, cut) + ELLIPSIS
+    }
+
+    /** A character a line cannot draw as itself: whitespace, a C0 control character or a C1 one. */
+    private fun isBlank(character: Char): Boolean =
+        character.isWhitespace() || character < ' ' || character in '\u007F'..'\u009F'
+}
