@@ -266,7 +266,7 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(screen, finanzasPlaceNow) { if (finanzasPlaceNow == null) finanzasPlace = null }
                         // A page of figures is on screen (decision A): a screenshot, a recording or the recents card would be a copy
                         // of the owner's money. The connect page is KN-37's and stays as it is, so only a page raises this.
-                        val finanzasFigures = finanzasPlaceNow is FinanzasPlace.Page
+                        val finanzasFigures = Nav.finanzasFigures(finanzasPlaceNow)
                         Box(Modifier.fillMaxSize().windowInsetsPadding(if (screen == Screen.HOME || screen == Screen.SCAN) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else WindowInsets.safeDrawing)) {
                         val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                         // Hidden while a sheet is up, like while the keyboard is open: a sheet's buttons sit where the bar would be.

@@ -141,6 +141,20 @@ object Nav {
     }
 
     /**
+     * Does this place draw the owner's FIGURES, and must the window hide from screenshots for it? EVERY page of the read half
+     * draws figures decoded from finanzas — movimientos, meses, categorias, plan and dashboard — so a screenshot, a screen
+     * recording or the recents card the system keeps would be a copy of the owner's money. The connect page draws the fixed
+     * address and the state of the three credentials and NEVER a figure, so it is not covered: whether those key fields hide is
+     * the human's decision (option D of KN-38's Log), not this flag's, and `null` draws nothing at all.
+     *
+     * A pure function of the place, beside [finanzasPage] and [finanzasMonth], and that is the point: which places draw figures is
+     * decided by the same type that decides which places exist, so it is a unit test — page by page, over [FinanzasPage.entries],
+     * so a sixth page is covered the day it exists — instead of an inline test in the activity that a whole suite cannot observe.
+     * It is also why the two pages it must NOT cover stay covered by a test: widening it to the connect page fails here first.
+     */
+    fun finanzasFigures(place: FinanzasPlace?): Boolean = place is FinanzasPlace.Page
+
+    /**
      * Back while a place is open: a page goes up one level to the connect page, and the connect page closes the place. Nothing
      * of this ever leaves the app (F-8/F-12): the activity only reaches [back] — whose `null` does mean «leave the app» — when no
      * place is open. A page opened from the connect page has exactly that one level of parent; the small rule the document does

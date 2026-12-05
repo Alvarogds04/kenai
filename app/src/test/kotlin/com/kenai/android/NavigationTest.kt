@@ -199,6 +199,24 @@ class NavigationTest {
         }
     }
 
+    /**
+     * Decision A, made testable (KN-38 T5, the fix for the mutation that survived the whole suite, M2): whether a place draws
+     * the owner's FIGURES is a pure rule of [Nav], beside the rules that decide the place itself, so it is exercised here and not
+     * by scanning a source file. It says YES for EVERY page of the read half — the iteration is over [FinanzasPage.entries], so a
+     * sixth page is covered the day it exists — and NO for the connect page, which draws the fixed address and the state of the
+     * credentials and never a figure (widening it is the human's decision, not this flag's), and NO for no place at all.
+     */
+    @Test fun everyFinanzasPageDrawsFiguresAndTheConnectPageDoesNot() {
+        val march = FinanzasMonth.parse("2026-03")!!
+        assertTrue("the five pages of the read half are here", FinanzasPage.entries.size >= 5)
+        for (page in FinanzasPage.entries) {
+            assertTrue("$page, with the month a page may carry", Nav.finanzasFigures(FinanzasPlace.Page(page, march)))
+            assertTrue("$page, with no month", Nav.finanzasFigures(FinanzasPlace.Page(page)))
+        }
+        assertFalse("the connect page shows the address and the credentials", Nav.finanzasFigures(Nav.openFinanzas()))
+        assertFalse("and no place draws nothing", Nav.finanzasFigures(null))
+    }
+
     @Test fun theTrailIsSavedByNameAndComesBackTheSame() {
         val trail = listOf(Tab.HOME, Tab.AGENTS, Tab.CHAT)
         assertEquals(trail, Nav.restoreTrail(Nav.trailOf(trail), Screen.CHAT))

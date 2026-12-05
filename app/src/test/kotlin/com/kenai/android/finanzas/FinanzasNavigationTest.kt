@@ -219,12 +219,29 @@ class FinanzasNavigationTest {
         }
     }
 
-    /** Decision A, in the activity: the flag is raised from the gated place, for a page, and handed to the one decision. */
+    /**
+     * Decision A in the activity, and the fix for the mutation that survived the whole suite (M2: the flag made always false).
+     * The flag is no longer an inline test the suite could never see: it is [Nav.finanzasFigures]'s answer — the pure rule whose
+     * every page, the connect page and `null` are exercised by BEHAVIOUR in NavigationTest and SecureScreensTest — so breaking the
+     * rule now breaks a behaviour test, and breaking this wiring breaks this scan. Every appearance of `finanzasFigures =` is
+     * read, so a hand-written expression cannot feed the decision beside the rule's answer.
+     */
     @Test fun theActivityHidesTheFiguresExactlyOnAPage() {
-        assertTrue("a page of figures is a page place shown under Ajustes", flat().contains("val finanzasFigures = finanzasPlaceNow is FinanzasPlace.Page"))
-        assertTrue("and the secure decision receives it", flat().contains("finanzasFigures = finanzasFigures,"))
-        assertFalse("never from the raw field, which a foreign screen does not clear in time", flat().contains("finanzasFigures = finanzasPlace is"))
-        assertFalse("the connect page is not covered", flat().contains("finanzasFigures = finanzasPlaceNow != null"))
+        val main = flat()
+        assertTrue(
+            "a page of figures is exactly what the pure rule says it is",
+            main.contains("val finanzasFigures = Nav.finanzasFigures(finanzasPlaceNow)"),
+        )
+        assertTrue("and the secure decision receives it", main.contains("finanzasFigures = finanzasFigures,"))
+        assertEquals(
+            "the flag is the rule's answer fed to the one decision, and nothing else feeds it",
+            listOf("Nav.finanzasFigures(finanzasPlaceNow)", "finanzasFigures,"),
+            Regex("""finanzasFigures = (\S+)""").findAll(main).map { it.groupValues[1] }.toList(),
+        )
+        assertFalse("never from the raw field, which a foreign screen does not clear in time", main.contains("finanzasFigures = finanzasPlace is"))
+        assertFalse("the connect page is not covered", main.contains("finanzasFigures = finanzasPlaceNow != null"))
+        assertFalse("nor by an inline test of the place's type, which no behaviour test could observe", main.contains("finanzasPlaceNow is FinanzasPlace.Page"))
+        assertFalse("and never a constant", main.contains("finanzasFigures = false") || main.contains("finanzasFigures = true"))
     }
 
     /**

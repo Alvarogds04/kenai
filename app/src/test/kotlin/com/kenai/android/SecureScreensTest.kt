@@ -1,8 +1,13 @@
 package com.kenai.android
 
+import com.kenai.android.core.FinanzasMonth
+import com.kenai.android.core.FinanzasPage
+import com.kenai.android.core.FinanzasPlace
+import com.kenai.android.core.Nav
 import com.kenai.android.core.Screen
 import com.kenai.android.core.SecureScreens
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,6 +66,32 @@ class SecureScreensTest {
         assertTrue("and the sheets and the pairing screens keep hiding too", needed(Screen.HOME, pairing = true, figures = true))
     }
 
+    /**
+     * The pair (place -> [Nav.finanzasFigures] -> [SecureScreens.needed]) is tested by BEHAVIOUR and not by scanning text — the
+     * fix for the mutation that survived the whole suite (M2: the flag made always false): for each page of the read half the
+     * pure rule says the place draws figures and the decision then hides EVERY screen the place can be drawn on; for the connect
+     * page and for no place at all the rule says no and the decision is exactly what it was without a place, which is why the
+     * connect page stays as KN-37 left it (widening it to hide its key fields is the human's decision, option D of the Log).
+     */
+    @Test fun theFiguresRuleReachesTheDecisionForEveryPlaceAndScreen() {
+        val march = FinanzasMonth.parse("2026-03")!!
+        for (page in FinanzasPage.entries) {
+            for (place in listOf(FinanzasPlace.Page(page, march), FinanzasPlace.Page(page))) {
+                val figures = Nav.finanzasFigures(place)
+                assertTrue("$place draws the owner's figures", figures)
+                for (s in Screen.entries) assertTrue("$s / $place", needed(s, figures = figures))
+            }
+        }
+        for (place in listOf<FinanzasPlace?>(Nav.openFinanzas(), null)) {
+            val figures = Nav.finanzasFigures(place)
+            assertFalse("$place draws no figure", figures)
+            for (s in Screen.entries) {
+                assertEquals("$s / $place: the decision is what it was with no place", needed(s), needed(s, figures = figures))
+            }
+            assertFalse("Ajustes, where the place is drawn, stays visible", needed(Screen.SETTINGS, figures = figures))
+        }
+    }
+
     @Test fun theActivityAppliesAndClearsTheFlagFromThatDecision() {
         val src = File("src/main/kotlin/com/kenai/android/MainActivity.kt").readText()
         assertTrue(src.contains("SecureScreens.needed("))
@@ -70,8 +101,12 @@ class SecureScreensTest {
         for (sheet in listOf("ApprovalSheet(", "PairConfirm(")) assertTrue(sheet, src.contains(sheet))
         assertFalse("the question is a screen now, not a sheet", src.contains("questionSheetShown"))
         assertTrue("Home's hero is part of the decision", src.contains("approvalPending = model.approvals.isNotEmpty()"))
-        // KN-38 T5/C3b2b: a finanzas page of figures reaches the decision, from the gated place and from nowhere else.
+        // KN-38 T5/C3b2b, and M2's fix: a finanzas page of figures reaches the decision, from the gated place, through the pure
+        // rule that says which place draws a figure — never from an inline test of the place's type, which this suite could not
+        // observe — and from nowhere else.
         assertTrue("the page's figures reach the decision", src.contains("finanzasFigures = finanzasFigures,"))
-        assertTrue("and a page place is what raises them", src.contains("val finanzasFigures = finanzasPlaceNow is FinanzasPlace.Page"))
+        assertTrue("and the pure rule is what raises them", src.contains("val finanzasFigures = Nav.finanzasFigures(finanzasPlaceNow)"))
+        assertFalse("never an inline test of the place's type, which no behaviour test could see", src.contains("finanzasPlaceNow is FinanzasPlace.Page"))
+        assertFalse("and never the raw field", src.contains("finanzasFigures = finanzasPlace is"))
     }
 }
