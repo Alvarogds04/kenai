@@ -3,8 +3,10 @@ package com.kenai.android.finanzas
 import com.kenai.android.core.BaseUrlParse
 import com.kenai.android.core.FinanzasAccess
 import com.kenai.android.core.FinanzasBaseUrl
+import com.kenai.android.core.FinanzasBody
 import com.kenai.android.core.FinanzasCategories
 import com.kenai.android.core.FinanzasCategory
+import com.kenai.android.core.FinanzasClient
 import com.kenai.android.core.FinanzasCredentials
 import com.kenai.android.core.FinanzasKind
 import com.kenai.android.core.FinanzasMonth
@@ -15,8 +17,10 @@ import com.kenai.android.core.FinanzasRead
 import com.kenai.android.core.FinanzasReadResult
 import com.kenai.android.core.FinanzasReadTransport
 import com.kenai.android.core.FinanzasResponse
+import com.kenai.android.core.FinanzasResult
 import com.kenai.android.core.FinanzasRowStatus
 import com.kenai.android.core.FinanzasToken
+import com.kenai.android.core.FinanzasTransport
 import com.kenai.android.core.FinanzasUtc
 import java.io.File
 import java.io.IOException
@@ -100,6 +104,29 @@ class FinanzasReadTest {
     private fun movements(body: String): FinanzasMovements = loaded(body) { it.movimientos(base, credentials, FinanzasMonth.parse("2026-03")!!) }
     private fun months(body: String): FinanzasMonths = loaded(body) { it.meses(base, credentials) }
     private fun categories(body: String): FinanzasCategories = loaded(body) { it.categorias(base, credentials) }
+
+    private enum class Route { MOVIMIENTOS, MESES, CATEGORIAS }
+
+    /** One body through the public client of [route], so what the phone answers is what these tables observe. */
+    private fun answer(route: Route, body: String): FinanzasReadResult<*> = when (route) {
+        Route.MOVIMIENTOS -> FinanzasRead(fake { FinanzasResponse(200, body) }).movimientos(base, credentials, FinanzasMonth.parse("2026-03")!!)
+        Route.MESES -> FinanzasRead(fake { FinanzasResponse(200, body) }).meses(base, credentials)
+        Route.CATEGORIAS -> FinanzasRead(fake { FinanzasResponse(200, body) }).categorias(base, credentials)
+    }
+
+    /** The fixture with one key removed from its first row: the answer without it, and everything else as the bytes carry it. */
+    private fun withoutRowKey(fixture: String, array: String, key: String): String {
+        val body = JSONObject(Fixtures.text(fixture))
+        body.getJSONObject("data").getJSONArray(array).getJSONObject(0).remove(key)
+        return body.toString()
+    }
+
+    /** The fixture with one key removed from its `data`: the answer without its array, or without its `total`. */
+    private fun withoutDataKey(fixture: String, key: String): String {
+        val body = JSONObject(Fixtures.text(fixture))
+        body.getJSONObject("data").remove(key)
+        return body.toString()
+    }
 
     @Test fun theSevenRowsOfAMonthDecodeExactlyAsTheBytesCarryThem() {
         val answer = movements(Fixtures.text("movimientos-mes.json"))
@@ -261,6 +288,37 @@ class FinanzasReadTest {
         )
     }
 
+    @Test fun everyRequiredValueOfEveryAnswerAndRowIsRequiredAndItsAbsenceIsNeverAZeroOrALoadedAnswer() {
+        // The list is taken from `core/FinanzasReadModels.kt` — the decoder's `?: return null` lines — and not from the prose:
+        // a movement row requires `id, date, concept, amountCents, status, isInternal`; a `/meses` row requires `month, count,
+        // incomeCents, expenseCents, netCents, pending`; a `/categorias` row requires `id, name, kind`; and an answer requires
+        // its array (`movements`, `months`, `categories`) plus `total` on `/movimientos`. For each one the key is removed from a
+        // REAL fixture row (or from the answer's `data`) and the whole answer must be `NotUnderstood` — never `Loaded`, never a
+        // figure the app invented, never a zero. The surviving mutations the verifier counted all live here.
+        val required = mapOf(
+            Route.MOVIMIENTOS to Triple("movimientos-mes.json", "movements", listOf("id", "date", "concept", "amountCents", "status", "isInternal")),
+            Route.MESES to Triple("meses.json", "months", listOf("month", "count", "incomeCents", "expenseCents", "netCents", "pending")),
+            Route.CATEGORIAS to Triple("categorias.json", "categories", listOf("id", "name", "kind")),
+        )
+        for ((route, spec) in required) {
+            val (fixture, array, keys) = spec
+            assertTrue("$fixture with everything present is a loaded answer", answer(route, Fixtures.text(fixture)) is FinanzasReadResult.Loaded)
+            for (key in keys) {
+                assertEquals("$route row without its required `$key`", FinanzasReadResult.NotUnderstood, answer(route, withoutRowKey(fixture, array, key)))
+            }
+        }
+        assertEquals("movimientos without its `movements`, the rows are not an empty list", FinanzasReadResult.NotUnderstood, answer(Route.MOVIMIENTOS, withoutDataKey("movimientos-mes.json", "movements")))
+        assertEquals("movimientos without its `total`, the figure is not invented from the rows", FinanzasReadResult.NotUnderstood, answer(Route.MOVIMIENTOS, withoutDataKey("movimientos-mes.json", "total")))
+        assertEquals("meses without its `months`", FinanzasReadResult.NotUnderstood, answer(Route.MESES, withoutDataKey("meses.json", "months")))
+        assertEquals("categorias without its `categories`", FinanzasReadResult.NotUnderstood, answer(Route.CATEGORIAS, withoutDataKey("categorias.json", "categories")))
+        // The contrast, so the list is the code's and not a guess: the values the decoder reads as optional stay optional, and
+        // removing one still loads. This is what keeps the table above from being satisfied by refusing every answer.
+        for (key in listOf("bank", "accountName", "accountKind", "balanceCents", "categoryId", "categoryName", "categoryKind", "groupKey")) {
+            assertTrue("a row without the optional `$key` still loads", answer(Route.MOVIMIENTOS, withoutRowKey("movimientos-mes.json", "movements", key)) is FinanzasReadResult.Loaded)
+        }
+        assertTrue("the answer's own `month` is optional: `empty-db-movimientos.json` answers null", answer(Route.MOVIMIENTOS, withoutDataKey("movimientos-mes.json", "month")) is FinanzasReadResult.Loaded)
+    }
+
     @Test fun anOptionalValueOfTheWrongTypeIsNotUnderstoodWhileAnExplicitNullStillLoads() {
         // R3-001: an optional field has THREE cases and they stay three. Absent (where the README's null table allows it) and
         // JSON `null` both mean «the answer says nothing» (S2); the contract's type is that value; and a present, non-null
@@ -362,6 +420,59 @@ class FinanzasReadTest {
         assertEquals("the one reader, its declaration and the two halves that call it", 3, Regex("exchange\\(").findAll(source).count())
     }
 
+    @Test fun aWholeMonthOfThreeHundredKilobytesStillLoads() {
+        // The verifier's measurement: a mounted row is ~490 bytes, so ~130-190 movements of one month already pass the 64 KiB
+        // cap the version call has and the month would read «no se entiende». A read has its own cap of 1 MiB.
+        val body = bigMovements(300_000)
+        assertTrue("the body really is over the version call's cap", body.toByteArray(Charsets.UTF_8).size > FinanzasBody.MAX_BYTES)
+        val result = FinanzasRead(fake { FinanzasResponse(200, body) }).movimientos(base, credentials, FinanzasMonth.parse("2026-03")!!)
+        assertTrue("a month that really answers must load: $result", result is FinanzasReadResult.Loaded)
+        assertTrue("and every row of it arrives", (result as FinanzasReadResult.Loaded<FinanzasMovements>).data.movements.size > 500)
+        // The version call is untouched: its own 64 KiB cap still refuses the same body, so the read cap was not a global rise.
+        assertEquals(
+            "the version call keeps its own cap",
+            FinanzasResult.Unreadable,
+            FinanzasClient(FinanzasTransport { _, _ -> FinanzasResponse(200, body) }).version(base, credentials),
+        )
+    }
+
+    @Test fun aReadBodyOverOneMebibyteIsRefusedAndTheReaderStopsAtTheCapInsteadOfReadingItAll() {
+        assertEquals("the read calls get their own named cap", 1_048_576, FinanzasBody.MAX_READ_BYTES)
+        val over = bigMovements(1_100_000)
+        assertTrue("the body really is over the read cap", over.toByteArray(Charsets.UTF_8).size > FinanzasBody.MAX_READ_BYTES)
+        assertEquals(
+            "an answer over the read cap is not an answer this app reads, and never a truncated one",
+            FinanzasReadResult.NotUnderstood,
+            FinanzasRead(fake { FinanzasResponse(200, over) }).movimientos(base, credentials, FinanzasMonth.parse("2026-03")!!),
+        )
+        // The reader refuses it as it arrives: at the cap, not at the end.
+        val whole = ByteArray(FinanzasBody.MAX_READ_BYTES * 3) { ' '.code.toByte() }
+        val counted = CountingInput(whole)
+        assertNull("over the read cap is no body at all, never a truncated one", FinanzasBody.read(counted, maxBytes = FinanzasBody.MAX_READ_BYTES))
+        assertTrue("it stopped at the cap, not at the end: read ${counted.read} of ${whole.size}", counted.read < whole.size && counted.read <= FinanzasBody.MAX_READ_BYTES + 64 * 1024)
+        // And the version call's own cap is byte-identical to what it was.
+        assertEquals(64 * 1024, FinanzasBody.MAX_BYTES)
+        assertNull("the version call still refuses over its own cap", FinanzasBody.read(CountingInput(whole)))
+        // The phone's transport is the one place a socket is read, and it is wired to the two caps above: the read exchange
+        // carries the 1 MiB one, the version exchange the 64 KiB one, and the reader is given the one of its own call.
+        val source = File("src/main/kotlin/com/kenai/android/app/FinanzasHttpsTransport.kt").readText()
+        assertTrue("the read exchange carries the 1 MiB cap", source.contains("exchange(FinanzasReadPath.address(base, path), credentials, READ_MAX_BYTES)"))
+        assertTrue("the version exchange carries the 64 KiB cap", source.contains("exchange(FinanzasRequest.url(base), credentials, FinanzasBody.MAX_BYTES)"))
+        assertTrue("and the reader is given the cap of its own call", source.contains("FinanzasBody.read(it, maxBytes = maxBytes)"))
+    }
+
+    /** A valid `/movimientos` answer of at least [bytes] bytes: ordinary synthetic rows, the shape the server really answers. */
+    private fun bigMovements(bytes: Int): String {
+        val rows = StringBuilder()
+        var id = 0L
+        while (rows.length < bytes) {
+            if (id > 0) rows.append(',')
+            rows.append("""{"id":$id,"date":"2026-03-01","bank":"Banco Ejemplo","accountName":"Cuenta corriente de ejemplo","accountKind":"cuenta","concept":"Compra de ejemplo $id","amountCents":-1234,"balanceCents":423100,"categoryId":5,"categoryName":"Suministros","categoryKind":"expense","status":"confirmada","isInternal":false,"groupKey":"compra de ejemplo"}""")
+            id += 1
+        }
+        return """{"ok":true,"data":{"month":"2026-03","total":$id,"movements":[$rows]}}"""
+    }
+
     @Test fun everyFixtureIsSyntheticAndTheHandWrittenOnesSaySo() {
         // The folder's own rule, applied to Kenai (see `resources/finanzas/README.md`): the samples' seven files, byte for
         // byte, plus the hand-written ones the server cannot produce, labelled `sintetico`. Nothing of the owner is in any of
@@ -397,6 +508,22 @@ class FinanzasReadTest {
                 assertEquals("$name row $i is synthetic", "Banco Ejemplo", row.getString("bank"))
                 assertTrue("$name row $i is synthetic", row.getString("concept").contains("ejemplo"))
             }
+        }
+    }
+
+    /** An [InputStream] that counts how much it was asked for: the proof that a cap stops before the end of a body. */
+    private class CountingInput(private val bytes: ByteArray) : java.io.InputStream() {
+        var read = 0
+            private set
+
+        override fun read(): Int = if (read < bytes.size) bytes[read++].toInt() else -1
+
+        override fun read(into: ByteArray, offset: Int, length: Int): Int {
+            if (read >= bytes.size) return -1
+            val count = minOf(length, bytes.size - read)
+            bytes.copyInto(into, offset, read, read + count)
+            read += count
+            return count
         }
     }
 }

@@ -19,6 +19,14 @@ object FinanzasBody {
     /** The most of a body this app will hold in memory: a read timeout bounds the time of a read, never its size. */
     const val MAX_BYTES = 64 * 1024
 
+    /**
+     * The cap of the three READ routes (`/api/v1/movimientos`, `/api/v1/meses`, `/api/v1/categorias`, KN-38 T2a), and only
+     * theirs: a month is answered whole and without pagination (S3-der), and a mounted row is ~490 bytes, so [MAX_BYTES] —
+     * right for the version call — would refuse a month of ~130 rows as «no se entiende». 1 MiB holds ~2,000 such rows; over
+     * it the answer is not one this app reads, exactly as before.
+     */
+    const val MAX_READ_BYTES = 1_048_576
+
     /** How deep a `[` or a `{` of a body may nest: org.json has no limit of its own, so a hostile body could end in a `StackOverflowError` nothing catches. */
     const val MAX_NESTING = 32
 
@@ -47,10 +55,11 @@ object FinanzasBody {
      * `1` or a `null` is not this contract's flag), or no object under `data` at all.
      *
      * It is one function because it is one rule: the version call of KN-37 and the three reads of KN-38 go through it, so no
-     * route can read a different envelope (KN-38 T2a). Nothing of a non-200 is ever passed here.
+     * route can read a different envelope (KN-38 T2a). Nothing of a non-200 is ever passed here. The cap is [MAX_BYTES] unless
+     * a read route passes its own ([MAX_READ_BYTES]), so the version call's behaviour is byte-identical to what it was.
      */
-    fun data(body: String): JSONObject? {
-        if (isOverCap(body)) return null
+    fun data(body: String, maxBytes: Int = MAX_BYTES): JSONObject? {
+        if (isOverCap(body, maxBytes)) return null
         if (tooDeep(body)) return null
         val envelope = try {
             JSONObject(body)
@@ -62,8 +71,9 @@ object FinanzasBody {
     }
 
     /**
-     * The body of a success, decoded as UTF-8, or null when the answer is longer than [MAX_BYTES]. A bigger answer is a
-     * failure the client reads as [FinanzasResult.Unreadable] — never a body cut in the middle that might still parse.
+     * The body of a success, decoded as UTF-8, or null when the answer is longer than [maxBytes] ([MAX_BYTES] unless the call
+     * is a read, which passes [MAX_READ_BYTES]). A bigger answer is a failure the client reads as
+     * [FinanzasResult.Unreadable] — never a body cut in the middle that might still parse.
      *
      * [clock] and [deadlineNanos] bound the whole body only BETWEEN completed reads: the total is checked when a read
      * returns, it interrupts none, and one `InputStream.read` can itself take several socket reads (chunk framing). So
@@ -76,6 +86,7 @@ object FinanzasBody {
         input: InputStream,
         clock: () -> Long = System::nanoTime,
         deadlineNanos: Long = MAX_TOTAL_MS * NANOS_PER_MS,
+        maxBytes: Int = MAX_BYTES,
     ): String? {
         val started = clock()
         val body = ByteArrayOutputStream()
@@ -85,13 +96,13 @@ object FinanzasBody {
             if (clock() - started > deadlineNanos) throw IOException(TOO_SLOW)
             if (read < 0) return String(body.toByteArray(), Charsets.UTF_8)
             // A bigger answer is refused before it is kept: what is held never passes the cap above.
-            if (body.size() + read > MAX_BYTES) return null
+            if (body.size() + read > maxBytes) return null
             body.write(chunk, 0, read)
         }
     }
 
-    /** Whether [body] is already bigger than [MAX_BYTES] as UTF-8: a body no transport should have handed on. */
-    fun isOverCap(body: String): Boolean = body.toByteArray(Charsets.UTF_8).size > MAX_BYTES
+    /** Whether [body] is already bigger than [maxBytes] as UTF-8: a body no transport should have handed on. */
+    fun isOverCap(body: String, maxBytes: Int = MAX_BYTES): Boolean = body.toByteArray(Charsets.UTF_8).size > maxBytes
 
     /**
      * Whether [body] is a body this scan refuses: a `[` or a `{` deeper than [MAX_NESTING] (WU1c, D6 — a body of thousands

@@ -51,6 +51,10 @@ class FinanzasReadErrorsTest {
         // finanzas does not know this device token: the 401 whose scheme is Bearer, and only that one.
         Case("401 Bearer", FinanzasResponse(401, Fixtures.text("error-401-unauthorized-sintetico.json"), wwwAuthenticate = "Bearer"), "NotRecognised"),
         Case("401 bearer realm", FinanzasResponse(401, "", wwwAuthenticate = "bearer realm=\"finanzas\""), "NotRecognised"),
+        Case("401 Bearer realm=x", FinanzasResponse(401, "", wwwAuthenticate = "Bearer realm=\"x\""), "NotRecognised"),
+        // The SCHEME decides, never a word inside the realm: a Basic challenge that happens to spell Bearer in its realm is
+        // still Cloudflare Access's refusal, and a Bearer one is finanzas' own whatever its realm says.
+        Case("401 Basic whose realm says Bearer", FinanzasResponse(401, "", wwwAuthenticate = "Basic realm=\"Bearer\""), "AccessNotAuthorised"),
         Case("401 with no header", FinanzasResponse(401, Fixtures.text("error-401-unauthorized-sintetico.json")), "AccessNotAuthorised"),
         Case("401 Cloudflare-Access", FinanzasResponse(401, "", wwwAuthenticate = "Cloudflare-Access resource_metadata=x"), "AccessNotAuthorised"),
         // The one wait, in both of its shapes: finanzas' JSON with Retry-After, and the tunnel's plain text without one.
@@ -58,11 +62,14 @@ class FinanzasReadErrorsTest {
         Case("429 plain text, no header", FinanzasResponse(429, Fixtures.text("error-429-too-many-requests-sintetico.txt")), "wait 60"),
         Case("429 with a shorter wait", FinanzasResponse(429, "", 7), "wait 7"),
         Case("429 whose body says unauthorized", FinanzasResponse(429, """{"ok":false,"error":"unauthorized"}""", 60), "wait 60"),
-        // finanzas failing: a 503 with either code, and its 500. Busy, so the page offers to come back later.
+        // finanzas failing: a 503 with either code, and only that. Busy, so the page offers to come back later.
         Case("503 database_busy", FinanzasResponse(503, Fixtures.text("error-503-database-busy-sintetico.json")), "Busy"),
         Case("503 tokens_busy", FinanzasResponse(503, Fixtures.text("error-503-tokens-busy-sintetico.json")), "Busy"),
         Case("503 plain text", FinanzasResponse(503, "Service Unavailable"), "Busy"),
-        Case("500 internal error", FinanzasResponse(500, Fixtures.text("error-500-internal-error-sintetico.json")), "Busy"),
+        // KN-37's table (S5) puts a 500 under «el resto», and its version call maps exactly that to `Unreadable`: the read
+        // client says the same thing with its own word for it. Not Busy — Busy is the one retryable answer finanzas gives.
+        Case("500 internal error", FinanzasResponse(500, Fixtures.text("error-500-internal-error-sintetico.json")), "NotUnderstood"),
+        Case("500 with an empty body", FinanzasResponse(500, ""), "NotUnderstood"),
         // The app's own sentence for a parameter finanzas refused: never the server's English text, which is not kept.
         Case("400 malformed mes", FinanzasResponse(400, Fixtures.text("error-400-mes-sintetico.json")), "ParameterRefused"),
         // A read path that is not there, or does not take a GET: finanzas answered something this app does not understand.

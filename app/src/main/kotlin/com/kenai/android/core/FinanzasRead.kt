@@ -82,7 +82,9 @@ class FinanzasRead(private val transport: FinanzasReadTransport) {
     /**
      * One read, one answer: the transport is called exactly once and [FinanzasReadErrors] decides what came back. Only a
      * `200` is decoded, and then through [FinanzasBody.data], the envelope rule KN-37 already tested — the cap, the nesting
-     * scan and `ok` being the JSON boolean `true` are read there, so this route cannot read a different envelope.
+     * scan and `ok` being the JSON boolean `true` are read there, so this route cannot read a different envelope. A read
+     * passes its own cap ([FinanzasBody.MAX_READ_BYTES]): a month is answered whole, and the version call's 64 KiB would
+     * refuse an ordinary month as «no se entiende».
      */
     private fun <T : Any> read(
         base: FinanzasBaseUrl,
@@ -90,7 +92,7 @@ class FinanzasRead(private val transport: FinanzasReadTransport) {
         path: String,
         decode: (org.json.JSONObject) -> T?,
     ): FinanzasReadResult<T> = try {
-        FinanzasReadErrors.of(transport.get(base, credentials, path)) { FinanzasBody.data(it)?.let(decode) }
+        FinanzasReadErrors.of(transport.get(base, credentials, path)) { FinanzasBody.data(it, FinanzasBody.MAX_READ_BYTES)?.let(decode) }
     } catch (_: IOException) {
         FinanzasReadResult.Offline
     } catch (_: IllegalArgumentException) {
