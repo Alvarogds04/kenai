@@ -50,20 +50,13 @@ class FinanzasPlanReadTest {
     private val nullable = setOf(
         "latestDataMonth",
         "goal.metaCents",
-        "essential.tier",
-        "essential.categories[].tier",
-        "nonEssential.flexible.tier",
-        "nonEssential.prescindible.tier",
-        "nonEssential.prescindible.categories[].tier",
         "unclassified.tier",
         "unclassified.categories[].tier",
         "result.distanceToGoalCents",
         "priorityDebts.endDate",
         "priorityDebts.monthlyToClearByEndDateCents",
         "priorityDebts.priorityDebtLine",
-        "cuts.lines[].tier",
         "pace.roomPerDayCents",
-        "projection.months[].month",
         "projection.months[].distanceToGoalCents",
         "projection.totals.distanceToGoalCents",
         "openQuestions[].amountCents",
@@ -86,15 +79,31 @@ class FinanzasPlanReadTest {
         }
     }
 
+    /**
+     * The object the key at [path] lives in, so removing it and replacing it walk the same [path] spelling: `.` descends and
+     * `[]` takes the first element of an array of objects.
+     */
+    private fun holder(body: JSONObject, path: String): Pair<JSONObject, String> {
+        var node = body.getJSONObject("data")
+        for (part in path.split('.').dropLast(1)) {
+            node = if (part.endsWith("[]")) node.getJSONArray(part.removeSuffix("[]")).getJSONObject(0) else node.getJSONObject(part)
+        }
+        return node to path.substringAfterLast('.')
+    }
+
     /** The fixture with the key at [path] removed: the answer without it, everything else as the bytes carry it. */
     private fun without(fixture: String, path: String): String {
         val body = JSONObject(Fixtures.text(fixture))
-        val parts = path.split('.')
-        var node = body.getJSONObject("data")
-        for (part in parts.dropLast(1)) {
-            node = if (part.endsWith("[]")) node.getJSONArray(part.removeSuffix("[]")).getJSONObject(0) else node.getJSONObject(part)
-        }
-        node.remove(parts.last())
+        val (node, key) = holder(body, path)
+        node.remove(key)
+        return body.toString()
+    }
+
+    /** The fixture with the value at [path] replaced: one value changed, everything else as the bytes carry it. */
+    private fun changed(fixture: String, path: String, value: Any): String {
+        val body = JSONObject(Fixtures.text(fixture))
+        val (node, key) = holder(body, path)
+        node.put(key, value)
         return body.toString()
     }
 
@@ -200,27 +209,23 @@ class FinanzasPlanReadTest {
         // share ONE shape (19 figures), so the same decoder is used twice and the samples tell them apart (totals 1000000
         // against the first month's 250000). The mutation proof of this unit swaps exactly that.
         val plan = plan()
-        val march = plan.projection.months.first()
-        assertEquals(listOf("2026-03", "2026-04", "2026-05", "2026-06"), plan.projection.months.map { it.month })
-        assertEquals(250000L, march.incomeCents)
-        assertEquals(83500L, march.fixedCents)
-        assertEquals(36500L, march.essentialVariableCents)
-        assertEquals(12000L, march.oneOffCents)
-        assertEquals(120000L, march.metaCents)
-        assertEquals(120000L, march.reservedCents)
-        assertEquals(-2000L, march.roomCents)
-        assertEquals(21000L, march.habitualNonEssentialCents)
-        assertEquals(-23000L, march.shortfallCents)
-        assertEquals(11000L, march.remainingNonEssentialCents)
-        assertEquals(0L, march.debtDueCents)
-        assertEquals(13000L, march.gapCents)
-        assertEquals(107000L, march.optimisticSavingCents)
-        assertEquals(1950L, march.unclassifiedMedianCents)
-        assertEquals(105050L, march.possibleSavingCents)
-        assertEquals(-2000L, march.freeBeforeSpendingCents)
-        assertEquals(-23000L, march.noCutOutcomeCents)
-        assertEquals(-13000L, march.withCutsOutcomeCents)
-        assertEquals(14950L, march.distanceToGoalCents)
+        // T4: EVERY month's EVERY figure, read from the bytes. Months 2-4 carry the same numbers as each other and, unlike
+        // month 1, not one negative figure, so a decoder that shifted or re-signed a month after the first would still pass a
+        // test that looked only at `months.first()`.
+        assertEquals(
+            listOf(
+                listOf("2026-03", 250000L, 83500L, 36500L, 12000L, 120000L, 120000L, -2000L, 21000L, -23000L, 11000L, 0L, 13000L, 107000L, 1950L, 105050L, -2000L, -23000L, -13000L, 14950L),
+                listOf("2026-04", 250000L, 83500L, 36500L, 0L, 120000L, 120000L, 10000L, 21000L, -11000L, 11000L, 0L, 1000L, 119000L, 1950L, 117050L, 10000L, -11000L, -1000L, 2950L),
+                listOf("2026-05", 250000L, 83500L, 36500L, 0L, 120000L, 120000L, 10000L, 21000L, -11000L, 11000L, 0L, 1000L, 119000L, 1950L, 117050L, 10000L, -11000L, -1000L, 2950L),
+                listOf("2026-06", 250000L, 83500L, 36500L, 0L, 120000L, 120000L, 10000L, 21000L, -11000L, 11000L, 0L, 1000L, 119000L, 1950L, 117050L, 10000L, -11000L, -1000L, 2950L),
+            ),
+            plan.projection.months.map { m ->
+                listOf(m.month, m.incomeCents, m.fixedCents, m.essentialVariableCents, m.oneOffCents, m.metaCents,
+                    m.reservedCents, m.roomCents, m.habitualNonEssentialCents, m.shortfallCents, m.remainingNonEssentialCents,
+                    m.debtDueCents, m.gapCents, m.optimisticSavingCents, m.unclassifiedMedianCents, m.possibleSavingCents,
+                    m.freeBeforeSpendingCents, m.noCutOutcomeCents, m.withCutsOutcomeCents, m.distanceToGoalCents)
+            },
+        )
         val totals = plan.projection.totals
         assertEquals(1000000L, totals.incomeCents)
         assertEquals(334000L, totals.fixedCents)
@@ -328,7 +333,8 @@ class FinanzasPlanReadTest {
     @Test fun everyRequiredKeyOfThePlanTreeIsRequiredAndItsAbsenceIsNeverAZero() {
         // The list is the code's, taken from the samples' own key paths: for each key of each tree — root, every nested object
         // and the first element of every array of objects — the key is removed and the whole answer must be `NotUnderstood`,
-        // except the 16 paths that are documented nullable, which must still load (and whose nulls the test above pins).
+        // except the paths of the document's null table (`nullable` above), which must still load. The tests below pin that
+        // list to the table and pin its nulls, so no key is excused that the document does not excuse.
         for (fixture in listOf("plan.json", "empty-db-plan.json")) {
             val all = mutableListOf<String>()
             paths(JSONObject(Fixtures.text(fixture)).getJSONObject("data"), "", all)
@@ -451,5 +457,105 @@ class FinanzasPlanReadTest {
         assertFalse("no month and no flag", transport.path!!.contains("mes"))
         assertEquals("one read per action, no retry, no timer (S8)", 1, transport.calls)
         assertEquals(credentials, transport.credentials)
+    }
+
+    @Test fun everyNullablePathRefusesAWrongTypedValueInsteadOfReadingItAsNull() {
+        // T1: the tri-state rule over EVERY nullable path of the tree, not over a handful. A present value of the wrong type is
+        // refused — malformed money must never be drawn as «desconocido» — while an explicit JSON `null` is still an answer.
+        val wrong = listOf(
+            "latestDataMonth" to 202604,
+            "goal.metaCents" to "120000",
+            "unclassified.tier" to 3,
+            "unclassified.categories[].tier" to true,
+            "result.distanceToGoalCents" to "-2000",
+            "priorityDebts.endDate" to 20270630,
+            "priorityDebts.monthlyToClearByEndDateCents" to 3125.5,
+            "priorityDebts.priorityDebtLine" to "sin deuda",
+            "pace.roomPerDayCents" to "null",
+            "projection.months[].distanceToGoalCents" to 14950.5,
+            "projection.totals.distanceToGoalCents" to false,
+            "openQuestions[].amountCents" to "83500",
+            "openQuestions[].detail" to 5,
+            "answers.metaIncludesSavings" to true,
+            "answers.payrollCycle" to "3",
+            "answers.extraIncome" to JSONObject(),
+        )
+        assertEquals("one row per documented nullable path", nullable.size, wrong.size)
+        for ((path, value) in wrong) assertEquals(path, FinanzasReadResult.NotUnderstood, answer(changed("plan.json", path, value)))
+        for (path in nullable) {
+            val result = answer(changed("plan.json", path, JSONObject.NULL))
+            assertTrue("$path: an explicit null is an answer, not a refusal", result is FinanzasReadResult.Loaded)
+        }
+    }
+
+    @Test fun theExcuseListOfTheRequiredKeyTableIsTheDocumentsNullTableAndNothingElse() {
+        // T2: the required-key table above excuses a path only when the document's null table names it, and the table names
+        // exactly sixteen. The seven paths that used to be excused here have their own reading now, so they are asserted
+        // REQUIRED in both of their unreadable forms: absent, and JSON `null`.
+        assertEquals("the document's null table, and nothing else", 16, nullable.size)
+        val nowRequired = listOf(
+            "essential.tier",
+            "essential.categories[].tier",
+            "nonEssential.flexible.tier",
+            "nonEssential.prescindible.tier",
+            "nonEssential.prescindible.categories[].tier",
+            "cuts.lines[].tier",
+            "projection.months[].month",
+        )
+        for (path in nowRequired) {
+            assertEquals("$path: absent is no answer", FinanzasReadResult.NotUnderstood, answer(without("plan.json", path)))
+            assertEquals("$path: `null` is no answer either", FinanzasReadResult.NotUnderstood, answer(changed("plan.json", path, JSONObject.NULL)))
+        }
+    }
+
+    @Test fun thePlanMonthSourceHasThreeExactWordsAndEveryVariantOfThemStaysUnknown() {
+        // T3: `meta` is the plan's third word and NO sample carries it — `/plan` is asked without `mes` and finanzas then
+        // answers the goal's start month (L5) — so the variant is built here from the sample's bytes and the fixtures stay
+        // byte-equal copies. The vocabularies are exact: a capitalised or accented spelling is a word this build does not
+        // know, kept as `Unknown(raw)`, never defaulted to a known case.
+        assertEquals(FinanzasPlanMonthSource.Meta, plan(patched({ data -> data.put("monthSource", "meta") })).monthSource)
+        assertEquals(FinanzasPlanMonthSource.Defecto, plan(Fixtures.text("empty-db-plan.json")).monthSource)
+        assertEquals("Meta", plan(patched({ data -> data.put("monthSource", "Meta") })).monthSource, FinanzasPlanMonthSource.Unknown("Meta"))
+        assertEquals(FinanzasPlanMonthSource.Unknown("EXPLÍCITO"), plan(patched({ data -> data.put("monthSource", "EXPLÍCITO") })).monthSource)
+        fun capped(word: String): FinanzasCapSource = plan(
+            patched({ data -> data.getJSONObject("cuts").getJSONArray("lines").getJSONObject(0).put("capSource", word) }),
+        ).cuts.lines.first().capSource
+        // D3: `propuesto` and `elegido` are the whole closed set the README documents, and only those two exact words are known.
+        assertEquals(FinanzasCapSource.Propuesto, capped("propuesto"))
+        assertEquals(FinanzasCapSource.Elegido, capped("elegido"))
+        assertEquals(FinanzasCapSource.Unknown("PROPUESTO"), capped("PROPUESTO"))
+        val tiered = plan(
+            patched({ data ->
+                data.getJSONObject("essential").put("tier", "Esencial")
+                data.getJSONObject("essential").getJSONArray("categories").getJSONObject(0).put("tier", "flexible")
+            }),
+        )
+        assertEquals(FinanzasTier.Unknown("Esencial"), tiered.essential.tier)
+        assertEquals(FinanzasTier.Flexible, tiered.essential.categories.single().tier)
+    }
+
+    @Test fun theWarningsTheAssumptionsAndTheFixedLinesKeepTheOrderOfTheBytes() {
+        // T4: an array keeps the answer's order (the additive rule protects the object keys; a list IS the order). The first
+        // warning is the base-months one and the second the months without data; the assumptions keep their three subjects;
+        // `cuts.fixedBySize` arrives sorted by size and is never re-sorted here.
+        val plan = plan()
+        assertTrue(plan.warnings[0].startsWith("solo hay 2 mes(es) completo(s) antes de 2026-03"))
+        assertTrue(plan.warnings[1].startsWith("meses sin datos en el historial: 2026-05, 2026-06"))
+        assertTrue(plan.assumptions[0].startsWith("El plan no aplica subida estacional"))
+        assertTrue(plan.assumptions[1].startsWith("En las tarjetas manda la deuda declarada"))
+        assertTrue(plan.assumptions[2].startsWith("Los traspasos a terceros"))
+        assertEquals(
+            listOf("Vivienda de ejemplo" to 70000L, "Acreedor de ejemplo A" to 9000L, "Acreedor de ejemplo B" to 4500L),
+            plan.cuts.fixedBySize.map { it.label to it.amountCents },
+        )
+    }
+
+    @Test fun theThreeAnswersDecodeIntoTheirOwnFieldsAndNeverIntoEachOthers() {
+        // T5: both samples answer the three with `null`, so two of them swapped would pass every test above. The variant is
+        // built here with three distinct numbers (the document allows a numeric answer) and each lands in its own field.
+        val answered = plan(changed("plan.json", "answers", JSONObject("""{"metaIncludesSavings":11,"payrollCycle":22,"extraIncome":33}""")))
+        assertEquals(11L, answered.answers.metaIncludesSavings)
+        assertEquals(22L, answered.answers.payrollCycle)
+        assertEquals(33L, answered.answers.extraIncome)
     }
 }

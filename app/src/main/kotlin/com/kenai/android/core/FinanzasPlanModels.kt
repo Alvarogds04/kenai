@@ -45,13 +45,19 @@ sealed interface FinanzasTier {
     }
 }
 
-/** Where a cut's cap came from; `elegido` is the only value any sample carries, so every other word is kept as [Unknown]. */
+/**
+ * Where a cut's cap came from: `propuesto` (the plan's own proposal) and `elegido` (a cap the owner chose) are the whole
+ * closed set the answer documents. Any other word — a capitalised or accented spelling included — is kept as [Unknown],
+ * never defaulted to a known case.
+ */
 sealed interface FinanzasCapSource {
+    data object Propuesto : FinanzasCapSource
     data object Elegido : FinanzasCapSource
     data class Unknown(val raw: String) : FinanzasCapSource
 
     companion object {
         fun of(raw: String): FinanzasCapSource = when (raw) {
+            "propuesto" -> Propuesto
             "elegido" -> Elegido
             else -> Unknown(raw)
         }
@@ -189,9 +195,10 @@ data class FinanzasPlanCuts(
 data class FinanzasPlanPace(val days: Long, val roomPerDayCents: Long?, val habitualPerDayCents: Long)
 
 /**
- * One projected row: `projection.months[]` and `projection.totals` answer the same nineteen figures, so they share one type
- * and one decoder — and that is exactly why the level matters: the totals are the SUM of the months and reading one for the
- * other would show a real figure of the wrong scope. [month] is the row's month, `null` on `totals` (which carries none).
+ * One projected row: `projection.months[]` and `projection.totals` answer the same figures, so they share one type and one
+ * decoder — and that is exactly why the level matters: the totals are the SUM of the months and reading one for the other
+ * would show a real figure of the wrong scope. [month] is the row's own month: REQUIRED on every row of `months[]` and
+ * `null` only on `totals`, which carries no month at all.
  */
 data class FinanzasPlanProjectionRow(
     val month: String?,
@@ -309,9 +316,9 @@ object FinanzasPlanDecode {
         val goal = data.optJSONObject("goal")?.let(::goal) ?: return null
         val income = data.optJSONObject("income")?.let(::income) ?: return null
         val fixed = data.optJSONObject("fixed")?.let(::fixed) ?: return null
-        val essential = data.optJSONObject("essential")?.let(::tierBlock) ?: return null
+        val essential = data.optJSONObject("essential")?.let { tierBlock(it, nullableTier = false) } ?: return null
         val nonEssential = data.optJSONObject("nonEssential")?.let(::nonEssential) ?: return null
-        val unclassified = data.optJSONObject("unclassified")?.let(::tierBlock) ?: return null
+        val unclassified = data.optJSONObject("unclassified")?.let { tierBlock(it, nullableTier = true) } ?: return null
         val excluded = data.optJSONObject("excluded")?.let(::excluded) ?: return null
         val oneOffs = data.optJSONObject("oneOffs")?.let(::oneOffs) ?: return null
         val result = data.optJSONObject("result")?.let(::result) ?: return null
@@ -402,29 +409,41 @@ object FinanzasPlanDecode {
         )
     }
 
-    private fun categoryLine(node: JSONObject): FinanzasPlanCategoryLine? {
-        if (!node.optionalFits("tier", ::isText)) return null
+    /**
+     * One category of a block. D2: the answer's `tier` is a string on the NAMED blocks and on their categories, and the
+     * document's null table makes `unclassified` alone nullable — so the same shape is read two ways, and on a named block an
+     * absent, `null` or non-string tier refuses the whole plan instead of leaving the category without the tier it has.
+     */
+    private fun categoryLine(node: JSONObject, nullableTier: Boolean): FinanzasPlanCategoryLine? {
+        val tier = if (nullableTier) {
+            if (!node.optionalFits("tier", ::isText)) return null
+            node.text("tier")?.let(FinanzasTier::of)
+        } else node.text("tier")?.let(FinanzasTier::of) ?: return null
         return FinanzasPlanCategoryLine(
                 category = node.text("category") ?: return null,
-                tier = node.text("tier")?.let(FinanzasTier::of),
+                tier = tier,
                 habitualCents = node.integer("habitualCents") ?: return null,
                 months = node.rows("months", ::monthAmount) ?: return null,
         )
     }
 
-    private fun tierBlock(node: JSONObject): FinanzasPlanTierBlock? {
-        if (!node.optionalFits("tier", ::isText)) return null
+    /** One `{ tier, categories, totalCents }` block, with [categoryLine]'s two readings of `tier`. */
+    private fun tierBlock(node: JSONObject, nullableTier: Boolean): FinanzasPlanTierBlock? {
+        val tier = if (nullableTier) {
+            if (!node.optionalFits("tier", ::isText)) return null
+            node.text("tier")?.let(FinanzasTier::of)
+        } else node.text("tier")?.let(FinanzasTier::of) ?: return null
         return FinanzasPlanTierBlock(
-                tier = node.text("tier")?.let(FinanzasTier::of),
-                categories = node.rows("categories", ::categoryLine) ?: return null,
+                tier = tier,
+                categories = node.rows("categories") { categoryLine(it, nullableTier) } ?: return null,
                 totalCents = node.integer("totalCents") ?: return null,
         )
     }
 
     private fun nonEssential(node: JSONObject): FinanzasPlanNonEssential? {
         return FinanzasPlanNonEssential(
-            flexible = node.optJSONObject("flexible")?.let(::tierBlock) ?: return null,
-            prescindible = node.optJSONObject("prescindible")?.let(::tierBlock) ?: return null,
+            flexible = node.optJSONObject("flexible")?.let { tierBlock(it, nullableTier = false) } ?: return null,
+            prescindible = node.optJSONObject("prescindible")?.let { tierBlock(it, nullableTier = false) } ?: return null,
             totalCents = node.integer("totalCents") ?: return null,
         )
     }
@@ -486,10 +505,10 @@ object FinanzasPlanDecode {
     }
 
     private fun cutLine(node: JSONObject): FinanzasPlanCutLine? {
-        if (!node.optionalFits("tier", ::isText)) return null
         return FinanzasPlanCutLine(
                 category = node.text("category") ?: return null,
-                tier = node.text("tier")?.let(FinanzasTier::of),
+                // D2: a cut line's tier is a string like the named blocks'; `unclassified` is not a cut.
+                tier = node.text("tier")?.let(FinanzasTier::of) ?: return null,
                 habitualCents = node.integer("habitualCents") ?: return null,
                 capCents = node.integer("capCents") ?: return null,
                 capSource = FinanzasCapSource.of(node.text("capSource") ?: return null),
@@ -525,16 +544,25 @@ object FinanzasPlanDecode {
 
     private fun projection(node: JSONObject): FinanzasPlanProjection? {
         return FinanzasPlanProjection(
-            months = node.rows("months", ::projectionRow) ?: return null,
-            totals = node.optJSONObject("totals")?.let(::projectionRow) ?: return null,
+            months = node.rows("months", ::monthRow) ?: return null,
+            totals = node.optJSONObject("totals")?.let { projectionRow(it, month = null) } ?: return null,
         )
     }
 
-    private fun projectionRow(node: JSONObject): FinanzasPlanProjectionRow? {
-        if (!node.optionalFits("month", ::isText)) return null
+    /**
+     * D1: a row of `projection.months[]` REQUIRES its month — the answer never sends a month row without one, so an absent,
+     * `null` or non-string month is no answer at all rather than a row dated «desconocido» under a row that has a date. The
+     * shared row decoder still serves `totals`, which carries no month: there the level has no month and never checks one.
+     */
+    private fun monthRow(node: JSONObject): FinanzasPlanProjectionRow? {
+        val month = node.text("month") ?: return null
+        return projectionRow(node, month)
+    }
+
+    private fun projectionRow(node: JSONObject, month: String?): FinanzasPlanProjectionRow? {
         if (!node.optionalFits("distanceToGoalCents", ::isInteger)) return null
         return FinanzasPlanProjectionRow(
-                month = node.text("month"),
+                month = month,
                 incomeCents = node.integer("incomeCents") ?: return null,
                 fixedCents = node.integer("fixedCents") ?: return null,
                 essentialVariableCents = node.integer("essentialVariableCents") ?: return null,
