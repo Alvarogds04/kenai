@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +37,7 @@ import com.kenai.android.core.TypeScale
  * **Nothing is decided, computed or formatted here.** Every word on the page comes from the view; a figure arrives already
  * written by [com.kenai.android.core.FinanzasFormat] and is drawn exactly as it arrived, so the drawing layer cannot show a
  * number the pure layer's tests never saw. [FinanzasTone] and [FinanzasSeverity] are the only two hints the view gives this
- * layer, and they map to the app's own colours ([toneColour], [MessagePage]): no colour, type step, gap or radius is invented
+ * layer, and they map to the app's own colours ([toneColour], [MessagePanel]): no colour, type step, gap or radius is invented
  * here — every one comes from [tokens], [TypeScale] and [Spacing], exactly as the connect page and the licences page draw theirs.
  *
  * **Nothing lives here between draws.** The page holds no state: no remembered value, no saved state, no cache, no log, so a
@@ -52,32 +53,42 @@ import com.kenai.android.core.TypeScale
  * never take away the way to choose another month. What is typed goes to [onChooseMonth] as it is — the model validates it, and
  * the page says so in its own sentence (S7) — and the month the page is about is still on the page twice over: in the view's own
  * title and in the field's value.
+ *
+ * **One column, and the field is one keyed item of it** (R3-001, the native review's advisory). Every kind of view is drawn
+ * into ONE [LazyColumn] — the heading, then the field under [MONTH_FIELD_KEY] when this page chooses a month, then the page's
+ * own items, emitted by [rowsOf] or [messageOf]. The field's text is a plain `remember(month)`, deliberately NOT saved, so its
+ * composition is the whole of its memory: a column per kind of view re-made it on every Rows→Message switch (a mistyped month
+ * answers a message; every read passes through one) and re-seeded the text from a month that had not changed.
  */
 @Composable
 fun FinanzasListScreen(view: FinanzasPageView, month: FinanzasMonth?, onChooseMonth: ((String) -> Unit)?, onBack: () -> Unit) {
-    when (view) {
-        is FinanzasPageView.Rows -> RowsPage(view, month, onChooseMonth, onBack)
-        is FinanzasPageView.Message -> MessagePage(view, month, onChooseMonth, onBack)
+    val title = when (view) {
+        is FinanzasPageView.Rows -> view.title
+        is FinanzasPageView.Message -> NO_TITLE
     }
-}
-
-/**
- * The list a page shows: its title and the way back, the month field when this page chooses one, the column names once, one
- * panel per row, and the page's one note under the list when it has one. The rows are drawn in the order the answer carried them
- * (the newest movement first, the months as `/meses` listed them) and are never re-sorted, grouped or reconciled here.
- */
-@Composable
-private fun RowsPage(view: FinanzasPageView.Rows, month: FinanzasMonth?, onChooseMonth: ((String) -> Unit)?, onBack: () -> Unit) {
+    // ONE column for every kind of view, the field ONE item of it under ONE key: the composition holding what the owner typed
+    // is the same one when a Rows view becomes a Message view, so its remember(month) is never re-made (R3-001).
     LazyColumn(
         Modifier.padding(horizontal = Gutter), contentPadding = PaddingValues(bottom = BarClearance),
         verticalArrangement = Arrangement.spacedBy(Gap),
     ) {
-        item { ScreenTitle(view.title, onBack) }
-        onChooseMonth?.let { choose -> item { FinanzasMonthField(month, choose) } }
-        if (view.header.isNotEmpty()) item { ColumnNames(view.header) }
-        items(view.rows) { row -> RowPanel(row) }
-        view.note?.let { note -> item { NoteSentence(note) } }
+        item { ScreenTitle(title, onBack) }
+        if (onChooseMonth != null) item(key = MONTH_FIELD_KEY) { FinanzasMonthField(month, onChooseMonth) }
+        when (view) {
+            is FinanzasPageView.Rows -> rowsOf(view)
+            is FinanzasPageView.Message -> messageOf(view)
+        }
     }
+}
+
+/**
+ * The rows page's own items, emitted into that one column: the column names once, one panel per row, and the page's one note.
+ * The rows keep the order the answer carried them in (the newest movement first, the months as `/meses` listed them).
+ */
+private fun LazyListScope.rowsOf(view: FinanzasPageView.Rows) {
+    if (view.header.isNotEmpty()) item { ColumnNames(view.header) }
+    items(view.rows) { row -> RowPanel(row) }
+    view.note?.let { note -> item { NoteSentence(note) } }
 }
 
 /** The column names the page's lines use, in the page's own order, in the faint tone: the view's words, joined by a mark. */
@@ -126,37 +137,32 @@ private fun NoteSentence(note: String) {
 }
 
 /**
+ * The message page's own item, emitted into that same column: the one sentence the view carries, with the back button the
+ * shell draws above it ([FinanzasPageView.Message] holds no title, and none is invented here). A page that chooses its month
+ * still draws the field above this sentence, which is exactly what a `BadMonth` needs.
+ */
+private fun LazyListScope.messageOf(message: FinanzasPageView.Message) {
+    item { MessagePanel(message) }
+}
+
+/**
  * A page with no rows to draw: one sentence and the severity's own colour. [FinanzasSeverity.PROGRESS] is a read on its way —
  * the app's ordinary text tone with the faint dot the connect page draws when it has nothing to report, because nothing went
  * wrong — and [FinanzasSeverity.WARNING] is every other sentence a page has to say (a missing key, a bad month, an answer that
  * does not add up, a failed read): the palette's busy amber and the app's danger colour, as the connect page writes a failed
  * outcome.
- *
- * This kind of view carries no title ([FinanzasPageView.Message] holds the sentence and its severity and nothing else), so the
- * bar draws the app's own back button without a title rather than a title invented here: leaving a page that has nothing to
- * show is never something the owner has to guess at. The month field IS drawn above the sentence when this page chooses its
- * month: a `BadMonth` sentence is exactly the case where the way to type another month matters most.
  */
 @Composable
-private fun MessagePage(message: FinanzasPageView.Message, month: FinanzasMonth?, onChooseMonth: ((String) -> Unit)?, onBack: () -> Unit) {
+private fun MessagePanel(message: FinanzasPageView.Message) {
     val t = tokens()
     val warning = message.severity == FinanzasSeverity.WARNING
-    LazyColumn(
-        Modifier.padding(horizontal = Gutter), contentPadding = PaddingValues(bottom = BarClearance),
-        verticalArrangement = Arrangement.spacedBy(Gap),
-    ) {
-        item { ScreenTitle(NO_TITLE, onBack) }
-        onChooseMonth?.let { choose -> item { FinanzasMonthField(month, choose) } }
-        item {
-            Panel {
-                Row(
-                    Modifier.padding(Spacing.INSIDE.dp).semantics(mergeDescendants = true) {},
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.GAP.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    StateDot(Color(if (warning) StatusPalette.BUSY else t.textFaint))
-                    Text(message.text, Modifier.weight(1f), style = TypeScale.BODY.style((if (warning) t.danger else t.text).c()))
-                }
-            }
+    Panel {
+        Row(
+            Modifier.padding(Spacing.INSIDE.dp).semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(Spacing.GAP.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StateDot(Color(if (warning) StatusPalette.BUSY else t.textFaint))
+            Text(message.text, Modifier.weight(1f), style = TypeScale.BODY.style((if (warning) t.danger else t.text).c()))
         }
     }
 }
@@ -186,3 +192,10 @@ private const val VALUE_SHARE = 3f
 
 /** A page whose view carries no title draws the way back alone, in the app's bar: no title of this layer's own is invented. */
 private const val NO_TITLE = ""
+
+/**
+ * The key the month field is drawn under in the one column: a saveable value naming its slot, so the composition with the typed
+ * text is kept when the items under it change (R3-001). A number, because a key is never drawn and this file types no words;
+ * one constant, so the two kinds of view cannot drift into two slots. The text is still only the field's `remember(month)`.
+ */
+private const val MONTH_FIELD_KEY = 1

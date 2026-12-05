@@ -15,14 +15,20 @@ import org.junit.Test
  * in the drawing; the month they are about is chosen through ONE reusable field that movimientos and the dashboard share.
  *
  * There is no Robolectric and no `androidTest` in this app, so Compose cannot run in a JVM test: this class reads the SOURCE,
- * the way the repo's other UI guards do (`FinanzasSecretsTest`, `FinanzasNavigationTest`, `NeutralSpanishTest`). What it proves
- * is the half a JVM can prove — that the page draws every field of every view it can be handed (the fields are read by
- * REFLECTION, so a field added to the view later fails HERE instead of being silently not drawn), that no figure is computed,
- * kept or logged, that nothing is remembered across a rotation, that no word is typed into the drawing (the field's two words
- * are the catalogue's and this class reads them from it), that the field hands the typed text over AS IT IS instead of
- * validating it, and that a page that does not choose a month cannot draw the field. What it cannot prove — layout, scrolling,
- * recomposition, focus and the keyboard, an IME that appends a space, the TalkBack order, glyph rendering, rotation, a page
- * that does not fit a small screen — is named in the unit's report and stays UNVERIFIED on device.
+ * the way the repo's other UI guards do (`FinanzasSecretsTest`, `FinanzasNavigationTest`, `NeutralSpanishTest`). **A source scan
+ * cannot compose, lay out or recompose anything**, so every claim below is a claim about the code and no larger than that.
+ *
+ * What it proves is the half a JVM can prove — that every field of every view it can be handed is REFERENCED by the page's
+ * code (comments and string literals removed first; the fields are read by REFLECTION, so a field added later fails HERE instead
+ * of being silently forgotten — but a reference is not a drawing), that the page is ONE scrolling column with ONE keyed
+ * month-field item so the composition holding the typed text is the same one across a Rows/Message switch (R3-001), that no
+ * figure is computed, kept or logged, that nothing is remembered across a rotation, that no word is typed into the drawing, that
+ * the field hands the typed text over AS IT IS, and that a page that does not choose a month cannot draw the field.
+ *
+ * **What no test here proves:** that the text really survives a Rows→Message switch, or a scroll out of the viewport. Only a
+ * Compose UI test on a device (or Robolectric with Compose, which this app has neither of) could observe the field keeping its
+ * characters; the structural claims below are the proxy for it. Layout, scrolling, focus, the keyboard and an IME that appends a
+ * space, the TalkBack order, glyph rendering, rotation and a page that does not fit a small screen are equally unprovable here.
  */
 class FinanzasListScreenTest {
     private val pagePath = "src/main/kotlin/com/kenai/android/ui/FinanzasListScreen.kt"
@@ -36,15 +42,28 @@ class FinanzasListScreenTest {
         .filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("//") || it.trimStart().startsWith("/*") }
         .joinToString("\n")
 
+    /** [code] with every comment and every string literal gone: a field named only in prose, or inside a literal, is no reference. */
+    private fun bareCode(code: String): String {
+        val noLiterals = Regex("\"([^\"\\\\]|\\\\.)*\"").replace(code, "\"\"")
+        val noBlockComments = Regex("(?s)/\\*.*?\\*/").replace(noLiterals, "")
+        return noBlockComments.lines().joinToString("\n") { line -> line.substringBefore("//") }
+    }
+
     private val page = codeOf(pageText)
     private val field = codeOf(fieldText)
+
+    /** The page without comments or literals: what a claim about a REFERENCE is allowed to read. */
+    private val pageBare = bareCode(pageText)
+
+    /** The shell composable's own body — the ONE column every kind of view is drawn into — from its signature to the next one. */
+    private val shell = page.substringAfter("fun FinanzasListScreen(").substringBefore("\nprivate fun ")
 
     /** The two drawing files of this unit, named so a failure says which one it is about. */
     private val sources = listOf(pagePath to (pageText to page), fieldPath to (fieldText to field))
 
     /**
-     * The view a page can be handed, and the NAME its fields are drawn under in the file: one entry per kind, so a field read
-     * by reflection is traced to the property access the page really draws (`view.title`, `line.tone`, `row.lines` …).
+     * The view a page can be handed, and the NAME its fields are referenced under in the file: one entry per kind, so a field
+     * read by reflection is traced to a property access (`view.title`, `line.tone`, `row.lines` …) — a REFERENCE, not a drawing.
      */
     private val drawn = listOf(
         FinanzasPageView.Rows::class.java to "view",
@@ -57,17 +76,23 @@ class FinanzasListScreenTest {
     private fun letteredLiterals(code: String): List<String> =
         Regex("\"([^\"\\\\]|\\\\.)*\"").findAll(code).map { it.value }.filter { literal -> literal.any { it.isLetter() } }.toList()
 
-    @Test fun everyFieldOfEveryViewIsDrawnSoAFieldAddedLaterCannotBeForgottenSilently() {
+    /**
+     * Every field of every kind of view is REFERENCED by the page's code. **Not drawn** (advisory R2-001): a field read and then
+     * discarded, used only in a condition, or reached through another property satisfies it just the same, because a source scan
+     * cannot see a frame. What it does kill is a field named only in a comment or inside a string literal, which is why the
+     * search runs on [pageBare]. A device UI test remains the only thing that could prove the drawing.
+     */
+    @Test fun everyFieldOfEveryViewIsReferencedByThePageSoAFieldAddedLaterCannotBeForgottenSilently() {
         for ((type, alias) in drawn) {
             // The Compose compiler adds a `$stable` field to a stable data class; a Kotlin property cannot carry a `$`, so the
-            // fields the page has to draw are exactly its plain identifiers.
+            // fields the page has to reference are exactly its plain identifiers.
             val fields = type.declaredFields.filterNot { it.isSynthetic }.map { it.name }
                 .filter { name -> !name.contains('$') && Character.isJavaIdentifierStart(name.first()) }.sorted()
-            assertTrue("$type carries the fields the page has to draw", fields.isNotEmpty())
+            assertTrue("$type carries the fields the page has to reference", fields.isNotEmpty())
             for (name in fields) {
                 assertTrue(
-                    "$type.$name is not drawn: the page draws every field of the view it is handed, as «$alias.$name»",
-                    page.contains("$alias.$name"),
+                    "$type.$name is not referenced by the page's code (comments and literals excluded), as «$alias.$name»",
+                    pageBare.contains("$alias.$name"),
                 )
             }
         }
@@ -188,22 +213,66 @@ class FinanzasListScreenTest {
         }
     }
 
-    @Test fun thePageDrawsTheFieldOnlyWhenAPageChoosesItsMonth() {
-        // S11/Q10: movimientos AND the dashboard choose the month, meses and categorias do not. The page must therefore draw
-        // the control through the callback it was handed and never on its own, so a null callback draws no field at all.
+    /**
+     * The month field is ONE slot of ONE column, and that is the whole fix for R3-001 (review review-5ef0ee6ba3b49883). It used
+     * to be drawn once by the Rows column and once by the Message column, so every Rows→Message switch (a mistyped month answers
+     * a bad-month sentence; every read passes through its progress sentence) replaced the composition holding the typed text and
+     * `remember(month)` re-seeded it from a month that had not changed. **A source scan cannot prove the text is kept** — only a
+     * Compose UI test on a device could — so what is proven here is the structure that lets Compose keep it: one column, one
+     * field item, one key.
+     */
+    @Test fun theMonthFieldIsOneKeyedItemOfOneColumnSoATypedMonthIsNotRecomposedAwayByTheViewAroundIt() {
         assertEquals(
-            "the field is drawn once in each kind of page, and only behind the callback",
-            2, Regex("""onChooseMonth\?\.let \{""").findAll(page).count(),
+            "the page draws ONE LazyColumn, whatever kind of view it is handed",
+            1, Regex("""\bLazyColumn\(""").findAll(page).count(),
         )
-        assertEquals("and it is the same reusable field each time", 2, Regex("""FinanzasMonthField\(month, """).findAll(page).count())
-        assertFalse("no page draws the field without being told to", page.contains("FinanzasMonthField(month, onChooseMonth)"))
+        assertEquals("the month field is drawn exactly once in the file", 1, Regex("""\bFinanzasMonthField\(""").findAll(page).count())
+        val fieldItem = Regex("""item\(\s*key\s*=\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)\s*\{\s*FinanzasMonthField\(""").find(page)
+        assertTrue("the one call is the content of an item carrying an explicit, stable key", fieldItem != null)
+        val keyName = fieldItem!!.groupValues[1]
+        // The key is a saveable value and not a word typed into the drawing (this file types none, see the words test): a
+        // String key would be a lettered literal here, a named Int constant is not one. And it is ONE name, so the two kinds
+        // of view cannot drift into two slots.
+        assertTrue(
+            "the key is one named constant, a value a bundle could carry and no word of this file's own",
+            Regex("""private const val $keyName = -?\d+""").containsMatchIn(page),
+        )
+        assertEquals("and one name is used, not a literal in the item", 1, Regex("""item\(key = $keyName\)""").findAll(page).count())
+        // The shell's column holds the heading, then the field (one item, behind the callback), then the page's own items.
+        assertTrue("the one column is the shell's: the page's own parts emit items into it", shell.contains("LazyColumn("))
+        assertTrue(
+            "the field's item comes before the page's own items",
+            shell.indexOf("FinanzasMonthField(") in 0 until shell.indexOf("rowsOf("),
+        )
+        for (part in listOf("LazyListScope.rowsOf(", "LazyListScope.messageOf(")) {
+            assertTrue("the page's own items are emitted into that one column: $part", page.contains(part))
+        }
+        // Structure, never saved state: the typed text stays a plain remember inside the field (S8, Q8).
+        for ((path, texts) in sources) {
+            assertFalse("$path: the typed text is never saved: rememberSaveable", texts.second.contains("rememberSaveable"))
+        }
+    }
+
+    @Test fun thePageDrawsTheFieldOnlyWhenAPageChoosesItsMonth() {
+        // S11/Q10: movimientos AND the dashboard choose the month, meses and categorias do not. The field is drawn from the
+        // callback the page was handed, under a null check, and nowhere else, so a null callback draws no field at all. The
+        // direct `FinanzasMonthField(month, onChooseMonth)` this test used to forbid is now that call, behind the check: the
+        // guarantee is the same one, written the way ONE column has to write it, and it is asserted as such.
+        assertTrue(
+            "the one field is inside the null check, so a page that chooses no month has none",
+            Regex(
+                """(?s)if\s*\(\s*onChooseMonth\s*!=\s*null\s*\)\s*item\(key = [A-Z_]+\)\s*\{\s*FinanzasMonthField\(month, onChooseMonth\)\s*}""",
+            ).containsMatchIn(shell),
+        )
+        // Only that one call exists — no second path, nullable or not, can draw the field without the callback.
+        assertEquals("the field is handed the callback, and nothing else draws it", 1, Regex("""\bFinanzasMonthField\(""").findAll(page).count())
         // Above the rows: a page that cannot show rows (a bad month, a read on its way) still offers the way to choose another.
         val fieldAt = page.indexOf("FinanzasMonthField(month, ")
         assertTrue("the field comes before the rows", fieldAt in 0 until page.indexOf("items(view.rows)"))
-        // And a page whose view is a sentence only — a BadMonth, a read on its way — draws it above that sentence.
-        val messageAt = page.indexOf("private fun MessagePage(")
-        assertTrue("the message page is where the page is drawn", messageAt > 0)
-        assertTrue("and it draws the field as well", page.indexOf("FinanzasMonthField(month, ", messageAt) > messageAt)
+        // And a page whose view is a sentence only — a BadMonth, a read on its way — is drawn under that same field item,
+        // because the field is emitted by the one column and not inside either kind of page.
+        assertTrue("the sentence page's items are emitted into the one column too", page.contains("LazyListScope.messageOf("))
+        assertTrue("and the field is not one of them", fieldAt < page.indexOf("private fun LazyListScope.messageOf("))
     }
 
     @Test
