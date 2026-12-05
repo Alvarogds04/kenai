@@ -323,16 +323,23 @@ class FinanzasPageRowsTest {
         assertNotEquals(line(row, 4, L.columnAmount), line(incoming, 0, L.columnAmount))
     }
 
-    @Test fun anAbsentBalanceDrawsNoLineAndAZeroBalanceDrawsZero() {
+    @Test fun anAbsentBalanceSaysUnknownAndAZeroBalanceStaysZero() {
         val view = rows(loaded())
-        // `balanceCents: null` is not a balance of 0 (S2): the row simply has no balance line, and no zero is invented.
+        // R3-001: a movement row ALWAYS has its balance line, because the header names one. `balanceCents: null` is not a
+        // balance of 0 (S2) and not an omitted field either: the line is there, valued with the formatter's unknown word.
+        val unknown = line(view, 3, L.columnBalance)
         for (index in listOf(3, 4)) {
-            assertTrue("row $index declares no balance: ${view.rows[index]}", view.rows[index].lines.none { it.label == L.columnBalance })
-            assertEquals(7, view.rows[index].lines.size)
+            assertEquals("row $index is the unknown word: ${view.rows[index]}", W.unknown, line(view, index, L.columnBalance))
+            assertEquals(8, view.rows[index].lines.size)
         }
+        // A real zero is a figure the answer carried, and it is drawn as one.
         val zero = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234, balance = 0)))))
         assertEquals("0,00 €", line(zero, 0, L.columnBalance))
         assertEquals("12,34 €", line(zero, 0, L.columnAmount))
+        val owed = rows(view(FinanzasReadState.Loaded(movementsOf(movement(-1234, balance = -1500)))))
+        assertEquals("$minus" + "15,00 €", line(owed, 0, L.columnBalance))
+        // The three are three different strings, so a lost `null`, a zero drawn as unknown and an unknown drawn as zero all fail.
+        assertEquals(setOf(W.unknown, "0,00 €", "$minus" + "15,00 €"), setOf(unknown, line(zero, 0, L.columnBalance), line(owed, 0, L.columnBalance)))
     }
 
     @Test fun aMonthRowDrawsTheAnsweredMagnitudesTheCountAndThePendingWord() {
@@ -464,7 +471,7 @@ class FinanzasPageRowsTest {
                 m.date,
                 m.concept,
                 FinanzasFormat.movementAmount(m, es, W).text,
-                m.balanceCents?.let { FinanzasFormat.money(it, es, W).text },
+                FinanzasFormat.money(m.balanceCents, es, W).text,
             )
         }
         val allowed = (drawn + L.pageTitleWithMonth(FinanzasPage.MOVIMIENTOS, FinanzasPageRows.monthLabel(answer.month, es, W.unknown))).toSet()
@@ -539,10 +546,27 @@ class FinanzasPageRowsTest {
             assertEquals("$key (en)", pair.first, en[key])
             assertEquals("$key (es)", pair.second, spanish[key])
         }
-        // The reused sentences of KN-37 are its own keys, not a second copy of the same words.
-        assertEquals("finanzas_result_offline", "finanzas_result_offline")
-        assertNotEquals(spanish.getValue("finanzas_state_no_key"), spanish.getValue("finanzas_state_key_unreadable"))
-        assertNotEquals(spanish.getValue("finanzas_state_no_key"), spanish.getValue("finanzas_result_offline"))
-        assertNotEquals(spanish.getValue("finanzas_state_key_unreadable"), spanish.getValue("finanzas_result_offline"))
+        // The reused sentences of KN-37 are its own keys, not a second copy (R2-001: this once compared a literal with
+        // itself). Each key exists in BOTH catalogues and is not blank, and each locale says the three sentences differently.
+        val reused = listOf(
+            "finanzas_result_offline",
+            "finanzas_result_busy",
+            "finanzas_result_access",
+            "finanzas_result_token",
+            "finanzas_result_unreadable",
+        )
+        for ((name, strings) in listOf("app-strings.json" to en, "app-strings.es.json" to spanish)) {
+            for (key in reused) {
+                val sentence = strings[key]
+                assertTrue("$key is missing from $name", sentence != null)
+                assertTrue("$key is blank in $name", sentence!!.isNotBlank())
+            }
+            val offline = strings.getValue("finanzas_result_offline")
+            val noKey = strings.getValue("finanzas_state_no_key")
+            val unreadable = strings.getValue("finanzas_state_key_unreadable")
+            assertNotEquals("$name: no key and offline are one sentence", noKey, offline)
+            assertNotEquals("$name: key unreadable and offline are one sentence", unreadable, offline)
+            assertNotEquals("$name: no key and key unreadable are one sentence", noKey, unreadable)
+        }
     }
 }

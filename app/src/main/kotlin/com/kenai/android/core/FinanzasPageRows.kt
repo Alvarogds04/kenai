@@ -113,8 +113,8 @@ interface FinanzasLabels {
  * **The app's own words, always** (L6): a sentence here comes from [FinanzasLabels] or from [FinanzasWords], an enum goes
  * through [FinanzasFormat.word], and the owner's DATA — a movement's concept, a category's name, a date — is shown as data,
  * trimmed and truncated by [shownData] and never interpreted: no markup is stripped, no format is expanded, no `finanzas …`
- * command is passed on. A `null` category is the uncategorised word, a `null` balance is no line at all (S2: absence is not
- * zero), a `null` account kind is the unknown word.
+ * command is passed on. A `null` category is the uncategorised word, a `null` account kind is the unknown word, and a `null`
+ * balance is the unknown word ON a balance line the header promised — never no line at all, and never a `0` (S2, R3-001).
  *
  * **The states** (see [FinanzasReadState]): a page that is loading draws its one sentence and NO row, so no stale figure
  * survives a second read. `NoKey` and `KeyUnreadable` are two different sentences and neither is «sin conexión», which belongs
@@ -277,8 +277,10 @@ object FinanzasPageRows {
     /**
      * One row of `/movimientos`: the date and the concept as data, [FinanzasFormat.movementAmount]'s own text and word (an
      * internal row is a traspaso and keeps its own sign, S10), the status word, the category's name or the uncategorised word,
-     * the account kind through its own word, and the balance through `money` ONLY when the answer carries one — a `null`
-     * balance is not a zero and is not worth a line (S2).
+     * the account kind through its own word, and the balance through `money` — ALWAYS, because [header] names a balance column
+     * and a reader cannot tell a missing line from a misaligned one (R3-001). A `null` balance is therefore `money`'s own
+     * answer, the unknown word, and a real `0` stays `0,00 €` — the answer said zero, which is a figure (S2). Its tone stays
+     * the default: [FinanzasTone] only hints a DIRECTION, and an unknown balance has none.
      */
     private fun movementRow(
         movement: FinanzasMovement,
@@ -292,7 +294,7 @@ object FinanzasPageRows {
             movement.amountCents < 0 -> FinanzasTone.OUT
             else -> FinanzasTone.IN
         }
-        val lines = mutableListOf(
+        val lines = listOf(
             FinanzasPageLine(labels.columnDate, shownData(movement.date)),
             FinanzasPageLine(labels.columnConcept, shownData(movement.concept)),
             FinanzasPageLine(labels.columnAmount, amount.text, tone),
@@ -300,10 +302,8 @@ object FinanzasPageRows {
             FinanzasPageLine(labels.columnStatus, FinanzasFormat.word(movement.status, words)),
             FinanzasPageLine(labels.columnCategory, movement.categoryName?.let(::shownData) ?: words.statusUncategorised),
             FinanzasPageLine(labels.columnAccount, FinanzasFormat.accountKind(movement.accountKind, words)),
+            FinanzasPageLine(labels.columnBalance, FinanzasFormat.money(movement.balanceCents, locale, words).text),
         )
-        movement.balanceCents?.let { balance ->
-            lines += FinanzasPageLine(labels.columnBalance, FinanzasFormat.money(balance, locale, words).text)
-        }
         return FinanzasPageRow(lines)
     }
 
