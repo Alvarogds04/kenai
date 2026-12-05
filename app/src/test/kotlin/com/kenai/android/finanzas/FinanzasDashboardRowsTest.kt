@@ -644,7 +644,7 @@ class FinanzasDashboardRowsTest {
         // The figures that are NOT zero are the answer's own and are still drawn (goal 120000, room 10000).
         assertEquals("1.200,00 €", valueOf(view, D.planGoal))
         assertEquals("100,00 €", valueOf(view, D.planRoom))
-        // Every zero of the flagged plan block is the app's word now, never a `0,00 €` the owner could read as a measurement.
+        // Every MOVEMENTS-DERIVED zero of the flagged plan block is the app's word, never a `0,00 €` read as a measurement.
         val zeroed = answer.copy(plan = answer.plan.copy(roomCents = 0, gapCents = 0))
         val zeroedView = loaded(answer = zeroed)
         assertEquals(D.noDataYet, valueOf(zeroedView, D.planRoom))
@@ -670,14 +670,50 @@ class FinanzasDashboardRowsTest {
         assertEquals(W.progressWithin, valueOf(loaded(answer = spent), D.progressStatus("Compras")))
     }
 
+    /**
+     * R3-001 of review-cfe7cab00a7ce891: the flag says the plan MONTH has no rows; it does not make every zero in the block an
+     * unknown. A CONFIGURED figure (the goal at `dashboard.ts:700`, the reservation at `dashboard.ts:710` → `plan.ts:2505`, a cap
+     * at `plan.ts:979`) keeps its own value, a real `0,00 €` included, while a MOVEMENTS-DERIVED zero is the absence of data.
+     */
+    @Test fun aConfiguredPlanFigureKeepsItsOwnZeroUnderTheNoDataFlag() {
+        val answer = march()
+        assertTrue(answer.plan.noDataYet && answer.plan.progress.noDataYet)
+        val zeroed = answer.copy(
+            plan = answer.plan.copy(
+                goalCents = 0, reservedCents = 0, roomCents = 0, gapCents = 0, freeBeforeSpendingCents = 0,
+                noCutOutcomeCents = 0, withCutsOutcomeCents = 0, distanceToGoalCents = 0,
+                progress = answer.plan.progress.copy(lines = answer.plan.progress.lines.map { it.copy(capCents = 0) }),
+            ),
+        )
+        val view = loaded(answer = zeroed)
+        // CONFIGURED: a plan that reserves nothing, a goal of nothing and a cap of nothing are three real zeros the owner set.
+        for (label in listOf(D.planGoal, D.planReserved, D.progressCap("Compras"), D.progressCap("Ocio"))) {
+            assertEquals("$label turned a configured zero into missing data", "0,00 €", valueOf(view, label))
+        }
+        // MOVEMENTS: the same zeros, under the same flag, are still the app's own word and never a `0,00 €`.
+        for (label in listOf(
+            D.planRoom, D.planGap, D.planFreeBeforeSpending, D.planNoCutOutcome, D.planWithCutsOutcome,
+            D.planDistanceToGoal, D.progressWithoutCapSpent, D.progressSpent("Compras"), D.progressOver("Compras"),
+        )) {
+            assertEquals("$label drew a zero as a measurement", D.noDataYet, valueOf(view, label))
+        }
+        // The flag is still the month's own state; a configured figure that is NOT zero arrives as the answer carries it.
+        assertEquals(D.noDataYet, valueOf(view, D.planState))
+        val measured = loaded()
+        assertEquals("1.200,00 €", valueOf(measured, D.planGoal))
+        assertEquals("50,00 €", valueOf(measured, D.progressCap("Compras")))
+    }
+
     @Test fun theEmptyAnswerNoLongerDrawsAZeroForEveryFigureItDoesNotHave() {
         // The empty database marks the blocks it owns as no data yet; their zeros are absences, and one row per absence used
         // to say `0,00 €`. What is left is what no flag covers (headline, categories, debts, position).
         val view = loaded(answer = dashboard("empty-db-dashboard.json"))
         val zeros = pairs(view).filter { (_, value) -> value == "0,00 €" }
-        assertEquals(zeros.joinToString(", ") { it.first }, 10, zeros.size)
+        assertEquals(zeros.joinToString(", ") { it.first }, 11, zeros.size)
+        // R3-001: the reservation is CONFIGURED (`plan.ts:2505`), so «nothing reserved» is a real `0,00 €` the baseline drew.
+        assertEquals("0,00 €", valueOf(view, D.planReserved))
         for (label in listOf(
-            D.planReserved, D.planRoom, D.planGap, D.planFreeBeforeSpending, D.planNoCutOutcome,
+            D.planRoom, D.planGap, D.planFreeBeforeSpending, D.planNoCutOutcome,
             D.planWithCutsOutcome, D.progressWithoutCapSpent,
         )) {
             assertTrue("a flagged block drew a zero: $label", valueOf(view, label) != "0,00 €")
