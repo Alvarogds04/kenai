@@ -3,13 +3,21 @@ package com.kenai.android.core
 import com.kenai.android.link.HoyItem
 
 /**
- * KN-43 T3 (S2, risk item 2): what the phone may do with one «Hoy» row, as a CLOSED type plus a pure policy. Approving a
+ * The host a `network` grant is narrowed to, when the owner can READ it: not null, not blank, and with no control character in it.
+ * One predicate, used by both [HoyDecision.Approvable] and [HoyPolicy] (T3b R1-002), so the constructor and the policy can never
+ * disagree: null means «nothing the owner can weigh», which is a grant this phone never approves. A readable value is kept
+ * verbatim — nothing here trims or normalises what the card shows.
+ */
+private fun readableHost(host: String?): String? = host?.takeIf { it.isNotBlank() && it.none { c -> c.isISOControl() } }
+
+/**
+ * KN-43 T3/T3b (S2, risk item 2): what the phone may do with one «Hoy» row, as a CLOSED type plus a pure policy. Approving a
  * `tool_call` is a permission grant on the owner's computer (§7, §13 @ `376c610`), so the shape of this file IS the rule:
  * `hoyApprove` is only buildable from [HoyDecision.Approvable], and [HoyPolicy] only answers that for a pending `tool_call`
- * whose `grant.permission` is exactly `read`, `write` or `network` — a `network` grant only when `grant.host` names the host
- * the owner sees. `execute` (§7's `bash` row) is [HoyDecision.DesktopOnly] and says «aprobalo en la computadora»; an unknown
- * or missing permission is [HoyDecision.RejectOnly]; a row that is not pending is [HoyDecision.NotPending] and the phone sends
- * nothing at all. Nothing here is a socket: the requests are pure data, and this build's `ClientMsg` has no such message.
+ * whose `grant.permission` is exactly `read`, `write` or `network` — a `network` grant only when `grant.host` is one the owner
+ * can read. `execute` (§7's `bash` row) is [HoyDecision.DesktopOnly] and says «aprobalo en la computadora»; an unknown or missing
+ * permission is [HoyDecision.RejectOnly]; a row that is not pending is [HoyDecision.NotPending] and the phone sends nothing at
+ * all. Nothing here is a socket: the requests are pure data, and this build's `ClientMsg` has no such message.
  */
 sealed interface HoyDecision {
     /** The row id, which the request carries as `item`. */
@@ -24,16 +32,41 @@ sealed interface HoyDecision {
     }
 
     /**
-     * The ONLY shape `hoyApprove` is built from: a pending `tool_call` whose grant is `read`, `write`, or a `network` grant that
-     * names its [host]. The grant is the enum, so a value read from the engine is never echoed back as one (§2 rule 5).
+     * The ONLY shape `hoyApprove` is built from: a pending `tool_call` whose grant is `read`, `write`, or a `network` grant with a
+     * host the owner can read. The grant is the enum, so a value read from the engine is never echoed back as one (§2 rule 5).
+     *
+     * It carries the [row] it was decided from and is NOT a data class, for two reasons of the same rule (T3b R1-001/R2-002): a
+     * generated `copy` would let a caller re-point a decision at another row, and a decision built by hand (this module can — the
+     * JVM keeps `internal` public, which visibility cannot forbid) must still not produce a request, so [approve] asks
+     * [HoyPolicy] again and answers nothing unless the policy's own answer for that row is this same decision.
      */
-    data class Approvable(override val item: String, val grant: HoyGrant, val host: String? = null) : Pending {
+    class Approvable internal constructor(
+        override val item: String,
+        val grant: HoyGrant,
+        val host: String?,
+        private val row: HoyItem,
+    ) : Pending {
         init {
-            // No approvable `network` grant exists without a host the owner can read: the policy skips it and this cannot be built.
-            require(grant != HoyGrant.NETWORK || !host.isNullOrEmpty()) { "a network grant is approvable only with its host" }
+            // The policy's own predicate: no approvable `network` grant exists without a host the owner can read.
+            require(grant != HoyGrant.NETWORK || readableHost(host) != null) { "a network grant is approvable only with a readable host" }
         }
 
-        fun approve(): HoyRequest.Approve = HoyRequest.Approve(item)
+        /**
+         * The request, or null when the policy no longer answers this same decision for the row it was decided from: a row whose
+         * status moved, a grant that disagrees with its own row, anything built by hand. Never a request for a row the policy
+         * would not approve.
+         */
+        fun approve(): HoyRequest.Approve? =
+            (HoyPolicy.decide(row) as? Approvable)?.takeIf { it == this }?.let { HoyRequest.Approve(item) }
+
+        /** Identity of the DECISION, row included: what [approve] compares the policy's fresh answer with. */
+        override fun equals(other: Any?): Boolean =
+            other is Approvable && other.item == item && other.grant == grant && other.host == host && other.row == row
+
+        override fun hashCode(): Int = listOf(item, grant, host, row).hashCode()
+
+        /** The decision only: the row's text is never printed, so nothing the engine sent ends up in a log. */
+        override fun toString(): String = "Approvable($item, $grant, $host)"
     }
 
     /** A pending row no build of this app may approve, and [why]; rejecting it is still allowed. */
@@ -61,16 +94,30 @@ enum class HoySentence {
 }
 
 /**
- * The two requests the phone may send about a row (§13: `hoyApprove{item,id?}` and `hoyReject{item,id?}`), as pure data. The
- * constructors are internal because the decisions above are the only source of them; nothing here opens a socket, sends a
- * frame or touches the link — layer 1 sends neither verb.
+ * The two requests the phone may send about a row (§13: `hoyApprove{item,id?}` and `hoyReject{item,id?}`), as pure data. Not
+ * data classes on purpose: with Kotlin 2.0.21 an `internal` constructor still generates a PUBLIC `copy` (checked with `javap`),
+ * so a real request could be re-pointed at another item (T3b R1-001). `internal` does keep the constructor out of another module;
+ * inside this one the decisions above are the only intended source. Nothing here opens a socket, sends a frame or touches the
+ * link — layer 1 sends neither verb.
  */
 sealed interface HoyRequest {
     val item: String
 
-    data class Approve internal constructor(override val item: String) : HoyRequest
+    class Approve internal constructor(override val item: String) : HoyRequest {
+        override fun equals(other: Any?): Boolean = other is Approve && other.item == item
 
-    data class Reject internal constructor(override val item: String) : HoyRequest
+        override fun hashCode(): Int = item.hashCode()
+
+        override fun toString(): String = "hoyApprove($item)"
+    }
+
+    class Reject internal constructor(override val item: String) : HoyRequest {
+        override fun equals(other: Any?): Boolean = other is Reject && other.item == item
+
+        override fun hashCode(): Int = item.hashCode()
+
+        override fun toString(): String = "hoyReject($item)"
+    }
 }
 
 /** What the card does with the answer to a decision. Never a retry and never a re-send (§13, P4). */
@@ -109,10 +156,10 @@ object HoyPolicy {
         if (row.kind != "tool_call" || row.status != "pending") return HoyDecision.NotPending(row.id)
         return when (row.permission) {
             null, "" -> HoyDecision.RejectOnly(row.id, NotApprovable.MISSING_PERMISSION)
-            "read" -> HoyDecision.Approvable(row.id, HoyGrant.READ)
-            "write" -> HoyDecision.Approvable(row.id, HoyGrant.WRITE)
+            "read" -> HoyDecision.Approvable(row.id, HoyGrant.READ, null, row)
+            "write" -> HoyDecision.Approvable(row.id, HoyGrant.WRITE, null, row)
             "execute" -> HoyDecision.DesktopOnly(row.id)
-            "network" -> row.host?.let { HoyDecision.Approvable(row.id, HoyGrant.NETWORK, it) }
+            "network" -> readableHost(row.host)?.let { HoyDecision.Approvable(row.id, HoyGrant.NETWORK, it, row) }
                 ?: HoyDecision.RejectOnly(row.id, NotApprovable.NETWORK_WITHOUT_HOST)
             else -> HoyDecision.RejectOnly(row.id, NotApprovable.UNKNOWN_PERMISSION)
         }

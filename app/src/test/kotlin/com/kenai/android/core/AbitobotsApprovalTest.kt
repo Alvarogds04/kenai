@@ -45,9 +45,14 @@ class AbitobotsApprovalTest {
     }
 
     @Test fun readAndWriteGrantsAreApprovableAndTheRequestNamesTheRowsOwnItem() {
-        assertEquals(HoyDecision.Approvable("e1", HoyGrant.READ), decide(row("read")))
-        assertEquals(HoyDecision.Approvable("e1", HoyGrant.WRITE), decide(row("write")))
-        assertEquals(HoyRequest.Approve("e1"), (decide(row("write")) as HoyDecision.Approvable).approve())
+        val read = decide(row("read")) as HoyDecision.Approvable
+        assertEquals("e1", read.item)
+        assertEquals(HoyGrant.READ, read.grant)
+        assertNull("a host belongs to a network grant only", read.host)
+        assertEquals(HoyRequest.Approve("e1"), read.approve())
+        val write = decide(row("write")) as HoyDecision.Approvable
+        assertEquals(HoyGrant.WRITE, write.grant)
+        assertEquals("the request names the row's own item and nothing invented", HoyRequest.Approve("e1"), write.approve())
     }
 
     @Test fun theExecuteGrantOfABashRowIsNeverApprovableFromThePhone() {
@@ -92,7 +97,7 @@ class AbitobotsApprovalTest {
             HoyDecision.RejectOnly("e1", NotApprovable.NETWORK_WITHOUT_HOST),
             decide(row("network", detail = "https://api.coingecko.com/v3", text = "api.coingecko.com")),
         )
-        val built = runCatching { HoyDecision.Approvable("e1", HoyGrant.NETWORK) }.exceptionOrNull()
+        val built = runCatching { HoyDecision.Approvable("e1", HoyGrant.NETWORK, null, row("network")) }.exceptionOrNull()
         assertTrue("nor can an approvable network grant be built without one", built is IllegalArgumentException)
     }
 
@@ -117,7 +122,8 @@ class AbitobotsApprovalTest {
     }
 
     @Test fun theToolIsDisplayOnlyAndDecidesNothing() {
-        assertEquals(HoyDecision.Approvable("e1", HoyGrant.READ), decide(row("read", tool = "bash")))
+        val byRead = decide(row("read", tool = "bash")) as HoyDecision.Approvable
+        assertEquals("the tool never decides the grant", HoyGrant.READ, byRead.grant)
         assertEquals(HoyDecision.DesktopOnly("e1"), decide(row("execute", tool = "read")))
     }
 
@@ -129,6 +135,73 @@ class AbitobotsApprovalTest {
         assertEquals("and it is not read out of a longer code", HoyAnswers.Instruction.SHOW_CODE, HoyAnswers.error("not_pending_x"))
     }
 
+    // ── T3b (R1-002 / R2-001): a host the owner cannot read is never approvable, and `decide` never throws ──
+
+    @Test fun anUnreadableHostIsOnlyRejectableAndNeverAThrow() {
+        for (host in listOf(null, "", "   ", "\t", "\n\t ", "\u0001")) {
+            assertEquals(
+                "host=<$host> names nothing the owner can read, so it is rejected-only and never an exception",
+                HoyDecision.RejectOnly("e1", NotApprovable.NETWORK_WITHOUT_HOST),
+                decide(row("network", host = host)),
+            )
+        }
+    }
+
+    @Test fun aHostWithAnEmbeddedControlCharacterIsUnreadableToo() {
+        assertEquals(
+            HoyDecision.RejectOnly("e1", NotApprovable.NETWORK_WITHOUT_HOST),
+            decide(row("network", host = "api.coingecko.com\u0001")),
+        )
+    }
+
+    @Test fun aReadableHostIsKeptVerbatimAndDrawsAsItsOwnValue() {
+        val d = decide(row("network", host = "Api.Coingecko.com:8443")) as HoyDecision.Approvable
+        assertEquals("nothing the owner may weigh is trimmed or normalised", "Api.Coingecko.com:8443", d.host)
+        assertEquals(HoyRequest.Approve("e1"), d.approve())
+    }
+
+    @Test fun decideNeverThrowsForAnyRow() {
+        for (permission in listOf(null, "", "read", "write", "network", "execute", "telepathy", "READ")) {
+            for (host in listOf(null, "", "  ", "\t")) {
+                for (status in listOf(null, "pending", "approved", "rejected", "snoozed")) {
+                    for (kind in listOf("tool_call", "weather")) {
+                        val r = row(permission, host = host, status = status, kind = kind)
+                        assertEquals("no row ever throws: $r", "e1", HoyPolicy.decide(r).item)
+                    }
+                }
+            }
+        }
+    }
+
+    // ── T3b (R1-001 / R2-002): a decision the policy did not make cannot produce a request ──
+
+    @Test fun aHandBuiltDecisionCannotApproveARowThePolicyRefuses() {
+        val bash = row("execute", tool = "bash")
+        val forged = HoyDecision.Approvable(bash.id, HoyGrant.READ, null, bash)
+        assertNull("a decision built by hand over a bash row produces no hoyApprove", forged.approve())
+    }
+
+    @Test fun aDecisionForARowWhoseStatusChangedIsNoLongerApprovable() {
+        val live = row("read")
+        val d = decide(live) as HoyDecision.Approvable
+        assertEquals("the decision the policy made is approvable", HoyRequest.Approve("e1"), d.approve())
+        val stale = HoyDecision.Approvable("e1", HoyGrant.READ, null, live.copy(status = "approved"))
+        assertNull("the same grant on a row that is no longer pending is no request", stale.approve())
+        val disagreed = HoyDecision.Approvable("e1", HoyGrant.WRITE, null, live)
+        assertNull("and a decision that disagrees with its own row is no request either", disagreed.approve())
+        val unreadable = runCatching { HoyDecision.Approvable("e1", HoyGrant.NETWORK, "   ", row("network", host = "   ")) }.exceptionOrNull()
+        assertTrue("nor does a network decision exist with a host nobody can read", unreadable is IllegalArgumentException)
+    }
+
+    @Test fun aRequestCannotBeReItemedByAnyMethodOfItsOwn() {
+        for (c in listOf(HoyRequest.Approve::class.java, HoyRequest.Reject::class.java)) {
+            assertTrue(
+                "${c.simpleName} has no generated copy: a real request is never re-pointed at another item (R1-001)",
+                c.declaredMethods.none { it.name == "copy" },
+            )
+        }
+    }
+
     @Test fun theOnlyBuilderOfAnApproveRequestTakesAnApprovableAndNothingElse() {
         val decisions = HoyDecision::class.java.declaredClasses.toList()
         val methods = decisions.flatMap { it.declaredMethods.toList() }
@@ -136,6 +209,14 @@ class AbitobotsApprovalTest {
         assertEquals("exactly one builder of hoyApprove in the whole closed type", 1, builders.size)
         assertEquals("and it lives on the approvable decision alone", HoyDecision.Approvable::class.java, builders.single().declaringClass)
         assertTrue("no builder takes a row, a decision or anything else as its argument", builders.single().parameterCount == 0)
+        assertTrue(
+            "but it re-checks provenance: the decision carries the row it was decided from",
+            HoyDecision.Approvable::class.java.declaredFields.any { it.type == HoyItem::class.java },
+        )
+        assertTrue(
+            "and it has no generated copy that could hand it another row",
+            HoyDecision.Approvable::class.java.declaredMethods.none { it.name == "copy" },
+        )
         assertTrue(
             "so nothing can be built out of a decision that is not Approvable",
             methods.none { it.returnType == HoyRequest.Approve::class.java && it.parameterCount > 0 },
