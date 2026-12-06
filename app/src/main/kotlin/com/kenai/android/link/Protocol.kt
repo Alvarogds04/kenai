@@ -29,6 +29,12 @@ object Protocol {
     const val CAP_USAGE = "usage"
     /** Read-only cards of the services the user ticked on the computer (Stripe, GitHub...). */
     const val CAP_SERVICES = "services"
+    /**
+     * The Abitobot family — the bot list, «Hoy» and its decisions (KN-43, draft `PROTOCOL-abitobots` §13 @ `376c610`). It is
+     * decoded and, from T4, gated; layer 1 deliberately does NOT ask for it, because no engine serves it yet: this entry moves
+     * into [CAPABILITIES] when JC-36 T5/T7 lands (C6, S6).
+     */
+    const val CAP_ABITOBOTS = "abitobots"
     const val MAX_SERVICES = 7
     const val MAX_SERVICE_ITEMS = 3
     const val MAX_SERVICE_TEXT = 80
@@ -153,6 +159,18 @@ sealed interface ServerMsg {
     data class ChatDone(val id: String, val text: String?) : ServerMsg
     /** [reason] is a fixed code (off, busy, rate, auth...); [message] a fixed sentence written by the computer. */
     data class ChatError(val id: String, val reason: String, val message: String) : ServerMsg
+    /** The bot list. Rows this build cannot draw are left out and [truncated] is the engine's own flag (S1, §2 rule 6). */
+    data class Abitobots(val id: String?, val bots: List<Abitobot>, val truncated: Boolean = false) : ServerMsg
+    /**
+     * The «Hoy» inbox: the rows this build draws. A kind this build does not know is skipped as one more open value — the frame
+     * arrives, so the inbox is redrawn instead of being left as it was (§2 rule 1).
+     */
+    data class Hoy(val id: String?, val items: List<HoyItem>, val truncated: Boolean = false) : ServerMsg
+    /**
+     * The ONE answer to a decision: [id] is the request echo (opaque, optional), [item] the row and [status] an open vocabulary —
+     * a value this build does not know is carried as unknown and never crashes (§13, P4).
+     */
+    data class HoyDecided(val id: String?, val item: String, val status: String) : ServerMsg
     /**
      * A v1 `error`. [fingerprint] is the engine's OPTIONAL, additive name of the request an answer refusal is about (abito-core
      * PROTOCOL.md AC-07): 64 lowercase hex, echoed back only when the phone named a well-formed one, and null otherwise (an older
@@ -248,6 +266,11 @@ object Wire {
                 "chatDelta" -> ServerMsg.ChatDelta(chatId(o), o.getString("text"))
                 "chatDone" -> ServerMsg.ChatDone(chatId(o), if (o.has("text")) o.getString("text") else null)
                 "chatError" -> ServerMsg.ChatError(chatId(o), o.optString("reason", "internal"), o.optString("message", ""))
+                // The Abitobot family (KN-43 T2): tolerant per row, so a row this build cannot draw never takes the frame with it.
+                // `not_pending` and `desktop_only` are ordinary codes of the `error` arm above, with no path of their own.
+                "abitobots" -> AbitobotsDecode.bots(o)
+                "hoy" -> AbitobotsDecode.hoy(o)
+                "hoyDecided" -> AbitobotsDecode.decided(o)
                 // The optional name of the request an answer refusal is about; a malformed one is dropped, not guessed.
                 "error" -> ServerMsg.Error(
                     o.optString("code", ""),

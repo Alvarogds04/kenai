@@ -1,0 +1,1 @@
+{"type":"abitobots","abitobots":[{"id":"finanzas","kind":"abitobot","name":"Finanzas","status":"paused","ring":"sleeping","permissions":["read","telepathy"],"model":{"provider":"local-abito","id":"qwen4:8b","local":true,"quantised":true},"vibes":0.8}],"truncated":false,"seed":42}

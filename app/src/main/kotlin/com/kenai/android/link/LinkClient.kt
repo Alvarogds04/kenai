@@ -491,6 +491,10 @@ class LinkClient(
                     else listener.onError(msg.code, msg.message)
                     if (msg.code == "auth") { fatal = true; return }
                 }
+                // The Abitobot family is decoded (KN-43 T2) but layer 1 wires no Abitobot UI: T4 draws it.
+                is ServerMsg.Abitobots -> {}
+                is ServerMsg.Hoy -> {}
+                is ServerMsg.HoyDecided -> {}
             }
         }
     }
