@@ -89,12 +89,12 @@ class AbitobotsApprovalTest {
     @Test fun aNetworkGrantWhoseHostTheOwnerCannotSeeIsNeverApprovable() {
         assertEquals(
             "a host the owner cannot read is a grant the owner cannot weigh",
-            HoyDecision.RejectOnly("e1", NotApprovable.NETWORK_WITHOUT_HOST),
+            HoyDecision.RejectOnly("e1", NotApprovable.HOST_NOT_USABLE),
             decide(row("network")),
         )
         assertEquals(
             "and it is never parsed out of the prose either",
-            HoyDecision.RejectOnly("e1", NotApprovable.NETWORK_WITHOUT_HOST),
+            HoyDecision.RejectOnly("e1", NotApprovable.HOST_NOT_USABLE),
             decide(row("network", detail = "https://api.coingecko.com/v3", text = "api.coingecko.com")),
         )
         val built = runCatching { HoyDecision.Approvable("e1", HoyGrant.NETWORK, null, row("network")) }.exceptionOrNull()
@@ -141,7 +141,7 @@ class AbitobotsApprovalTest {
         for (host in listOf(null, "", "   ", "\t", "\n\t ", "\u0001")) {
             assertEquals(
                 "host=<$host> names nothing the owner can read, so it is rejected-only and never an exception",
-                HoyDecision.RejectOnly("e1", NotApprovable.NETWORK_WITHOUT_HOST),
+                HoyDecision.RejectOnly("e1", NotApprovable.HOST_NOT_USABLE),
                 decide(row("network", host = host)),
             )
         }
@@ -149,15 +149,17 @@ class AbitobotsApprovalTest {
 
     @Test fun aHostWithAnEmbeddedControlCharacterIsUnreadableToo() {
         assertEquals(
-            HoyDecision.RejectOnly("e1", NotApprovable.NETWORK_WITHOUT_HOST),
+            HoyDecision.RejectOnly("e1", NotApprovable.HOST_NOT_USABLE),
             decide(row("network", host = "api.coingecko.com\u0001")),
         )
     }
 
-    @Test fun aReadableHostIsKeptVerbatimAndDrawsAsItsOwnValue() {
-        val d = decide(row("network", host = "Api.Coingecko.com:8443")) as HoyDecision.Approvable
-        assertEquals("nothing the owner may weigh is trimmed or normalised", "Api.Coingecko.com:8443", d.host)
+    @Test fun anExactHostOfTheContractsShapeIsKeptAsItsOwnValue() {
+        // T3c: the uppercase spelling this test used to pin is NOT §3's shape (lowercase ASCII), so it is refused now.
+        val d = decide(row("network", host = "api.coingecko.com:8443")) as HoyDecision.Approvable
+        assertEquals("nothing the owner may weigh is trimmed or normalised", "api.coingecko.com:8443", d.host)
         assertEquals(HoyRequest.Approve("e1"), d.approve())
+        assertEquals("and the engine's uppercase spelling is not silently lowercased into an approval", HoyDecision.RejectOnly("e1", NotApprovable.HOST_NOT_USABLE), decide(row("network", host = "Api.Coingecko.com:8443")))
     }
 
     @Test fun decideNeverThrowsForAnyRow() {
@@ -185,7 +187,7 @@ class AbitobotsApprovalTest {
         val live = row("read")
         val d = decide(live) as HoyDecision.Approvable
         assertEquals("the decision the policy made is approvable", HoyRequest.Approve("e1"), d.approve())
-        val stale = HoyDecision.Approvable("e1", HoyGrant.READ, null, live.copy(status = "approved"))
+        val stale = HoyDecision.Approvable("e1", HoyGrant.READ, null, row("read", status = "approved"))
         assertNull("the same grant on a row that is no longer pending is no request", stale.approve())
         val disagreed = HoyDecision.Approvable("e1", HoyGrant.WRITE, null, live)
         assertNull("and a decision that disagrees with its own row is no request either", disagreed.approve())
@@ -200,6 +202,109 @@ class AbitobotsApprovalTest {
                 c.declaredMethods.none { it.name == "copy" },
             )
         }
+    }
+
+    // ── T3c (verifier C1/C2): the wire spelling decides, never the cleaned one; a row cannot be re-granted by copying ──
+
+    /**
+     * The real path the phone takes: the engine's bytes → the real decoder → the policy. Nothing here is a hand-built row, so a
+     * spelling the decoder's cleaner would alter cannot slip in between decoding and deciding.
+     */
+    private fun decidedWire(
+        permission: String = "read",
+        host: String? = null,
+        status: String = "pending",
+        kind: String = "tool_call",
+    ): HoyDecision {
+        val grant = if (host == null) "{\"permission\":\"$permission\"}" else "{\"permission\":\"$permission\",\"host\":\"$host\"}"
+        val frame = """{"type":"hoy","items":[{"id":"e1","kind":"$kind","status":"$status","tool":"net_fetch","grant":$grant}],"truncated":false}"""
+        val row = requireNotNull((Wire.decodeServer(frame) as ServerMsg.Hoy?)?.items?.singleOrNull()) { "the row was dropped: $frame" }
+        return HoyPolicy.decide(row)
+    }
+
+    @Test fun aPermissionSpellingTheDecoderWouldCleanIsNeverApprovable() {
+        val hostile = listOf(" read", "read ", "read\\n", "read\\t", "read\\u0000", "re\\u0000ad", "read\\u00a0", "\\u3000read")
+        for (spelling in hostile) {
+            assertEquals(
+                "permission <$spelling> is not exactly `read`: refuse it, never repair it",
+                HoyDecision.RejectOnly("e1", NotApprovable.UNKNOWN_PERMISSION),
+                decidedWire(permission = spelling),
+            )
+        }
+    }
+
+    @Test fun aStatusSpellingTheDecoderWouldCleanIsNoPendingRow() {
+        for (spelling in listOf(" pending", "pending ", "pending\\n", "pend\\u0000ing", "pending\\u00a0")) {
+            assertEquals("status <$spelling> is not exactly `pending`", HoyDecision.NotPending("e1"), decidedWire(status = spelling))
+        }
+    }
+
+    @Test fun aKindSpellingTheDecoderWouldCleanIsNoCardAtAll() {
+        for (spelling in listOf("tool\\u0000_call", "tool_call ", "tool_call\\n", " tool_call")) {
+            assertEquals("kind <$spelling> is not exactly `tool_call`", HoyDecision.NotPending("e1"), decidedWire(kind = spelling))
+        }
+    }
+
+    @Test fun aHostSpellingTheDecoderWouldCleanIsNeverApprovable() {
+        for (spelling in listOf("api.coingecko.com\\u0001", "api.coingecko.com\\n", "api.coingecko.com\\nevil.com", "api.coingecko.com ", " api.coingecko.com")) {
+            assertTrue(
+                "host <$spelling> is not the engine's own spelling, so the owner cannot approve it",
+                decidedWire(permission = "network", host = spelling) is HoyDecision.RejectOnly,
+            )
+        }
+    }
+
+    @Test fun aHostMustMatchTheContractsOwnShape() {
+        val refused = listOf(
+            "", "\\u200b", "\\ufeff", "\\ud800", "evil.com\\u202emoc.okceg", "аpi.coingecko.com", "api.coingecko.com evil.com",
+            "*", "http://evil.com/x", "127.0.0.1", "[::1]", "Api.Coingecko.com:8443", "/path", "a:b:c", "-evil.com",
+        )
+        for (host in refused) {
+            assertTrue("host <$host> is not §3's shape", decidedWire(permission = "network", host = host) is HoyDecision.RejectOnly)
+        }
+        assertEquals("the fixture host stays approvable", HoyGrant.NETWORK, (decidedWire(permission = "network", host = "api.coingecko.com") as HoyDecision.Approvable).grant)
+        assertEquals("and the contract's other example too", HoyGrant.NETWORK, (decidedWire(permission = "network", host = "api.nan.builders") as HoyDecision.Approvable).grant)
+        assertEquals(
+            "§3 allows `*.suffix` (only a bare `*` is refused), so the phone approves it with the suffix the engine wrote",
+            "*.evil.com",
+            (decidedWire(permission = "network", host = "*.evil.com") as HoyDecision.Approvable).host,
+        )
+        assertEquals("an explicit port is part of the shape and is kept", "api.coingecko.com:8443", (decidedWire(permission = "network", host = "api.coingecko.com:8443") as HoyDecision.Approvable).host)
+        assertEquals(
+            "a single-label suffix is still `*.suffix` in §3's own words, so it is approved as written: narrowing that is a" +
+                " product decision, not this unit's",
+            "*.com",
+            (decidedWire(permission = "network", host = "*.com") as HoyDecision.Approvable).host,
+        )
+    }
+
+    @Test fun aHostLongerThanItsOwnFieldIsNeverApprovable() {
+        assertTrue("200 is the field's bound: a 201-char host was cut, so it is not the engine's spelling", decidedWire(permission = "network", host = "a".repeat(201)) is HoyDecision.RejectOnly)
+        assertTrue("and a 217-char one no less", decidedWire(permission = "network", host = "a".repeat(217)) is HoyDecision.RejectOnly)
+    }
+
+    @Test fun anInexactPermissionKeepsTheRowOnTheShelfAndRejectable() {
+        val frame = """{"type":"hoy","items":[{"id":"e1","kind":"tool_call","status":"pending","tool":"net_fetch","grant":{"permission":" read"}}],"truncated":false}"""
+        val row = (Wire.decodeServer(frame) as ServerMsg.Hoy).items.single()
+        assertEquals("the row is kept and drawn with the cleaned value", "read", row.permission)
+        val d = HoyPolicy.decide(row)
+        assertEquals(HoyDecision.RejectOnly("e1", NotApprovable.UNKNOWN_PERMISSION), d)
+        assertEquals("and the owner can still reject it", HoyRequest.Reject("e1"), (d as HoyDecision.Pending).reject())
+    }
+
+    @Test fun theExactSpellingsFromTheWireStayApprovable() {
+        for (permission in listOf("read", "write")) {
+            assertEquals(permission, (decidedWire(permission = permission) as HoyDecision.Approvable).grant.name.lowercase())
+        }
+        assertEquals(HoyGrant.NETWORK, (decidedWire(permission = "network", host = "api.coingecko.com") as HoyDecision.Approvable).grant)
+        assertEquals("execute is still the computer's, whatever the spelling", HoyDecision.DesktopOnly("e1"), decidedWire(permission = "execute"))
+    }
+
+    @Test fun aRowCannotBeReGrantedByCopyingIt() {
+        assertTrue(
+            "HoyItem declares no copy, so no part of the app can re-grant a row the engine never sent (C2.1)",
+            com.kenai.android.link.HoyItem::class.java.declaredMethods.none { it.name == "copy" },
+        )
     }
 
     @Test fun theOnlyBuilderOfAnApproveRequestTakesAnApprovableAndNothingElse() {

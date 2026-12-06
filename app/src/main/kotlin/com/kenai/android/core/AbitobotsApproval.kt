@@ -3,12 +3,28 @@ package com.kenai.android.core
 import com.kenai.android.link.HoyItem
 
 /**
- * The host a `network` grant is narrowed to, when the owner can READ it: not null, not blank, and with no control character in it.
- * One predicate, used by both [HoyDecision.Approvable] and [HoyPolicy] (T3b R1-002), so the constructor and the policy can never
- * disagree: null means «nothing the owner can weigh», which is a grant this phone never approves. A readable value is kept
- * verbatim — nothing here trims or normalises what the card shows.
+ * §3's own shape for the host of a `network` grant, and the ONE predicate [HoyDecision.Approvable] and [HoyPolicy] share: a
+ * lowercase ASCII DNS name with an optional explicit port, `*.suffix` allowed, no bare `*`, no IP literal, at most 200 characters —
+ * and nothing else: no scheme, path, userinfo, space or non-ASCII character (T3c). A host this refuses is never approved from the
+ * phone: the owner cannot weigh a name the engine did not write (§3 `network`, §7 `grant`). A name without a dot (`localhost`) is
+ * accepted as §3 only says «DNS name»; the wildcard is accepted because §3 allows `*.suffix`.
  */
-private fun readableHost(host: String?): String? = host?.takeIf { it.isNotBlank() && it.none { c -> c.isISOControl() } }
+internal fun isApprovableHost(host: String?): Boolean {
+    if (host == null || host.isEmpty() || host.length > MAX_APPROVABLE_HOST) return false
+    val named = host.removePrefix("*.")
+    val colon = named.indexOf(':')
+    val name = if (colon < 0) named else named.substring(0, colon)
+    val port = if (colon < 0) null else named.substring(colon + 1)
+    if (port != null && (port.isEmpty() || port.length > 5 || port.any { it !in '0'..'9' })) return false
+    val labels = name.split('.')
+    if (labels.all { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }) return false // an IPv4 literal is no DNS name
+    return labels.all { label ->
+        label.isNotEmpty() && label.length <= 63 && label.first() != '-' && label.last() != '-' &&
+            label.all { c -> c in 'a'..'z' || c in '0'..'9' || c == '-' }
+    }
+}
+
+private const val MAX_APPROVABLE_HOST = 200
 
 /**
  * KN-43 T3/T3b (S2, risk item 2): what the phone may do with one «Hoy» row, as a CLOSED type plus a pure policy. Approving a
@@ -32,8 +48,8 @@ sealed interface HoyDecision {
     }
 
     /**
-     * The ONLY shape `hoyApprove` is built from: a pending `tool_call` whose grant is `read`, `write`, or a `network` grant with a
-     * host the owner can read. The grant is the enum, so a value read from the engine is never echoed back as one (§2 rule 5).
+     * The ONLY shape `hoyApprove` is built from: a pending `tool_call` whose grant is `read`, `write`, or a `network` grant whose
+     * host has §3's own shape. The grant is the enum, so a value read from the engine is never echoed back as one (§2 rule 5).
      *
      * It carries the [row] it was decided from and is NOT a data class, for two reasons of the same rule (T3b R1-001/R2-002): a
      * generated `copy` would let a caller re-point a decision at another row, and a decision built by hand (this module can — the
@@ -47,14 +63,15 @@ sealed interface HoyDecision {
         private val row: HoyItem,
     ) : Pending {
         init {
-            // The policy's own predicate: no approvable `network` grant exists without a host the owner can read.
-            require(grant != HoyGrant.NETWORK || readableHost(host) != null) { "a network grant is approvable only with a readable host" }
+            // The policy's own predicate: no approvable `network` grant exists outside §3's host shape.
+            require(grant != HoyGrant.NETWORK || isApprovableHost(host)) { "a network grant is approvable only with §3's own host shape" }
         }
 
         /**
-         * The request, or null when the policy no longer answers this same decision for the row it was decided from: a row whose
-         * status moved, a grant that disagrees with its own row, anything built by hand. Never a request for a row the policy
-         * would not approve.
+         * The request, or null when this decision is not what [HoyPolicy] makes of the row it carries: anything built by hand, a
+         * grant that disagrees with its row, a spelling the decoder's cleaner would have altered. This is a guard on the DECISION,
+         * not a re-read of the world: **a decision is a SNAPSHOT of the row it was decided from**, so a later `hoy` frame never
+         * updates it — a caller must discard its decisions per frame and decide again from the new rows.
          */
         fun approve(): HoyRequest.Approve? =
             (HoyPolicy.decide(row) as? Approvable)?.takeIf { it == this }?.let { HoyRequest.Approve(item) }
@@ -85,7 +102,15 @@ sealed interface HoyDecision {
 enum class HoyGrant { READ, WRITE, NETWORK }
 
 /** Why a pending row is not approvable here; every one of them may still be rejected. */
-enum class NotApprovable { MISSING_PERMISSION, UNKNOWN_PERMISSION, NETWORK_WITHOUT_HOST }
+enum class NotApprovable {
+    MISSING_PERMISSION,
+
+    /** The permission is one this build does not know, or its wire spelling is not exactly one it knows (T3c). */
+    UNKNOWN_PERMISSION,
+
+    /** A `network` grant whose `grant.host` is missing, was altered by the cleaner, or is not §3's shape: not weighable. */
+    HOST_NOT_USABLE,
+}
 
 /** The card's sentences, named and never written: T4 resolves each to the app's own string in es and en. */
 enum class HoySentence {
@@ -146,21 +171,28 @@ object HoyAnswers {
 }
 
 /**
- * S2's rule as one pure function over the row. It reads `kind`, `status`, and the row's own `grant.permission` and `grant.host`
- * and NOTHING else: `detail`, `text` and `tool` are display only, so prose that says «read only» can neither widen nor narrow a
- * grant and prose that says «bash» can neither grant nor block one (§7: `grant` is «the one machine-readable statement of what
- * approving gives»).
+ * S2's rule as one pure function over the row, and the only producer of an [HoyDecision.Approvable]. It reads `kind`, `status`,
+ * their EXACTNESS on the wire, and the row's own `grant.permission`, `grant.host` and its exactness — and NOTHING else: `detail`,
+ * `text` and `tool` are display only, so prose that says «read only» can neither widen nor narrow a grant and prose that says
+ * «bash» can neither grant nor block one (§7: `grant` is «the one machine-readable statement of what approving gives»). A value
+ * the decoder's cleaner would have altered is refused, never repaired (T3c, verifier C1).
  */
 object HoyPolicy {
     fun decide(row: HoyItem): HoyDecision {
-        if (row.kind != "tool_call" || row.status != "pending") return HoyDecision.NotPending(row.id)
+        val exact = row.exactness
+        if (!exact.kind || row.kind != "tool_call") return HoyDecision.NotPending(row.id)
+        if (!exact.status || row.status != "pending") return HoyDecision.NotPending(row.id)
+        if (!exact.permission) return HoyDecision.RejectOnly(row.id, NotApprovable.UNKNOWN_PERMISSION)
         return when (row.permission) {
             null, "" -> HoyDecision.RejectOnly(row.id, NotApprovable.MISSING_PERMISSION)
             "read" -> HoyDecision.Approvable(row.id, HoyGrant.READ, null, row)
             "write" -> HoyDecision.Approvable(row.id, HoyGrant.WRITE, null, row)
             "execute" -> HoyDecision.DesktopOnly(row.id)
-            "network" -> readableHost(row.host)?.let { HoyDecision.Approvable(row.id, HoyGrant.NETWORK, it, row) }
-                ?: HoyDecision.RejectOnly(row.id, NotApprovable.NETWORK_WITHOUT_HOST)
+            "network" -> if (exact.host && isApprovableHost(row.host)) {
+                HoyDecision.Approvable(row.id, HoyGrant.NETWORK, row.host, row)
+            } else {
+                HoyDecision.RejectOnly(row.id, NotApprovable.HOST_NOT_USABLE)
+            }
             else -> HoyDecision.RejectOnly(row.id, NotApprovable.UNKNOWN_PERMISSION)
         }
     }

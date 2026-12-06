@@ -43,8 +43,15 @@ data class Abitobot(
  * One row of `hoy` this build knows (`tool_call`, §7). [permission] and [host] are read from the row's own `grant` — «the one
  * machine-readable statement of what approving gives» — and never from [detail] or [text], which arrive already redacted by the
  * engine and are display only (P3). [status], [tool], [kind] and [permission] are open vocabularies, kept as they arrived.
+ *
+ * [exactness] is the rule that decides an approval (T3c, verifier C1): the four values that decide one — `kind`, `status`,
+ * `grant.permission` and `grant.host` — are kept here as this build displays them, AND flagged when the WIRE spelling was not
+ * exactly that value (see [AbitobotsDecode.exact]). Nothing is repaired: a value the cleaner would alter is never approvable.
+ *
+ * Not a data class, and not constructible from outside this module on purpose: a public `copy` would let this app re-grant a row
+ * the engine never sent (T3c, C2.1).
  */
-data class HoyItem(
+class HoyItem internal constructor(
     val id: String,
     val kind: String,
     val botId: String? = null,
@@ -57,6 +64,24 @@ data class HoyItem(
     val via: String? = null,
     val text: String? = null,
     val createdAtMs: Long? = null,
+    /** Whether each deciding value arrived exactly as this build reads it; all of them when the row was built in-process. */
+    val exactness: Exactness = Exactness(),
+) {
+    override fun equals(other: Any?): Boolean = other is HoyItem &&
+        other.id == id && other.kind == kind && other.botId == botId && other.status == status && other.tool == tool &&
+        other.permission == permission && other.host == host && other.code == code && other.detail == detail &&
+        other.via == via && other.text == text && other.createdAtMs == createdAtMs && other.exactness == exactness
+
+    override fun hashCode(): Int =
+        listOf(id, kind, botId, status, tool, permission, host, code, detail, via, text, createdAtMs, exactness).hashCode()
+}
+
+/** Which of a `hoy` row's four DECIDING values came off the wire exactly as this build reads them (T3c). */
+data class Exactness(
+    val kind: Boolean = true,
+    val status: Boolean = true,
+    val permission: Boolean = true,
+    val host: Boolean = true,
 )
 
 /**
@@ -157,29 +182,50 @@ object AbitobotsDecode {
 
     /**
      * A `hoy` row layer 1 can draw. `grant` is REQUIRED on a `tool_call` and its `permission` with it: without them the row is
-     * undrawable and is skipped, never the frame (§7, §2 rule 6).
+     * undrawable and is skipped, never the frame (§7, §2 rule 6). An INEXACT spelling (T3c) never drops the row: the owner can
+     * still reject it, so it is kept and flagged in [HoyItem.exactness] instead — refuse, never repair.
      */
     private fun hoyItem(o: JSONObject): HoyItem? {
-        val kind = line(str(o, "kind"), MAX_VOCABULARY) ?: return null
+        val rawKind = str(o, "kind") ?: return null
+        val kind = line(rawKind, MAX_VOCABULARY) ?: return null
         if (kind !in HOY_KINDS) return null
         val id = id(o, "id") ?: return null
         val grant = o.optJSONObject("grant") ?: return null
-        val permission = line(str(grant, "permission"), MAX_VOCABULARY) ?: return null
+        val rawPermission = str(grant, "permission") ?: return null
+        val rawStatus = str(o, "status")
+        val rawHost = str(grant, "host")
         return HoyItem(
             id = id,
             kind = kind,
             botId = id(o, "minikoda"),
-            status = line(str(o, "status"), MAX_VOCABULARY),
+            status = line(rawStatus, MAX_VOCABULARY),
             tool = line(str(o, "tool"), MAX_VOCABULARY),
-            permission = permission,
-            host = line(str(grant, "host"), MAX_HOST),
+            permission = line(rawPermission, MAX_VOCABULARY),
+            host = line(rawHost, MAX_HOST),
             code = line(str(o, "code"), MAX_CODE),
             detail = line(str(o, "detail"), MAX_TEXT),
             via = line(str(o, "via"), MAX_VIA),
             text = line(str(o, "text"), MAX_TEXT),
             createdAtMs = ms(o, "createdAt"),
+            exactness = Exactness(
+                kind = exact(rawKind, MAX_VOCABULARY),
+                status = rawStatus == null || exact(rawStatus, MAX_VOCABULARY),
+                permission = exact(rawPermission, MAX_VOCABULARY),
+                host = rawHost == null || exact(rawHost, MAX_HOST),
+            ),
         )
     }
+
+    /**
+     * A DECIDING value is EXACT only when the wire spelling already IS what this build reads from it (T3c, verifier C1): nothing
+     * [line] would remove (no control or format character), nothing it would trim (whitespace of ANY kind — NBSP and U+3000
+     * included), nothing it would cut (its own bound), and not blank. So `" read"`, `"re\u0000ad"` and a 217-character host are
+     * not `read` and not that host: they are exactly what arrived, and [com.kenai.android.core.HoyPolicy] refuses them instead of
+     * repairing them.
+     */
+    private fun exact(raw: String, max: Int): Boolean =
+        raw.length <= max && raw.isNotBlank() && raw.trim() == raw &&
+            raw.none { c -> c.isISOControl() || Character.getType(c) == Character.FORMAT.toInt() }
 
     /** A model names a provider and an id; one without an id is no model, so the row is drawn without it. */
     private fun model(o: JSONObject): AbitobotModel? {
