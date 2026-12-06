@@ -3,6 +3,7 @@ package com.kenai.android
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.provider.Settings
 import android.os.Build
@@ -20,6 +21,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
 import com.kenai.android.core.IslandSurface
+import com.kenai.android.core.AbitobotsGate
+import com.kenai.android.core.BotRow
+import com.kenai.android.core.HoyRequest
 import com.kenai.android.ui.SystemBars
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,6 +98,7 @@ import com.kenai.android.core.Screen
 import com.kenai.android.core.SecureScreens
 import com.kenai.android.core.Tab
 import com.kenai.android.link.ApprovalRequest
+import com.kenai.android.link.HoyItem
 import com.kenai.android.link.QuestionRequest
 import com.kenai.android.link.LinkState
 import com.kenai.android.link.PairingPayload
@@ -152,6 +157,15 @@ import com.kenai.android.ui.HeroCard
 import com.kenai.android.ui.RecentPanel
 import com.kenai.android.ui.BarClearance
 import com.kenai.android.ui.BottomBar
+import com.kenai.android.ui.AbitobotsApprovalSheet
+import com.kenai.android.ui.AbitobotsChatScreen
+import com.kenai.android.ui.AbitobotsFixtures
+import com.kenai.android.ui.AbitobotsHoyScreen
+import com.kenai.android.ui.AbitobotsListScreen
+import com.kenai.android.ui.AbitobotsPage
+import com.kenai.android.ui.ListRow
+import com.kenai.android.ui.Panel
+import com.kenai.android.ui.RowDivider
 import com.kenai.android.ui.PairConfirm
 import com.kenai.android.ui.ScanScreen
 import com.kenai.android.ui.SessionScreen
@@ -172,6 +186,11 @@ import com.kenai.android.ui.stateLabel
 class MainActivity : ComponentActivity() {
     private val model get() = (application as KenaiApp).model
     private val screenState = mutableStateOf(Screen.HOME)
+    /**
+     * KN-43 T4b (S6): the one build fact the family's fixture preview trusts — the debuggable flag the system itself reads. `main`
+     * uses no `BuildConfig`, so this is where the build type is known, and [AbitobotsGate] is handed the answer, never asks for it.
+     */
+    private val fixturePreviewBuild: Boolean get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     /**
      * The screen on show. Every change also records the tab it belongs to, so the system Back returns to the tab the user
      * came from (KN-22 S5) and a child page keeps its own root to go up to.
@@ -245,6 +264,9 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize()) {
                         // A screen's own sheet (Pairing's paste, Home's address) is held here and drawn in the sheet layer, over the bar.
                         var screenSheetOpen by rememberSaveable { mutableStateOf<ScreenSheet?>(null) }
+                        // The Abitobots fixture sheet (KN-43 T4b) lives here too: S3's flag and the bar are decided on this side.
+                        var abitobotsSheet by rememberSaveable { mutableStateOf(false) }
+                        LaunchedEffect(screen) { if (screen != Screen.GALLERY) abitobotsSheet = false }
                         // History's list keeps the place the user was reading on the way back from a decision (KN-24 S4). It lives here,
                         // above the branch that goes away, and it is a rememberSaveable inside, so a rotation keeps it too.
                         val historyListState = rememberLazyListState()
@@ -257,7 +279,7 @@ class MainActivity : ComponentActivity() {
                         val pending = ApprovalSheetPlan.next(model.approvals, closedApproval, heroShown = homeHero, review = reviewApproval)
                         // Not over the camera, and not over a question: its strip offers the request instead (kenai-0.1 S9, screen 4).
                         val approvalSheet = pending != null && screen != Screen.SCAN && screen != Screen.QUESTION
-                        val anySheet = approvalSheet || model.diffState !is DiffState.Idle || screenSheet != null
+                        val anySheet = approvalSheet || model.diffState !is DiffState.Idle || screenSheet != null || abitobotsSheet
                         // Ajustes › Finanzas is a PLACE below Ajustes, and it means something only while Ajustes is the screen:
                         // every other screen ignores it and clears it (R2-002, R3-001, R4-003), so a tab switch can never leave
                         // the bar hidden, Back eating the press or a page reopening by itself. One gated value feeds the bar, Back,
@@ -291,7 +313,13 @@ class MainActivity : ComponentActivity() {
                             )
                             Screen.CHAT -> ChatScreen(model, onHome = { screen = Screen.HOME }, onSettings = { screen = Screen.SETTINGS })
                             Screen.SESSION -> SessionScreen(model, detailPill.orEmpty(), onBack = { screen = Screen.HOME })
-                            Screen.GALLERY -> Gallery(onBack = { screen = Screen.SETTINGS })
+                            Screen.GALLERY -> Gallery(
+                                onBack = { screen = Screen.SETTINGS },
+                                // S6 and the document's own gate: with no engine serving the family, the ONLY way in is the fixture
+                                // preview of a debuggable APK, so a release build has no row and no screen of the family at all.
+                                abitobotsVisible = AbitobotsGate.visible(emptySet(), debugFixturePreview = fixturePreviewBuild),
+                                onAbitobotsSheet = { abitobotsSheet = it },
+                            )
                             // Ajustes › Finanzas (KN-37 T2, KN-38 T5): the connect page it added, then the pages that page opens.
                             // The three list pages share one host; the plan is C4a's and has a host of its own, entered with no
                             // month (L5); the dashboard is C4b's, with the month the place carries (S11). Every page the connect
@@ -382,6 +410,7 @@ class MainActivity : ComponentActivity() {
                             pairConfirmShown = model.pairRequest != null,
                             approvalPending = model.approvals.isNotEmpty(),
                             finanzasFigures = finanzasFigures,
+                            abitobotsApproval = abitobotsSheet,
                         )
                         SideEffect {
                             if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -823,19 +852,60 @@ private fun OverlayHint(onOverlay: (Boolean) -> Unit) {
     }
 }
 
-/** Every state and emote, drawn live. Handy to check the port by eye. */
+/**
+ * Every state and emote, drawn live — handy to check the port by eye. In a DEBUGGABLE build it also holds the Abitobot family's
+ * fixture pages (KN-43 T4b, S6): the bot list, a bot's chat header and the «Hoy» shelf, whose rows open the approval card. The
+ * section exists only when [abitobotsVisible], which the caller computes through [AbitobotsGate], so a release build has no row and
+ * no page of the family. The sheet is drawn here, over the grid, and whether it is open is reported upwards because FLAG_SECURE, and
+ * the bar, are decided by the activity (S3).
+ */
 @Composable
-private fun Gallery(onBack: () -> Unit) {
+private fun Gallery(onBack: () -> Unit, abitobotsVisible: Boolean, onAbitobotsSheet: (Boolean) -> Unit) {
     val clock = remember { { SystemClock.elapsedRealtimeNanos() / 1e6 } }
     val states = remember { BotState.entries.map { s -> s to CharacterEngine(clock).apply { setState(s, force = true) } } }
     val emotes = remember { BotEmote.entries.map { e -> e to CharacterEngine(clock).apply { setPermanentEmote(e) } } }
-    Column(Modifier.padding(horizontal = Gutter)) {
-        ScreenTitle(stringResource(R.string.gallery), onBack)
-        Spacer(Modifier.height(Gap))
-        LazyVerticalGrid(GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
-            gridItems(states) { (s, e) -> GalleryCell(stringResource(stateLabel(s)), e) }
-            gridItems(emotes) { (m, e) -> GalleryCell(stringResource(emoteLabel(m)), e) }
+    var page by remember { mutableStateOf<AbitobotsPage?>(null) }
+    var chat by remember { mutableStateOf<BotRow?>(null) }
+    var sheetRow by remember { mutableStateOf<HoyItem?>(null) }
+    // The shelf the frames write: a tap resolves its row from HERE at tap time, never from the row captured when the sheet opened
+    // (L6, R1-001). The preview writes nothing, so it starts at the fixture shelf and the sheet still decides from the latest row.
+    var shelf by remember { mutableStateOf(AbitobotsFixtures.shelf) }
+    var feedback by remember { mutableStateOf<String?>(null) }
+    // The preview sends nothing: the card's answer is what this build WOULD send, decided from the row at tap time (L6).
+    val decision = stringResource(R.string.abitobots_fixture_decision)
+    val nothing = stringResource(R.string.abitobots_fixture_none)
+    fun answer(request: HoyRequest?) { feedback = decision.format(request?.toString() ?: nothing) }
+    LaunchedEffect(sheetRow) { onAbitobotsSheet(sheetRow != null) }
+    val openBot = chat
+    Box(Modifier.fillMaxSize()) {
+        when {
+            openBot != null -> AbitobotsChatScreen(openBot, onBack = { chat = null })
+            page == AbitobotsPage.LIST -> AbitobotsListScreen(AbitobotsFixtures.bots, onBack = { page = null }, onOpen = { chat = it })
+            page == AbitobotsPage.HOY -> AbitobotsHoyScreen(onBack = { page = null }, onRow = { sheetRow = it; feedback = null })
+            else -> Column(Modifier.padding(horizontal = Gutter)) {
+                ScreenTitle(stringResource(R.string.gallery), onBack)
+                Spacer(Modifier.height(Gap))
+                if (abitobotsVisible) {
+                    Panel {
+                        ListRow(stringResource(R.string.abitobots_title), onClick = { page = AbitobotsPage.LIST })
+                        RowDivider()
+                        ListRow(stringResource(R.string.abitobots_hoy_title), onClick = { page = AbitobotsPage.HOY })
+                    }
+                    Spacer(Modifier.height(Gap))
+                }
+                LazyVerticalGrid(GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                    gridItems(states) { (s, e) -> GalleryCell(stringResource(stateLabel(s)), e) }
+                    gridItems(emotes) { (m, e) -> GalleryCell(stringResource(emoteLabel(m)), e) }
+                }
+            }
         }
+        // No row, no sheet: the card returns before drawing anything when the row is gone (S2, S3).
+        AbitobotsApprovalSheet(
+            row = sheetRow, feedback = feedback,
+            latest = { id -> shelf.rows.firstOrNull { it.id == id } },
+            onApprove = ::answer, onReject = ::answer,
+            onDismiss = { sheetRow = null },
+        )
     }
 }
 
