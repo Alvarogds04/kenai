@@ -15,7 +15,7 @@ internal fun isApprovableHost(host: String?): Boolean {
     val colon = named.indexOf(':')
     val name = if (colon < 0) named else named.substring(0, colon)
     val port = if (colon < 0) null else named.substring(colon + 1)
-    if (port != null && (port.isEmpty() || port.length > 5 || port.any { it !in '0'..'9' })) return false
+    if (port != null && !isApprovablePort(port)) return false
     val labels = name.split('.')
     if (labels.all { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }) return false // an IPv4 literal is no DNS name
     return labels.all { label ->
@@ -25,6 +25,13 @@ internal fun isApprovableHost(host: String?): Boolean {
 }
 
 private const val MAX_APPROVABLE_HOST = 200
+
+/**
+ * The optional explicit port of §3's host (T3c, R3-001): decimal 1–65535, written with no sign and no leading zero, so `:0`,
+ * `:00080`, `:65536`, `:99999`, `:+80`, `:-1` and `: 80` name no transport port and are refused rather than read as one.
+ */
+private fun isApprovablePort(port: String): Boolean =
+    port.isNotEmpty() && port.length <= 5 && port.first() != '0' && port.all { it in '0'..'9' } && port.toInt() <= 65535
 
 /**
  * KN-43 T3/T3b (S2, risk item 2): what the phone may do with one «Hoy» row, as a CLOSED type plus a pure policy. Approving a

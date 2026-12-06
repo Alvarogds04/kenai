@@ -278,6 +278,27 @@ class AbitobotsApprovalTest {
         )
     }
 
+    @Test fun aPortMustBeAnExplicitTransportPort() {
+        for (port in listOf("1", "80", "8443", "65535")) {
+            for (host in listOf("api.coingecko.com:$port", "*.evil.com:$port")) {
+                assertEquals(
+                    "host <$host> names a real port, so it approves with the port it was given",
+                    host,
+                    (decidedWire(permission = "network", host = host) as HoyDecision.Approvable).host,
+                )
+            }
+        }
+        val refused = listOf("0", "00080", "080", "65536", "99999", "655360", "+80", "-1", " 80", "", "8 0", "0x50")
+        for (port in refused) {
+            for (host in listOf("api.coingecko.com:$port", "*.evil.com:$port")) {
+                assertTrue(
+                    "host <$host> does not name a transport port (1–65535, no sign, no leading zero)",
+                    decidedWire(permission = "network", host = host) is HoyDecision.RejectOnly,
+                )
+            }
+        }
+    }
+
     @Test fun aHostLongerThanItsOwnFieldIsNeverApprovable() {
         assertTrue("200 is the field's bound: a 201-char host was cut, so it is not the engine's spelling", decidedWire(permission = "network", host = "a".repeat(201)) is HoyDecision.RejectOnly)
         assertTrue("and a 217-char one no less", decidedWire(permission = "network", host = "a".repeat(217)) is HoyDecision.RejectOnly)
