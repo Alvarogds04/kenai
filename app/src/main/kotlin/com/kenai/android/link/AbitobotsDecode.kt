@@ -112,21 +112,23 @@ object AbitobotsDecode {
     private const val MAX_AVATAR_CODEPOINTS = 8
 
     /** The bot list. [ServerMsg.Abitobots.truncated] is the engine's own flag: rows it left out are not this build's business. */
-    fun bots(o: JSONObject): ServerMsg.Abitobots {
-        val rows = o.optJSONArray("abitobots")
-        val list = (0 until (rows?.length() ?: 0)).mapNotNull { rows!!.optJSONObject(it)?.let(::bot) }
+    fun bots(o: JSONObject): ServerMsg.Abitobots? {
+        val rows = o.optJSONArray("abitobots") ?: return null
+        val list = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.let(::bot) }
         return ServerMsg.Abitobots(echo(o), list, o.optBoolean("truncated", false))
     }
 
     /**
      * The «Hoy» inbox: the rows this build draws, plus a count of the rows of the same frame it could not draw — an undrawable
      * row, an invalid id, a missing `grant`, a non-object element. The frame itself always arrives (§2 rule 1), so it always
-     * redraws the list; the count is what keeps an all-skipped frame from looking like «nothing pending».
+     * redraws the list; the count is what keeps an all-skipped frame from looking like «nothing pending». A frame whose `items` is
+     * absent, JSON null or not an array is NO frame (null), never an empty inbox: a frame this build cannot read must not clear
+     * what is on screen.
      */
-    fun hoy(o: JSONObject): ServerMsg.Hoy {
-        val rows = o.optJSONArray("items")
-        val total = rows?.length() ?: 0
-        val list = (0 until total).mapNotNull { rows!!.optJSONObject(it)?.let(::hoyItem) }
+    fun hoy(o: JSONObject): ServerMsg.Hoy? {
+        val rows = o.optJSONArray("items") ?: return null
+        val total = rows.length()
+        val list = (0 until total).mapNotNull { rows.optJSONObject(it)?.let(::hoyItem) }
         return ServerMsg.Hoy(echo(o), list, o.optBoolean("truncated", false), total - list.size)
     }
 

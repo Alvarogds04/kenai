@@ -196,6 +196,42 @@ class AbitobotsDecodeTest {
         assertEquals(emptyList<String>(), m.items.map { it.id })
     }
 
+    // ── T3f (R1-001/R3-001): a frame this build cannot interpret is NO frame, never an empty list ──
+
+    @Test fun aHoyFrameWithoutItsItemsArrayIsNoFrameAtAll() {
+        for (frame in listOf(
+            """{"type":"hoy"}""",
+            """{"type":"hoy","items":null}""",
+            """{"type":"hoy","items":"x"}""",
+            """{"type":"hoy","items":{}}""",
+            """{"type":"hoy","items":5}""",
+        )) {
+            assertNull("$frame is a frame this build cannot read, not an empty inbox", Wire.decodeServer(frame))
+        }
+    }
+
+    @Test fun aHoyFrameWithAGenuinelyEmptyListStillRedrawsItEmpty() {
+        val m = Wire.decodeServer("""{"type":"hoy","id":"k-1","items":[],"truncated":false}""") as ServerMsg.Hoy
+        assertEquals("k-1", m.id)
+        assertEquals(emptyList<String>(), m.items.map { it.id })
+        assertEquals("nothing was hidden: the engine said there is nothing", 0, m.skippedRows)
+        assertEquals(false, m.truncated)
+    }
+
+    @Test fun anAbitobotsFrameWithoutItsListIsNoFrameAtAll() {
+        for (frame in listOf(
+            """{"type":"abitobots"}""",
+            """{"type":"abitobots","abitobots":null}""",
+            """{"type":"abitobots","abitobots":{}}""",
+            """{"type":"abitobots","abitobots":"x"}""",
+        )) {
+            assertNull("$frame is a frame this build cannot read, not a bot list with no bots", Wire.decodeServer(frame))
+        }
+        val empty = Wire.decodeServer("""{"type":"abitobots","abitobots":[],"truncated":true}""") as ServerMsg.Abitobots
+        assertEquals(emptyList<String>(), empty.bots.map { it.id })
+        assertEquals("the engine's own flag still says rows were left out", true, empty.truncated)
+    }
+
     @Test fun linkHoyDecidedIsTheOneAnswerToADecision() {
         val m = msg("linkHoyDecided.json") as ServerMsg.HoyDecided
         assertEquals("k-9f5", m.id)

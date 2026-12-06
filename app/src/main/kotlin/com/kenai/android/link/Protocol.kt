@@ -159,7 +159,10 @@ sealed interface ServerMsg {
     data class ChatDone(val id: String, val text: String?) : ServerMsg
     /** [reason] is a fixed code (off, busy, rate, auth...); [message] a fixed sentence written by the computer. */
     data class ChatError(val id: String, val reason: String, val message: String) : ServerMsg
-    /** The bot list. Rows this build cannot draw are left out and [truncated] is the engine's own flag (S1, §2 rule 6). */
+    /**
+     * The bot list. Rows this build cannot draw are left out and [truncated] is the engine's own flag (S1, §2 rule 6). A frame
+     * whose `abitobots` is absent, JSON null or not an array is NO frame (decoded as null) — not a list with no bots.
+     */
     data class Abitobots(val id: String?, val bots: List<Abitobot>, val truncated: Boolean = false) : ServerMsg
     /**
      * The «Hoy» inbox: the rows this build draws. A kind this build does not know is skipped as one more open value — the frame
@@ -169,7 +172,8 @@ sealed interface ServerMsg {
      * The «Hoy» inbox: the rows this build draws, and how many rows of THIS frame it could not draw ([skippedRows]). The frame
      * REDRAWS the list — an empty one is an empty list, so a decided row never stays on screen (§13: the `hoy` that follows a
      * decision replaces what was there); [skippedRows] is what lets a screen say «hay pedidos que esta versión no puede mostrar»
-     * instead of «no tenés nada pendiente» when [items] is empty.
+     * instead of «no tenés nada pendiente» when [items] is empty. A frame whose `items` is absent, JSON null or not an array is
+     * NO frame (decoded as null), never an empty inbox — only a genuinely empty `[]` redraws the list empty.
      */
     data class Hoy(val id: String?, val items: List<HoyItem>, val truncated: Boolean = false, val skippedRows: Int = 0) : ServerMsg
     /**
