@@ -1,6 +1,7 @@
 package com.kenai.android.finanzas
 
 import com.kenai.android.core.FinanzasPlan
+import com.kenai.android.core.FinanzasPlanLine
 import com.kenai.android.core.FinanzasPlanMonthSource
 import com.kenai.android.core.FinanzasRead
 import com.kenai.android.core.FinanzasReadResult
@@ -328,6 +329,117 @@ class FinanzasPlanModelsTest {
         )
         for ((what, body) in alwaysPresent) {
             assertEquals(what, FinanzasReadResult.NotUnderstood::class, answer(body)::class)
+        }
+    }
+
+    // ---- (g) `PlanLine.detail` is `string | null`, the type finanzas DECLARED on 6 Dec (L10) ----------------------------
+
+    /**
+     * The first line of one block as the bytes carry it, so an edit touches one line and no other value of the answer. The
+     * fixture is `plan-respuestas-sintetico.json` (this repo's hand-written copy of the sample `plan.json` with one shape
+     * changed, see `app/src/test/resources/finanzas/README.md`): it is the ONLY fixture whose `income.savingLines` is not
+     * `[]`, and `savingLines` is where item 11's table names the declared nullable `detail`.
+     */
+    private fun line(block: String, array: String): (JSONObject) -> JSONObject =
+        { data -> data.getJSONObject(block).getJSONArray(array).getJSONObject(0) }
+
+    @Test fun aSavingLineWhoseDetailIsNullLoadsAndTheLineArrivesWithNoDetail() {
+        // README, «Types a client must decode (`/plan`)», element shapes of `data.income.savingLines[]`: `detail` | `string`
+        // | `null` — «`PlanLine.detail` is declared nullable, but the saving line is always built with a sentence, so it is a
+        // string HERE». Declared nullable means the decoder must READ the null: the line is AVAILABLE, it simply carries no
+        // sentence, and refusing the whole plan over it would drop every figure of the plan (S4: nothing recomputed, and
+        // nothing lost either).
+        val plan = loaded(
+            patched("plan-respuestas-sintetico.json") { data ->
+                line("income", "savingLines")(data).put("detail", JSONObject.NULL)
+            },
+        )
+        val saving = plan.income.savingLines.single()
+        assertNull("a detail the answer does not carry is absence, not a text", saving.detail)
+        assertEquals("ahorro", saving.source)
+        assertEquals("Ahorro de ejemplo", saving.label)
+        assertEquals(30000L, saving.amountCents)
+    }
+
+    @Test fun aSavingLineWithNoDetailKeyAtAllLoadsTheSameWay() {
+        // The samples' rule is «Every key below is always present», yet absence is the same answer as JSON `null` under the
+        // tri-state every nullable key of this tree follows (R3-001): both mean «the answer says nothing».
+        val plan = loaded(
+            patched("plan-respuestas-sintetico.json") { data ->
+                line("income", "savingLines")(data).remove("detail")
+            },
+        )
+        val saving = plan.income.savingLines.single()
+        assertNull(saving.detail)
+        assertEquals(30000L, saving.amountCents)
+    }
+
+    @Test fun aDetailLessSavingLineMovesNoOtherLineAndNoFigure() {
+        // The null belongs to that one LINE's detail. The same answer with the detail gone must decode to the same rows and the
+        // same amounts: a saving line that lost its sentence is not a plan that lost a line, and no figure is re-derived from
+        // the sentence either (S4).
+        val withDetail = loaded(Fixtures.text("plan-respuestas-sintetico.json"))
+        val withoutDetail = loaded(
+            patched("plan-respuestas-sintetico.json") { data ->
+                line("income", "savingLines")(data).remove("detail")
+            },
+        )
+        assertEquals("the plan has one saving line either way", 1, withoutDetail.income.savingLines.size)
+        assertEquals(
+            "the line's own fields are the bytes' own",
+            withDetail.income.savingLines.map { Triple(it.source, it.label, it.amountCents) },
+            withoutDetail.income.savingLines.map { Triple(it.source, it.label, it.amountCents) },
+        )
+        assertEquals("the other income lines are untouched", withDetail.income.lines, withoutDetail.income.lines)
+        assertEquals(withDetail.income.totalCents, withoutDetail.income.totalCents)
+        assertEquals(withDetail.income.savingCents, withoutDetail.income.savingCents)
+        assertEquals(withDetail.fixed.lines, withoutDetail.fixed.lines)
+        assertEquals(withDetail.fixed.totalCents, withoutDetail.fixed.totalCents)
+        assertEquals(withDetail.oneOffs.lines, withoutDetail.oneOffs.lines)
+        assertEquals(withDetail.priorityDebts.lines, withoutDetail.priorityDebts.lines)
+        assertEquals(withDetail.cuts.fixedBySize, withoutDetail.cuts.fixedBySize)
+        assertEquals(withDetail.cuts.possibleSavingCents, withoutDetail.cuts.possibleSavingCents)
+        assertEquals(
+            "every other block of the plan is the same answer, field by field",
+            withDetail.copy(income = withDetail.income.copy(savingLines = withoutDetail.income.savingLines)),
+            withoutDetail,
+        )
+    }
+
+    @Test fun theOtherBlocksThatShareTheLineShapeAcceptADetailLessLineToo() {
+        // `line()` reads `income.lines`, `fixed.lines`, `oneOffs.*.lines`, `priorityDebts.lines`, `priorityDebts.priorityDebtLine`
+        // and `cuts.fixedBySize` — one shape, one reading. The declared null is not a property of `savingLines` alone, so a
+        // line of every one of those blocks is tried with the detail removed and every one of them stays an available line.
+        val blocks = listOf<Triple<String, (JSONObject) -> JSONObject, (FinanzasPlan) -> List<FinanzasPlanLine>>>(
+            Triple("income.lines", line("income", "lines")) { plan -> plan.income.lines },
+            Triple("fixed.lines", line("fixed", "lines")) { plan -> plan.fixed.lines },
+            Triple("oneOffs.lines", line("oneOffs", "lines")) { plan -> plan.oneOffs.lines },
+            Triple("priorityDebts.lines", line("priorityDebts", "lines")) { plan -> plan.priorityDebts.lines },
+            Triple("cuts.fixedBySize", line("cuts", "fixedBySize")) { plan -> plan.cuts.fixedBySize },
+        )
+        for ((name, edit, linesOf) in blocks) {
+            val plan = loaded(patched("plan-respuestas-sintetico.json") { data -> edit(data).remove("detail") })
+            val lines = linesOf(plan)
+            assertTrue("$name: and the block kept its rows", lines.isNotEmpty())
+            assertNull("$name: a line with no detail is still a line", lines.first().detail)
+        }
+    }
+
+    @Test fun aDetailOfTheWrongTypeStillRefusesTheWholePlan() {
+        // The declared type is `string | null`, not «anything». A number, an object or an array where a sentence belongs is a
+        // value this contract has no word for, so the whole plan stays `NotUnderstood` — never read as `null` (R3-001, S2: a
+        // malformed sentence must never look like «desconocido»). The same tri-state the tree's other nullable keys follow.
+        val wrongTypes = listOf<Pair<String, (JSONObject) -> Unit>>(
+            "a saving line's detail as a number" to { data -> line("income", "savingLines")(data).put("detail", 5) },
+            "a saving line's detail as an object" to { data -> line("income", "savingLines")(data).put("detail", JSONObject().put("texto", "x")) },
+            "an income line's detail as an array" to { data -> line("income", "lines")(data).put("detail", JSONArray().put("x")) },
+            "a fixed line's detail as a number" to { data -> line("fixed", "lines")(data).put("detail", 12.5) },
+            "a one-off line's detail as an object" to { data -> line("oneOffs", "lines")(data).put("detail", JSONObject()) },
+            "a priority debt line's detail as a number" to { data -> line("priorityDebts", "lines")(data).put("detail", 0) },
+            "a by-size line's detail as an array" to { data -> line("cuts", "fixedBySize")(data).put("detail", JSONArray()) },
+        )
+        for ((what, edit) in wrongTypes) {
+            assertEquals(what, FinanzasReadResult.NotUnderstood::class, answer(patched("plan-respuestas-sintetico.json", edit))::class)
         }
     }
 }

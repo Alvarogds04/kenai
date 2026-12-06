@@ -69,8 +69,12 @@ sealed interface FinanzasCapSource {
  * `priorityDebts.lines`, `priorityDebts.priorityDebtLine` and `cuts.fixedBySize` all answer this one shape. [amountCents] is
  * the answer's integer, sign included and never recomputed; [label] and [detail] are the server's own Spanish prose, kept as
  * DATA and never drawn as an instruction (L6): `detail` may spell a `finanzas …` command, and T5 owns every word a page says.
+ *
+ * [detail] is `string | null` as finanzas DECLARED it (`PlanLine.detail`, README «Types a client must decode (`/plan`)»): a
+ * `null` (or an absent key) is a line that exists and simply carries no sentence — never a reason to refuse the whole plan,
+ * and never the text `null`. A value of another type is still no answer at all, and [FinanzasPlan] refuses it whole.
  */
-data class FinanzasPlanLine(val source: String, val label: String, val amountCents: Long, val detail: String)
+data class FinanzasPlanLine(val source: String, val label: String, val amountCents: Long, val detail: String?)
 
 /** A block of lines with its own total, kept apart from them as the answer sends it (`oneOffs.debtDue`). */
 data class FinanzasPlanAmounts(val lines: List<FinanzasPlanLine>, val totalCents: Long)
@@ -379,12 +383,18 @@ object FinanzasPlanDecode {
         )
     }
 
+    /**
+     * One line of any money block. [FinanzasPlanLine.detail] is `string | null` by declaration, so this reads it with the
+     * same tri-state rule as every other nullable key (`optionalFits`, R3-001): absent and JSON `null` both mean «this line
+     * carries no sentence», and a present value of any other type refuses the whole plan instead of being read as `null`.
+     */
     private fun line(node: JSONObject): FinanzasPlanLine? {
+        if (!node.optionalFits("detail", ::isText)) return null
         return FinanzasPlanLine(
             source = node.text("source") ?: return null,
             label = node.text("label") ?: return null,
             amountCents = node.integer("amountCents") ?: return null,
-            detail = node.text("detail") ?: return null,
+            detail = node.text("detail"),
         )
     }
 

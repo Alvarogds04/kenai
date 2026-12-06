@@ -275,3 +275,4 @@ Git carries the commit messages and the code comments' own lineage citations: ev
 - L8 (fix unit, 6 Dec): «Plan answers on the real server are bool/string, not integer: decoder widened to any scalar or null (this fix); found by the finanzas live test on 6 Dec; UNVERIFIED on the phone until retested».
 - L9 (phone retest, 6 Dec): «6 Dec: Plan page retested on the phone with the build of e504eb6: PASS; release/0.2 pushed (b72850b..e504eb6).»
 - L10 — 6 Dec: finanzas declared the /plan types in its api-samples README and added the synthetic sample plan-con-respuestas.json (answers false/"payday"/"some", one savingLine, one duplicate, one fixedGroupNotCounted, three ladder rungs); our decoders were compared with it by reading (see item 11); the sample is NOT yet a fixture of this repo.
+- L11 (fix unit, 6 Dec): «6 Dec: a saving line whose detail is null (declared string|null by finanzas) no longer refuses the plan; UNVERIFIED on the phone».

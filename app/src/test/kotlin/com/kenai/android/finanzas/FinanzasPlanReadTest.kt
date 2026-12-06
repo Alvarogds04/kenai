@@ -64,6 +64,15 @@ class FinanzasPlanReadTest {
         "answers.metaIncludesSavings",
         "answers.payrollCycle",
         "answers.extraIncome",
+        // The five `detail` paths of a `PlanLine` — the one declared `string | null` finanzas added on 6 Dec (L10, README
+        // «Types a client must decode (`/plan`)»: «`PlanLine.detail` is declared nullable»). They are laid out below with the
+        // other nullables because this decoder reads them with the same tri-state, NOT because the document's `int|null`
+        // list named them: a `null` detail is a line with no sentence, and the plan still loads.
+        "income.lines[].detail",
+        "fixed.lines[].detail",
+        "oneOffs.lines[].detail",
+        "priorityDebts.lines[].detail",
+        "cuts.fixedBySize[].detail",
     )
 
     /** Every key path of one sample, so the required-key table is the CODE's list and not a transcription of the prose. */
@@ -133,7 +142,10 @@ class FinanzasPlanReadTest {
         assertEquals("ingreso-fijo", incomeLine.source)
         assertEquals("Nomina de ejemplo", incomeLine.label)
         assertEquals(250000L, incomeLine.amountCents)
-        assertTrue("the line's detail is data, kept as the server wrote it", incomeLine.detail.startsWith("fecha prevista 2026-04-05"))
+        assertTrue(
+            "the line's detail is data, kept as the server wrote it",
+            requireNotNull(incomeLine.detail).startsWith("fecha prevista 2026-04-05"),
+        )
         assertEquals(250000L, plan.income.totalCents)
         assertTrue(plan.income.savingLines.isEmpty())
         assertEquals(0L, plan.income.savingCents)
@@ -410,13 +422,21 @@ class FinanzasPlanReadTest {
         // `totalCents`) is broken one required key at a time, and the whole plan is refused every time.
         val line = { data: JSONObject -> data.getJSONObject("priorityDebts").getJSONObject("priorityDebtLine") }
         val unreadable = mutableListOf<Pair<String, (JSONObject) -> Unit>>()
-        for (key in listOf("source", "label", "amountCents", "detail")) {
+        // `detail` is NOT in this list since 6 Dec: finanzas declares `PlanLine.detail` `string | null` (L10), so the key is
+        // nullable and its absence is read at the end of this test, the other way round. The three fields below stay required.
+        for (key in listOf("source", "label", "amountCents")) {
             unreadable += "the line without `$key`" to { data -> line(data).remove(key) }
         }
         unreadable += "the line as an empty object" to { data -> data.getJSONObject("priorityDebts").put("priorityDebtLine", JSONObject()) }
         unreadable += "the line's amountCents as text" to { data -> line(data).put("amountCents", "50000") }
         unreadable += "the line's label as a number" to { data -> line(data).put("label", 50000) }
         for ((name, edit) in unreadable) assertEquals(name, FinanzasReadResult.NotUnderstood, answer(patched(edit)))
+        // A line that is THERE with no `detail` is still a line: it keeps its label and its figure, and only the sentence is
+        // absent — never dropped into `null` (the very case this test exists for).
+        val withoutDetail = plan(patched({ data -> line(data).remove("detail") }))
+        assertNull(withoutDetail.priorityDebts.priorityDebtLine?.detail)
+        assertEquals(50000L, withoutDetail.priorityDebts.priorityDebtLine?.amountCents)
+        assertEquals("the block's own figure is untouched", 50000L, withoutDetail.priorityDebts.totalCents)
     }
 
     @Test fun theSamePriorityDebtLineExplicitlyNullOrAbsentStillLoadsWithNoLine() {
@@ -481,6 +501,13 @@ class FinanzasPlanReadTest {
             "answers.metaIncludesSavings" to JSONObject(),
             "answers.payrollCycle" to JSONArray(),
             "answers.extraIncome" to JSONArray(),
+            // A `PlanLine.detail` is `string | null` by declaration: a number, an object or an array where a sentence belongs
+            // is a value the contract has no word for, so the whole plan is refused rather than the value read as `null`.
+            "income.lines[].detail" to 5,
+            "fixed.lines[].detail" to JSONObject(),
+            "oneOffs.lines[].detail" to JSONArray(),
+            "priorityDebts.lines[].detail" to 12000.5,
+            "cuts.fixedBySize[].detail" to true,
         )
         assertEquals("one row per documented nullable path", nullable.size, wrong.size)
         for ((path, value) in wrong) assertEquals(path, FinanzasReadResult.NotUnderstood, answer(changed("plan.json", path, value)))
@@ -491,10 +518,12 @@ class FinanzasPlanReadTest {
     }
 
     @Test fun theExcuseListOfTheRequiredKeyTableIsTheDocumentsNullTableAndNothingElse() {
-        // T2: the required-key table above excuses a path only when the document's null table names it, and the table names
-        // exactly sixteen. The seven paths that used to be excused here have their own reading now, so they are asserted
-        // REQUIRED in both of their unreadable forms: absent, and JSON `null`.
-        assertEquals("the document's null table, and nothing else", 16, nullable.size)
+        // T2: the required-key table above excuses a path only when the document's null table names it — or when finanzas has
+        // DECLARED the type nullable (L10, the five `PlanLine.detail` paths, whose field the document's `int|null` list never
+        // spoke about because it lists figures, not sentences). The table is twenty-one paths and nothing else. The seven
+        // paths that used to be excused here have their own reading now, so they are asserted REQUIRED in both of their
+        // unreadable forms: absent, and JSON `null`.
+        assertEquals("the document's null table plus the one declared `string | null`, and nothing else", 21, nullable.size)
         val nowRequired = listOf(
             "essential.tier",
             "essential.categories[].tier",
