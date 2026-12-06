@@ -9,6 +9,8 @@ package com.kenai.android.core
  * screen on which the owner's money is visible — a screenshot of it, or the recents card the system keeps, would be a copy of
  * the figures. The finanzas CONNECT page (KN-37) is not covered by that: it draws the fixed address and the state of the
  * credentials, and whether those key fields hide is the human's decision, so it stays exactly as KN-37 left it.
+ * And since KN-43 T4a: the Abitobot approval card hides, and it hides the page under it while the card is open (S3/C3) — the sheet is
+ * where a permission on the owner's computer is granted, so a screenshot of it, or the recents card, would be a copy of that grant.
  * Pure, so the list is a unit test; MainActivity sets or clears the flag from it as the screen changes.
  */
 object SecureScreens {
@@ -27,6 +29,12 @@ object SecureScreens {
          * flag's (its value is [Nav.placeBelow]'s, so a page left open by leaving Ajustes hides nothing).
          */
         finanzasFigures: Boolean = false,
+        /**
+         * The Abitobot family's approval card is open (KN-43 T4a/C3, S3). It hides whatever screen it is drawn over, because the
+         * card shows the request a bot wants permission for and grants it; false for the bot list and the chat, which show no grant.
+         */
+        abitobotsApproval: Boolean = false,
     ): Boolean = screen == Screen.CHAT || screen == Screen.SCAN || screen == Screen.QUESTION || screen == Screen.HISTORY_DETAIL ||
-        (screen == Screen.HOME && (pairing || approvalPending)) || approvalSheetShown || pairConfirmShown || finanzasFigures
+        (screen == Screen.HOME && (pairing || approvalPending)) || approvalSheetShown || pairConfirmShown || finanzasFigures ||
+        abitobotsApproval
 }
