@@ -104,6 +104,16 @@ fun KnownRing.key(): String = when (this) {
 }
 
 /**
+ * R1-001/R3-001 (S3): whether the approval sheet will DRAW a card for [sheetRow] — which is the only reason the page under it hides
+ * ([SecureScreens.needed]'s `abitobotsApproval`). The activity owns the row, hands this same value to the sheet and to the security
+ * rule in one composition, so the flag cannot arrive one composition late and no first frame of the card is capturable. It is
+ * [AbitobotsCard.cardFor]'s own predicate and never a copy of it: no row, a decided row, and a family gated off by [cardAvailable]
+ * (the caller's [AbitobotsGate.visible]) all answer false, while every other row answers exactly what the sheet draws.
+ */
+fun abitobotsApprovalOpen(sheetRow: HoyItem?, cardAvailable: Boolean): Boolean =
+    cardAvailable && sheetRow != null && AbitobotsCard.cardFor(sheetRow) != null
+
+/**
  * KN-43 T4b (S2, L6): the request a tap on Aprobar builds, from the row in front of the owner AT TAP TIME — never the card's
  * snapshot, which a later frame may already have replaced. It is [HoyDecision.Approvable.approve] and nothing else, so the
  * re-check the decision already makes is the only gate; null means the row changed, was decided, or was never approvable, and

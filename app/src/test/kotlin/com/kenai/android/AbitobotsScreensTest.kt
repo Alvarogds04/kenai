@@ -2,9 +2,12 @@ package com.kenai.android
 
 import com.kenai.android.core.AbitobotsCard
 import com.kenai.android.core.CardActions
+import com.kenai.android.core.KnownRing
 import com.kenai.android.core.RingMark
 import com.kenai.android.core.ShelfState
+import com.kenai.android.core.key
 import com.kenai.android.ui.AbitobotsFixtures
+import com.kenai.android.ui.ringLabelResource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -46,6 +49,20 @@ class AbitobotsScreensTest {
         assertEquals(ShelfState.EMPTY, AbitobotsCard.shelfState(AbitobotsFixtures.emptyShelf))
         assertEquals("an all-skipped frame must not read as an empty one", ShelfState.HAS_UNDRAWABLE, AbitobotsCard.shelfState(AbitobotsFixtures.undrawableShelf))
         assertTrue("and it carries no row to draw", AbitobotsFixtures.undrawableShelf.rows.isEmpty())
+    }
+
+    /**
+     * R2-001 (S5): ONE mapping and not two. `KnownRing.key()` names the catalogue key and the screen turns each ring into an
+     * `R.string`; this walks EVERY ring through the screen's own mapping and compares the resource's generated name with that key,
+     * so a ring drawn with another ring's words fails here instead of on a phone. The generated `R.string` is read by reflection
+     * because its fields are what carry the names, and a JVM test cannot resolve a resource id any other way.
+     */
+    @Test fun everyKnownRingIsDrawnWithTheStringNamedAfterItsOwnKey() {
+        val named = R.string::class.java.declaredFields.associate { it.getInt(null) to it.name }
+        for (ring in KnownRing.entries) {
+            assertEquals("ring $ring must draw the string named after ${ring.key()}", ring.key(), named[ringLabelResource(ring)])
+        }
+        assertEquals("and no two rings share a label", KnownRing.entries.size, KnownRing.entries.map { ringLabelResource(it) }.toSet().size)
     }
 
     /** S2/S3/S4: the sheet draws and reports, and touches no link, no socket and no verb of its own. */

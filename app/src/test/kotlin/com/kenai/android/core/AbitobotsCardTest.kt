@@ -4,6 +4,7 @@ import com.kenai.android.link.HoyItem
 import com.kenai.android.link.ServerMsg
 import com.kenai.android.link.Wire
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -100,6 +101,26 @@ class AbitobotsCardTest {
         val proseSaysNetwork = card(row("read", detail = "https://evil.example/x", text = "network grant to evil.example"))
         assertEquals(HoyGrant.READ, proseSaysNetwork.grant)
         assertNull("a host that only a sentence named is not a grant's host", proseSaysNetwork.host)
+    }
+
+    /**
+     * R1-001/R3-001 (S3): the value that raises FLAG_SECURE is computed from the SAME row the sheet draws, so the flag cannot be a
+     * composition late and no first frame of the card is capturable. It is [AbitobotsCard.cardFor]'s own predicate and not a copy
+     * of it: a null row, a decided row and a gated-off family all answer false, and every other row answers what the sheet draws.
+     */
+    @Test fun theSecureFlagIsOpenExactlyWhenTheSheetWillDrawACard() {
+        val pending = (decoded("linkHoy.json") as ServerMsg.Hoy).items.single()
+        assertTrue("a pending row draws a card, so the page under it hides", abitobotsApprovalOpen(pending, cardAvailable = true))
+        assertFalse("no row, no sheet", abitobotsApprovalOpen(null, cardAvailable = true))
+        assertFalse("a decided row draws nothing to hide", abitobotsApprovalOpen(row("read", status = "approved"), cardAvailable = true))
+        assertFalse("with the family gated off nothing of it is drawn, the sheet included", abitobotsApprovalOpen(pending, cardAvailable = false))
+        for (r in listOf(pending, row("read"), row("write", status = "rejected"), bash(), row("telepathy"), row("execute", kind = "result"))) {
+            assertEquals(
+                "the flag and the sheet must be one predicate: ${r.kind}/${r.status}",
+                AbitobotsCard.cardFor(r) != null,
+                abitobotsApprovalOpen(r, cardAvailable = true),
+            )
+        }
     }
 
     /** L6: nothing keeps a decision between calls. The same item id decided differently twice is decided twice. */

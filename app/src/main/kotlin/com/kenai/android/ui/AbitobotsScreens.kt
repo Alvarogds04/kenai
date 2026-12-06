@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -119,6 +121,7 @@ fun AbitobotsHoyShelf(shelf: AbitobotsPresenter.Shelf, onRow: ((HoyItem) -> Unit
 }
 
 /** A bot as the list draws it: one tappable card, 48 dp minimum, announced as a button. */
+@OptIn(ExperimentalLayoutApi::class) // R3-002: FlowRow, the wrapping row the chips need (the opt-in is the library's own).
 @Composable
 private fun BotRowCard(bot: BotRow, onOpen: (() -> Unit)?) {
     val t = tokens()
@@ -134,8 +137,13 @@ private fun BotRowCard(bot: BotRow, onOpen: (() -> Unit)?) {
             bot.role?.let { Text(it, style = TypeScale.SECONDARY.style(t.textDim.c()), maxLines = 2, overflow = TextOverflow.Ellipsis) }
             RingLine(bot.ring)
             bot.model?.let { Text(modelLine(it), style = TypeScale.LABEL.style(t.textDim.c()), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            // R3-002: a row that wraps, because one line of chips overflows on a narrow screen and with a long unknown
+            // permission's own word (an open vocabulary value has no length this build may assume).
             if (bot.permissions.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { bot.permissions.forEach { Chip(permissionLabel(it)) } }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) { bot.permissions.forEach { Chip(permissionLabel(it)) } }
             }
             bot.skillsCount?.let { Text(stringResource(R.string.abitobots_skills, it), style = TypeScale.LABEL.style(t.textDim.c())) }
         }
@@ -177,7 +185,7 @@ private fun RingLine(ring: RingMark) {
     when (ring) {
         is RingMark.Known -> {
             dot = ringColour(ring.ring)
-            label = stringResource(ring.ring.stringId())
+            label = stringResource(ringLabelResource(ring.ring))
         }
         is RingMark.Unknown -> {
             dot = t.textFaint.c()
@@ -204,8 +212,13 @@ private fun ringColour(ring: KnownRing): Color {
     }
 }
 
-/** The catalogue key of a known ring, resolved to its resource: the words live in `i18n/`, never in Kotlin (S5). */
-private fun KnownRing.stringId(): Int = when (this) {
+/**
+ * The resource a known ring's label is drawn from — the ONE place that turns a ring into an `R.string`. [KnownRing.key] names the
+ * catalogue key and `i18n/` holds the words, so the `when` is a resolution and not a second vocabulary; AbitobotsScreensTest walks
+ * every ring through this function and compares the resource's own generated name with its key, so a wrong mapping cannot render.
+ * Pure and `internal` for exactly that test.
+ */
+internal fun ringLabelResource(ring: KnownRing): Int = when (ring) {
     KnownRing.WORKING -> R.string.abitobots_ring_working
     KnownRing.WAITING -> R.string.abitobots_ring_waiting
     KnownRing.DONE -> R.string.abitobots_ring_done
