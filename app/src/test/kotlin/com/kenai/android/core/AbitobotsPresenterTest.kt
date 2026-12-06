@@ -75,18 +75,25 @@ class AbitobotsPresenterTest {
         assertEquals("N", rows.single().avatar)
     }
 
-    @Test fun anEmptyHoyFrameNeverClearsAShelfThatHasRows() {
-        val shelf = (decoded("linkHoy.json") as ServerMsg.Hoy).items
-        val skippedWhole = decoded("hoyUnknownKind.json") as ServerMsg.Hoy
-        assertEquals("the decoder cannot tell this from an engine-sent empty frame, so nothing is cleared", 0, skippedWhole.items.size)
-        assertEquals(shelf, AbitobotsPresenter.shelf(shelf, skippedWhole))
-        assertEquals("nor does an engine-sent empty frame clear it", shelf, AbitobotsPresenter.shelf(shelf, ServerMsg.Hoy(null, emptyList())))
+    @Test fun anEmptyHoyFrameEmptiesTheShelf() {
+        val frame = decoded("linkHoy.json") as ServerMsg.Hoy
+        val shown = AbitobotsPresenter.shelf(frame)
+        assertEquals(frame.items, shown.rows)
+        assertEquals("a frame this build could draw whole hides nothing", false, shown.hasUndrawable)
+        assertEquals(
+            "§13: the hoy frame that follows a decision REDRAWS the list, so a decided row never stays approvable",
+            AbitobotsPresenter.Shelf.EMPTY,
+            AbitobotsPresenter.shelf(ServerMsg.Hoy(null, emptyList())),
+        )
     }
 
-    @Test fun aFrameWithRowsReplacesTheShelfAndAnEmptyShelfStaysEmpty() {
-        val previous = (decoded("linkHoy.json") as ServerMsg.Hoy).items
-        val newer = listOf(HoyItem(id = "e2", kind = "tool_call", status = "pending", permission = "read"))
-        assertEquals(newer, AbitobotsPresenter.shelf(previous, ServerMsg.Hoy("k-1", newer)))
-        assertEquals("nothing is invented out of nothing", emptyList<HoyItem>(), AbitobotsPresenter.shelf(emptyList(), ServerMsg.Hoy(null, emptyList())))
+    @Test fun aFrameWhoseRowsWereAllSkippedSaysSoInsteadOfNothingPending() {
+        val skipped = decoded("hoyUnknownKind.json") as ServerMsg.Hoy
+        assertEquals("empty rows, but the screen must not say «no tenés nada pendiente»", AbitobotsPresenter.Shelf(emptyList(), true), AbitobotsPresenter.shelf(skipped))
+        assertEquals(
+            "and an engine-sent empty frame says exactly that: nothing pending",
+            AbitobotsPresenter.Shelf(emptyList(), false),
+            AbitobotsPresenter.shelf(ServerMsg.Hoy(null, emptyList())),
+        )
     }
 }

@@ -96,6 +96,7 @@ class AbitobotsDecodeTest {
         val m = msg("linkHoy.json") as ServerMsg.Hoy
         assertEquals("k-9f2", m.id)
         assertEquals(false, m.truncated)
+        assertEquals("the frame hid nothing", 0, m.skippedRows)
         with(m.items.single()) {
             assertEquals("e4b7a2c9-1d3f-4a6b-8c2d-5f9e1a7b3c60", id)
             assertEquals("finanzas", botId)
@@ -166,6 +167,33 @@ class AbitobotsDecodeTest {
         assertEquals(emptyList<String>(), m.items.map { it.id })
         assertNull("no id was given, so none is echoed", m.id)
         assertEquals(false, m.truncated)
+        assertEquals("and the row it could not draw is counted, not lost", 1, m.skippedRows)
+    }
+
+    // ── T3e F2: the rows this build could not draw are counted, so an empty list is not «nothing pending» ──
+
+    @Test fun theHoyFrameCountsEveryRowItCouldNotDraw() {
+        val m = Wire.decodeServer(
+            """{"type":"hoy","items":[""" +
+                """{"id":"e1","kind":"tool_call","status":"pending","grant":{"permission":"read"}},""" +
+                """{"id":"","kind":"tool_call","status":"pending","grant":{"permission":"read"}},""" +
+                """{"id":"e3","kind":"tool_call","status":"pending"},""" +
+                """{"id":"e4","kind":"tool_call","status":"pending","grant":{"permission":true}},""" +
+                """{"id":"e5","kind":"weather","status":"pending"},""" +
+                """5,""" +
+                """{"id":"e7","kind":"tool_call","status":"pending","grant":{"permission":"network","host":"api.coingecko.com"}}""" +
+                """],"truncated":false}""",
+        ) as ServerMsg.Hoy
+        assertEquals(listOf("e1", "e7"), m.items.map { it.id })
+        assertEquals("every row of the frame is drawn or counted, none is lost", 7, m.items.size + m.skippedRows)
+        assertEquals("a bad id, no grant, a non-string permission, an unknown kind and a non-object element", 5, m.skippedRows)
+    }
+
+    @Test fun aTruncatedHoyFrameKeepsItsFlagAndItsCount() {
+        val m = Wire.decodeServer("""{"type":"hoy","id":"k-1","items":[{"id":"e1","kind":"weather"}],"truncated":true}""") as ServerMsg.Hoy
+        assertEquals(true, m.truncated)
+        assertEquals(1, m.skippedRows)
+        assertEquals(emptyList<String>(), m.items.map { it.id })
     }
 
     @Test fun linkHoyDecidedIsTheOneAnswerToADecision() {

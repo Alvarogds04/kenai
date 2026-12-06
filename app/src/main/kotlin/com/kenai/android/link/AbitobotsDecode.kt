@@ -118,11 +118,16 @@ object AbitobotsDecode {
         return ServerMsg.Abitobots(echo(o), list, o.optBoolean("truncated", false))
     }
 
-    /** The «Hoy» inbox: the rows this build draws, in the engine's order. */
+    /**
+     * The «Hoy» inbox: the rows this build draws, plus a count of the rows of the same frame it could not draw — an undrawable
+     * row, an invalid id, a missing `grant`, a non-object element. The frame itself always arrives (§2 rule 1), so it always
+     * redraws the list; the count is what keeps an all-skipped frame from looking like «nothing pending».
+     */
     fun hoy(o: JSONObject): ServerMsg.Hoy {
         val rows = o.optJSONArray("items")
-        val list = (0 until (rows?.length() ?: 0)).mapNotNull { rows!!.optJSONObject(it)?.let(::hoyItem) }
-        return ServerMsg.Hoy(echo(o), list, o.optBoolean("truncated", false))
+        val total = rows?.length() ?: 0
+        val list = (0 until total).mapNotNull { rows!!.optJSONObject(it)?.let(::hoyItem) }
+        return ServerMsg.Hoy(echo(o), list, o.optBoolean("truncated", false), total - list.size)
     }
 
     /** §13: `item` is the row and `status` an open vocabulary, both JSON strings; without either there is no answer to read. */

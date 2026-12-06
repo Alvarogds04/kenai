@@ -17,7 +17,10 @@ internal fun isApprovableHost(host: String?): Boolean {
     val port = if (colon < 0) null else named.substring(colon + 1)
     if (port != null && !isApprovablePort(port)) return false
     val labels = name.split('.')
-    if (labels.all { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }) return false // an IPv4 literal is no DNS name
+    // No IP literal, in any spelling a resolver accepts: a TLD never starts with a digit, so `1.2.3.4`, `0x7f000001`, `0x7f.1`,
+    // `0x7f.0.0.1`, `a.1` and `3com` are refused here and not read as 127.0.0.1 (T3e F1).
+    val tld = labels.last()
+    if (tld.isEmpty() || tld.first() !in 'a'..'z') return false
     return labels.all { label ->
         label.isNotEmpty() && label.length <= 63 && label.first() != '-' && label.last() != '-' &&
             label.all { c -> c in 'a'..'z' || c in '0'..'9' || c == '-' }

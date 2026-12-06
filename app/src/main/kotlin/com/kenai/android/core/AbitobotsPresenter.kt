@@ -83,11 +83,19 @@ object AbitobotsPresenter {
     private fun String.isALetterOrADigit(): Boolean = Character.isLetterOrDigit(codePointAt(0))
 
     /**
-     * The «Hoy» shelf a `hoy` frame leaves on screen (§2 rule 1, the carry-over of the T2 reviews): the decoder cannot tell a
-     * frame the engine sent with no rows from one whose every row this build skipped — both arrive as empty
-     * [ServerMsg.Hoy.items] — so an empty frame NEVER clears a shelf that has rows, and T4 must draw what it has instead of
-     * reading an empty frame as «the inbox is empty». A frame with rows replaces the shelf, in the engine's own order.
+     * The «Hoy» shelf a `hoy` frame leaves on screen, and whether that frame carried rows this build could not draw.
+     *
+     * §13 settles the first half: the `hoy` frame that follows a decision REDRAWS the list, so the shelf is ALWAYS the frame's
+     * own rows — an empty frame is an empty list, and a decided row can never stay on screen and be approved again (T3e F2).
+     * [hasUndrawable] is the second half: a frame whose rows were all skipped also arrives empty, and there the screen says «hay
+     * pedidos que esta versión no puede mostrar» instead of «no tenés nada pendiente».
      */
-    fun shelf(previous: List<HoyItem>, frame: ServerMsg.Hoy): List<HoyItem> =
-        if (frame.items.isEmpty()) previous else frame.items
+    data class Shelf(val rows: List<HoyItem>, val hasUndrawable: Boolean) {
+        companion object {
+            /** Nothing on screen and nothing hidden: «no tenés nada pendiente». */
+            val EMPTY = Shelf(emptyList(), false)
+        }
+    }
+
+    fun shelf(frame: ServerMsg.Hoy): Shelf = Shelf(frame.items, frame.skippedRows > 0)
 }

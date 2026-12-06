@@ -165,7 +165,13 @@ sealed interface ServerMsg {
      * The «Hoy» inbox: the rows this build draws. A kind this build does not know is skipped as one more open value — the frame
      * arrives, so the inbox is redrawn instead of being left as it was (§2 rule 1).
      */
-    data class Hoy(val id: String?, val items: List<HoyItem>, val truncated: Boolean = false) : ServerMsg
+    /**
+     * The «Hoy» inbox: the rows this build draws, and how many rows of THIS frame it could not draw ([skippedRows]). The frame
+     * REDRAWS the list — an empty one is an empty list, so a decided row never stays on screen (§13: the `hoy` that follows a
+     * decision replaces what was there); [skippedRows] is what lets a screen say «hay pedidos que esta versión no puede mostrar»
+     * instead of «no tenés nada pendiente» when [items] is empty.
+     */
+    data class Hoy(val id: String?, val items: List<HoyItem>, val truncated: Boolean = false, val skippedRows: Int = 0) : ServerMsg
     /**
      * The ONE answer to a decision: [id] is the request echo (opaque, optional), [item] the row and [status] an open vocabulary —
      * a value this build does not know is carried as unknown and never crashes (§13, P4).

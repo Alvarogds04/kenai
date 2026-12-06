@@ -299,6 +299,23 @@ class AbitobotsApprovalTest {
         }
     }
 
+    @Test fun noIpLiteralInAnySpellingIsApprovable() {
+        val refused = listOf("0x7f000001", "0x7f.1", "0x7f.0.0.1", "a.1", "1.2.3.4", "3com", "a.com.1", "0x7f.1:80")
+        for (host in refused) {
+            assertTrue(
+                "host <$host> is an address parsers read, not a DNS name (a TLD never starts with a digit)",
+                decidedWire(permission = "network", host = host) is HoyDecision.RejectOnly,
+            )
+        }
+        val kept = listOf(
+            "localhost", "*.com", "api.coingecko.com", "api.nan.builders", "xn--80ak6aa92e.com", "*.a.com:443",
+            "a".repeat(63) + ".com", ("a".repeat(48) + ".").repeat(3) + "a".repeat(49) + ".com",
+        )
+        for (host in kept) {
+            assertEquals("host <$host> is a DNS name and stays approvable", host, (decidedWire(permission = "network", host = host) as HoyDecision.Approvable).host)
+        }
+    }
+
     @Test fun aHostLongerThanItsOwnFieldIsNeverApprovable() {
         assertTrue("200 is the field's bound: a 201-char host was cut, so it is not the engine's spelling", decidedWire(permission = "network", host = "a".repeat(201)) is HoyDecision.RejectOnly)
         assertTrue("and a 217-char one no less", decidedWire(permission = "network", host = "a".repeat(217)) is HoyDecision.RejectOnly)
