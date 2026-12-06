@@ -29,13 +29,14 @@ import com.kenai.android.core.HoyRequest
  * linkify. [CardActions] chooses the buttons; `execute` says «aprobalo en la computadora» and offers Rechazar only.
  *
  * Layer 1 sends nothing: the buttons call the callbacks the Gallery passes in, and each answers the request a tap would build
- * from the CURRENT row, decided again at that instant (L6 — [approveAtTap]/[rejectAtTap], null when the row is no longer
- * pending). Nothing here names the link, opens a socket or builds a verb of its own; with no engine there is no answer to draw.
+ * from the row [latest] resolves BY ID at that instant, re-decided there (L6 — [approveAtTap]/[rejectAtTap], null when it is
+ * gone or no longer pending); [row] is for drawing only. Nothing here names the link, opens a socket or builds a verb of its own; with no engine there is no answer to draw.
  * The page under the sheet is hidden from screenshots by the activity, from this sheet being open [com.kenai.android.core.SecureScreens].
  */
 @Composable
 fun AbitobotsApprovalSheet(
     row: HoyItem?,
+    latest: (String) -> HoyItem?,
     feedback: String?,
     onApprove: (HoyRequest.Approve?) -> Unit,
     onReject: (HoyRequest.Reject?) -> Unit,
@@ -62,9 +63,9 @@ fun AbitobotsApprovalSheet(
         }
         feedback?.let { Text(it, Modifier.padding(top = 10.dp), style = TypeScale.LABEL.style(dim)) }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton(stringResource(R.string.abitobots_reject), { onReject(rejectAtTap(current)) }, Modifier.weight(1f), onDark = true)
+            PillButton(stringResource(R.string.abitobots_reject), { onReject(rejectAtTap(current.id, latest)) }, Modifier.weight(1f), onDark = true)
             if (card.actions == CardActions.APPROVE_AND_REJECT) {
-                PillButton(stringResource(R.string.abitobots_approve), { onApprove(approveAtTap(current)) }, Modifier.weight(1f), PillKind.PRIMARY, onDark = true)
+                PillButton(stringResource(R.string.abitobots_approve), { onApprove(approveAtTap(current.id, latest)) }, Modifier.weight(1f), PillKind.PRIMARY, onDark = true)
             }
         }
     }

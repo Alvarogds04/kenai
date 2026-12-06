@@ -128,21 +128,34 @@ class AbitobotsCardTest {
      */
     @Test fun aTapApprovesTheCurrentRowAndNothingElse() {
         val item = (decoded("linkHoy.json") as ServerMsg.Hoy).items.single()
-        assertEquals(HoyRequest.Approve(item.id), approveAtTap(item))
-        assertNull("execute is the computer's", approveAtTap(bash()))
-        assertNull("a row decided meanwhile", approveAtTap(row("read", status = "approved")))
-        assertNull("a grant this build does not know", approveAtTap(row("telepathy")))
-        assertNull("no row at all", approveAtTap(null))
+        assertEquals(HoyRequest.Approve(item.id), approveAtTap(item.id, { item }))
+        assertNull("execute is the computer's", approveAtTap("e1", { bash() }))
+        assertNull("a row decided meanwhile", approveAtTap("e1", { row("read", status = "approved") }))
+        assertNull("a grant this build does not know", approveAtTap("e1", { row("telepathy") }))
+        assertNull("no row at all", approveAtTap("e1", { null }))
     }
 
     /** Reject is always allowed on a pending row (§7), and it is the same tap-time rule: nothing kept, nothing stale. */
     @Test fun aTapRejectsTheCurrentRowAndNothingElse() {
         val item = (decoded("linkHoy.json") as ServerMsg.Hoy).items.single()
-        assertEquals(HoyRequest.Reject(item.id), rejectAtTap(item))
-        assertEquals("execute may be rejected even though it is never approved", HoyRequest.Reject("e1"), rejectAtTap(bash()))
-        assertNull("an already decided row", rejectAtTap(row("read", status = "approved")))
-        assertNull("no row at all", rejectAtTap(null))
+        assertEquals(HoyRequest.Reject(item.id), rejectAtTap(item.id, { item }))
+        assertEquals("execute may be rejected even though it is never approved", HoyRequest.Reject("e1"), rejectAtTap("e1", { bash() }))
+        assertNull("an already decided row", rejectAtTap("e1", { row("read", status = "approved") }))
+        assertNull("no row at all", rejectAtTap("e1", { null }))
     }
+
+    /** L6 race: the tap resolves the row BY ID from the caller's LATEST state, so a row decided meanwhile yields no request. */
+    @Test fun aTapResolvesTheRowByIdAtTapTimeAndNeverAStaleCapture() {
+        val pending = (decoded("linkHoy.json") as ServerMsg.Hoy).items.single()
+        var holder: HoyItem? = pending
+        val latest = { _: String -> holder }; assertEquals(HoyRequest.Approve(pending.id), approveAtTap(pending.id, latest)); assertEquals(HoyRequest.Reject(pending.id), rejectAtTap(pending.id, latest))
+        holder = hoy(pending.id, "approved", """{"permission":"network","host":"api.coingecko.com"}"""); assertNull("decided before the tap: no approve", approveAtTap(pending.id, latest)); assertNull("nor a reject", rejectAtTap(pending.id, latest))
+        holder = hoy(pending.id, "pending", """{"permission":"execute"}"""); assertNull("execute is the computer's", approveAtTap(pending.id, latest)); assertEquals(HoyRequest.Reject(pending.id), rejectAtTap(pending.id, latest))
+        holder = row("read"); assertNull("another row is not this one", approveAtTap(pending.id, latest)); assertNull(rejectAtTap(pending.id, latest))
+        holder = null; assertNull("a row that is gone", approveAtTap(pending.id, latest)); assertNull(rejectAtTap(pending.id, latest))
+    }
+
+    private fun hoy(id: String, status: String, grant: String): HoyItem = (Wire.decodeServer("""{"type":"hoy","items":[{"id":"$id","kind":"tool_call","status":"$status","tool":"net_fetch","grant":$grant}]}""") as ServerMsg.Hoy).items.single()
 
     /** The same table, read from the two frames that produce it: a whole `hoy`, an all-skipped one and an empty one (L5). */
     @Test fun theShelfStateFollowsTheFrameThatLeftItOnScreen() {

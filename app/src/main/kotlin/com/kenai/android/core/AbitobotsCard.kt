@@ -109,9 +109,9 @@ fun KnownRing.key(): String = when (this) {
  * re-check the decision already makes is the only gate; null means the row changed, was decided, or was never approvable, and
  * the sheet then sends nothing. Deciding again here is the rule, not a precaution.
  */
-fun approveAtTap(row: HoyItem?): HoyRequest.Approve? =
-    row?.let { (HoyPolicy.decide(it) as? HoyDecision.Approvable)?.approve() }
+fun approveAtTap(item: String, latest: (String) -> HoyItem?): HoyRequest.Approve? =
+    latest(item)?.takeIf { it.id == item }?.let { (HoyPolicy.decide(it) as? HoyDecision.Approvable)?.approve() }
 
-/** The same rule for Rechazar, which every pending row allows (§7): null only when the row is no longer pending, or absent. */
-fun rejectAtTap(row: HoyItem?): HoyRequest.Reject? =
-    row?.let { (HoyPolicy.decide(it) as? HoyDecision.Pending)?.reject() }
+/** The same rule for Rechazar, which every pending row allows (§7): null when [latest] has no row, another row, or none pending. */
+fun rejectAtTap(item: String, latest: (String) -> HoyItem?): HoyRequest.Reject? =
+    latest(item)?.takeIf { it.id == item }?.let { (HoyPolicy.decide(it) as? HoyDecision.Pending)?.reject() }
