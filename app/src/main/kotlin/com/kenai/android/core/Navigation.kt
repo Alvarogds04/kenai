@@ -1,5 +1,7 @@
 package com.kenai.android.core
 
+import java.util.Locale
+
 /** The four places the bottom bar leads to, in artboard 35's order: Inicio · Agents · Chat · Ajustes (KN-22). */
 enum class Tab { HOME, AGENTS, CHAT, SETTINGS }
 
@@ -8,6 +10,46 @@ enum class Tab { HOME, AGENTS, CHAT, SETTINGS }
  * screen 4). HISTORY_DETAIL: one decision of the history, under the list (KN-24 S1).
  */
 enum class Screen { HOME, AGENTS, CHAT, SETTINGS, HISTORY, HISTORY_DETAIL, GALLERY, DIAGNOSTICS, LICENCES, SESSION, SCAN, QUESTION }
+
+/**
+ * A place opened BELOW Ajustes (KN-37 L17, KN-38 T5/C3): the finanzas entry page — the connect page — or one of the five pages
+ * of the read half. It is deliberately NOT a [Screen]: it lives under `Screen.SETTINGS`, so it adds no root, no bar tab, no
+ * [Nav.tabOf] arm and no [Nav.back] arm, and every rule about it is the single rule [Nav.placeBelow] enforces — a place means
+ * something only while Ajustes is the selected screen.
+ *
+ * It is not saved either: nothing in [Nav.restore] reads it, so a recreated activity (a rotation, a light/dark switch, the
+ * process ended in the background) opens the Ajustes root and never a page the owner did not ask for now. Re-entering a page is
+ * a fresh read anyway, because nothing of a figure survives the page (S8, Q8).
+ */
+sealed interface FinanzasPlace {
+    /** The page Ajustes › Finanzas opens first: the fixed address, the three credentials and the connection test (KN-37). */
+    data object Connect : FinanzasPlace
+
+    /**
+     * One of the five pages of the read half, with the month the owner is on for the two pages that choose one (S11, Q10):
+     * [month] is the month `/movimientos` and `/dashboard` carry, it is never `null` on those two — [Nav.finanzasPage] refuses
+     * to enter one without a month (F-8/F-12) — and it is always `null` on the other three, because `/plan` is asked without a
+     * month (L5) and `/meses`/`/categorias` take none.
+     *
+     * It is the raw value: a caller holding an activity's state reads it, and the entries that DECIDE are [Nav.finanzasPage] and
+     * [Nav.finanzasMonth].
+     */
+    data class Page(val page: FinanzasPage, val month: FinanzasMonth? = null) : FinanzasPlace
+}
+
+/**
+ * What Back does while a finanzas place is open ([Nav.finanzasBack]): one level up to the connect page, and from the connect page
+ * it closes the place. **Nothing here can leave the app** — only moving between finanzas pages and the Ajustes root — which is
+ * the whole point of the type: the activity reads a `null` [FinanzasBack.Stays.place] as «Ajustes stays, the place is closed» and
+ * never as «leave the app», while [Nav.back] returning `null` still means exactly that.
+ */
+sealed interface FinanzasBack {
+    /** Ajustes stays on screen, with this place; `null` means the place has just closed and Ajustes is its bare root. */
+    data class Stays(val place: FinanzasPlace?) : FinanzasBack
+
+    /** No place is open, so Back is the screen's own business ([Nav.back]) — the only path from here that can leave the app. */
+    data object NotAPlace : FinanzasBack
+}
 
 /**
  * Where the user is, and how they got there. Pure, so every rule is a unit test:
@@ -49,12 +91,87 @@ object Nav {
     fun barVisible(screen: Screen, keyboardOpen: Boolean): Boolean = !keyboardOpen && screen in ROOTS
 
     /**
-     * Is a page opened BELOW Ajustes showing? [open] is that page's own flag — Ajustes › Finanzas has no [Screen] yet (KN-37
-     * T2) — and it means something only while Ajustes is the selected screen: there it hides the bar like any page below a
-     * tab, and anywhere else it is nothing, so a flag left raised by leaving Ajustes can never hide the bar, eat Back or
-     * reopen the page by itself (R2-002, R3-001, R4-003).
+     * The place opened below Ajustes — the connect page KN-37 added or one of its pages (KN-38 T5, KN-37 L17) — or `null` when
+     * there is nothing to show: [place] itself on Ajustes, and nothing anywhere else. A page below a tab has no [Screen] of its
+     * own, so it means something only while Ajustes is the selected screen: there it hides the bar like any other page below a
+     * tab, and anywhere else it is nothing, so a place left open by leaving Ajustes can never hide the bar, eat Back or reopen
+     * the page by itself (R2-002, R3-001, R4-003). The activity clears the place from this answer instead of trusting it.
      */
-    fun pageBelow(screen: Screen, open: Boolean): Boolean = open && screen == Screen.SETTINGS
+    fun placeBelow(screen: Screen, place: FinanzasPlace?): FinanzasPlace? = if (screen == Screen.SETTINGS) place else null
+
+    /**
+     * Ajustes › Finanzas, opened: its first page is the connect page (KN-37). It means something only under Ajustes, which
+     * [placeBelow] is the one rule for.
+     */
+    fun openFinanzas(): FinanzasPlace = FinanzasPlace.Connect
+
+    /**
+     * The month a page opens on when the owner has not chosen one, out of the two numbers a calendar gives (KN-38 T5/C3b2b,
+     * the decision of 4 Dec — option 1: «the phone's calendar month at the tap»). It is a PURE function of those two numbers,
+     * because the clock is the activity's business: no page, host, presenter or read model asks what day it is here.
+     *
+     * It goes through [FinanzasMonth.parse] like every read call does, so it cannot produce a month the parser would refuse —
+     * zero-padded, one to twelve, four digits of year — and month 0, month 13 or year 0 answer `null`, which opens no page at
+     * all. The format uses `Locale.ROOT` so the digits are the ASCII ones the contract spells, never the phone
+     * locale's: a locale with its own numerals would otherwise build a month the parser (correctly) rejects.
+     */
+    fun finanzasMonthOf(year: Int, month: Int): FinanzasMonth? =
+        FinanzasMonth.parse(String.format(Locale.ROOT, "%04d-%02d", year, month))
+
+    /**
+     * Entering one of the five pages from the connect page, or `null` when it cannot be entered: a page that chooses its month
+     * is never entered without one (F-8/F-12), because `/movimientos` and `/dashboard` would then ask finanzas about nothing.
+     * Every other page carries no month at all, whatever is handed over here — `/plan` is asked without one (L5).
+     */
+    fun finanzasPage(page: FinanzasPage, month: FinanzasMonth? = null): FinanzasPlace? = when {
+        page.choosesTheMonth && month == null -> null
+        page.choosesTheMonth -> FinanzasPlace.Page(page, month)
+        else -> FinanzasPlace.Page(page)
+    }
+
+    /**
+     * The month the owner moved to, on the page they are already looking at: only a page that chooses its month takes one, and
+     * nothing else changes — the connect page stays the connect page and no place stays nothing. It leaves no month behind it,
+     * so Back still goes up to the connect page and never walks back through the months (F-8/F-12: the month is not a path).
+     */
+    fun finanzasMonth(place: FinanzasPlace?, month: FinanzasMonth): FinanzasPlace? = when (place) {
+        null -> null
+        FinanzasPlace.Connect -> FinanzasPlace.Connect
+        is FinanzasPlace.Page -> if (place.page.choosesTheMonth) FinanzasPlace.Page(place.page, month) else place
+    }
+
+    /**
+     * Does this place draw the owner's FIGURES, and must the window hide from screenshots for it? EVERY page of the read half
+     * draws figures decoded from finanzas — movimientos, meses, categorias, plan and dashboard — so a screenshot, a screen
+     * recording or the recents card the system keeps would be a copy of the owner's money. The connect page draws the fixed
+     * address and the state of the three credentials and NEVER a figure, so it is not covered: whether those key fields hide is
+     * the human's decision (option D of KN-38's Log), not this flag's, and `null` draws nothing at all.
+     *
+     * A pure function of the place, beside [finanzasPage] and [finanzasMonth], and that is the point: which places draw figures is
+     * decided by the same type that decides which places exist, so it is a unit test — page by page, over [FinanzasPage.entries],
+     * so a sixth page is covered the day it exists — instead of an inline test in the activity that a whole suite cannot observe.
+     * It is also why the two pages it must NOT cover stay covered by a test: widening it to the connect page fails here first.
+     */
+    fun finanzasFigures(place: FinanzasPlace?): Boolean = place is FinanzasPlace.Page
+
+    /**
+     * Back while a place is open: a page goes up one level to the connect page, and the connect page closes the place. Nothing
+     * of this ever leaves the app (F-8/F-12): the activity only reaches [back] — whose `null` does mean «leave the app» — when no
+     * place is open. A page opened from the connect page has exactly that one level of parent; the small rule the document does
+     * not spell out.
+     */
+    fun finanzasBack(place: FinanzasPlace?): FinanzasBack = when (place) {
+        null -> FinanzasBack.NotAPlace
+        FinanzasPlace.Connect -> FinanzasBack.Stays(null)
+        is FinanzasPlace.Page -> FinanzasBack.Stays(FinanzasPlace.Connect)
+    }
+
+    /**
+     * The bar on the roots, and NOT while a place is open under Ajustes: Ajustes › Finanzas and its pages are pages below a tab,
+     * like the history list, so they hide the bar exactly as any other page below a tab does (KN-37 L17). The keyboard still wins.
+     */
+    fun barVisible(screen: Screen, keyboardOpen: Boolean, place: FinanzasPlace?): Boolean =
+        barVisible(screen, keyboardOpen) && place == null
 
     /**
      * The tabs the user has walked through, oldest first, ending with [tab]: a tab already in the trail drops the ones

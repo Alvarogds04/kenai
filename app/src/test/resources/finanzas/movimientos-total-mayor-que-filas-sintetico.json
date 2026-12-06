@@ -1,0 +1,41 @@
+{
+  "ok": true,
+  "data": {
+    "month": "2026-03",
+    "total": 42,
+    "movements": [
+      {
+        "id": 16,
+        "date": "2026-03-18",
+        "bank": "Banco Ejemplo",
+        "accountName": "Cuenta corriente de ejemplo",
+        "accountKind": "cuenta",
+        "concept": "Suministro de ejemplo",
+        "amountCents": -9500,
+        "balanceCents": 423100,
+        "categoryId": 5,
+        "categoryName": "Suministros",
+        "categoryKind": "expense",
+        "status": "sugerida",
+        "isInternal": false,
+        "groupKey": "suministro de ejemplo"
+      },
+      {
+        "id": 15,
+        "date": "2026-03-10",
+        "bank": "Banco Ejemplo",
+        "accountName": "Cuenta corriente de ejemplo",
+        "accountKind": "cuenta",
+        "concept": "Ocio de ejemplo",
+        "amountCents": -15000,
+        "balanceCents": 432600,
+        "categoryId": 7,
+        "categoryName": "Ocio",
+        "categoryKind": "expense",
+        "status": "confirmada",
+        "isInternal": false,
+        "groupKey": "ocio de ejemplo"
+      }
+    ]
+  }
+}

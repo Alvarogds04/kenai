@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
 import android.os.SystemClock
+import java.time.LocalDate
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -81,6 +82,9 @@ import com.kenai.android.app.Notifications
 import com.kenai.android.core.ApprovalSheetPlan
 import com.kenai.android.core.Decision
 import com.kenai.android.core.DecisionSlot
+import com.kenai.android.core.FinanzasBack
+import com.kenai.android.core.FinanzasPage
+import com.kenai.android.core.FinanzasPlace
 import com.kenai.android.core.HistoryDetail
 import com.kenai.android.core.HomeText
 import com.kenai.android.core.Nav
@@ -113,6 +117,9 @@ import com.kenai.android.ui.AddressSheet
 import com.kenai.android.ui.AgentsScreen
 import com.kenai.android.ui.BatteryCard
 import com.kenai.android.ui.DiagnosticsScreen
+import com.kenai.android.ui.FinanzasDashboardPageHost
+import com.kenai.android.ui.FinanzasListPageHost
+import com.kenai.android.ui.FinanzasPlanPageHost
 import com.kenai.android.ui.FinanzasScreen
 import com.kenai.android.ui.LicencesScreen
 import com.kenai.android.ui.AgentSection
@@ -193,11 +200,12 @@ class MainActivity : ComponentActivity() {
     /** Home's list shows its black hero under the status bar (the bar icons stay light then). */
     private var heroOnTop by mutableStateOf(true)
     /**
-     * Ajustes › Finanzas is open over Ajustes (KN-37 T2). It is a field of the activity and not a saved one: a recreated
-     * activity comes back to Ajustes, which is where the page's fields — plain remembers, by design — would be empty anyway.
-     * It is read through `Nav.pageBelow`, so it counts only while Ajustes is the screen and every other screen clears it.
+     * The place open over Ajustes — the connect page KN-37 added, or one of its pages (KN-38 T5/C3b2b). It is a field of the
+     * activity and not a saved one: a recreated activity comes back to Ajustes, which is where the connect page's fields — plain
+     * remembers, by design — would be empty anyway, and where a page would have to read again what it may not cache.
+     * It is read through `Nav.placeBelow`, so it counts only while Ajustes is the screen and every other screen clears it.
      */
-    private var finanzasOpen by mutableStateOf(false)
+    private var finanzasPlace by mutableStateOf<FinanzasPlace?>(null)
     private var confirming = false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -250,20 +258,29 @@ class MainActivity : ComponentActivity() {
                         // Not over the camera, and not over a question: its strip offers the request instead (kenai-0.1 S9, screen 4).
                         val approvalSheet = pending != null && screen != Screen.SCAN && screen != Screen.QUESTION
                         val anySheet = approvalSheet || model.diffState !is DiffState.Idle || screenSheet != null
+                        // Ajustes › Finanzas is a PLACE below Ajustes, and it means something only while Ajustes is the screen:
+                        // every other screen ignores it and clears it (R2-002, R3-001, R4-003), so a tab switch can never leave
+                        // the bar hidden, Back eating the press or a page reopening by itself. One gated value feeds the bar, Back,
+                        // the host that draws a page and the secure flag, so no two of them can disagree.
+                        val finanzasPlaceNow = Nav.placeBelow(screen, finanzasPlace)
+                        LaunchedEffect(screen, finanzasPlaceNow) { if (finanzasPlaceNow == null) finanzasPlace = null }
+                        // A page of figures is on screen (decision A): a screenshot, a recording or the recents card would be a copy
+                        // of the owner's money. The connect page is KN-37's and stays as it is, so only a page raises this.
+                        val finanzasFigures = Nav.finanzasFigures(finanzasPlaceNow)
                         Box(Modifier.fillMaxSize().windowInsetsPadding(if (screen == Screen.HOME || screen == Screen.SCAN) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else WindowInsets.safeDrawing)) {
                         val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                        // Ajustes › Finanzas is a page BELOW Ajustes, and its flag means something only while Ajustes is the
-                        // screen: any other screen ignores it and clears it (R2-002, R3-001, R4-003), so a tab switch can
-                        // never leave the bar hidden, Back eating the press or the page reopening by itself.
-                        val finanzasShown = Nav.pageBelow(screen, finanzasOpen)
-                        LaunchedEffect(screen, finanzasShown) { if (!finanzasShown) finanzasOpen = false }
                         // Hidden while a sheet is up, like while the keyboard is open: a sheet's buttons sit where the bar would be.
-                        val barVisible = SheetLayer.barVisible(screen, keyboardOpen, sheetOpen = anySheet) && !finanzasShown
+                        // A place below Ajustes hides it too, exactly like any page below a tab.
+                        val barVisible = SheetLayer.barVisible(screen, keyboardOpen, sheetOpen = anySheet) &&
+                            Nav.barVisible(screen, keyboardOpen, finanzasPlaceNow)
                         // Back goes up one level: a child page to its own root, a tab to the tab the user came from (KN-22 S5).
-                        // Ajustes › Finanzas is a page BELOW Ajustes, so its Back closes it and never leaves the app.
-                        val back = if (finanzasShown) null else Nav.back(screen, trail)
+                        // A finanzas place is one level per press — a page to the connect page, the connect page to Ajustes — and
+                        // nothing of it ever leaves the app, so Nav.back (whose null means exactly that) is only reached with no place
+                        // open.
+                        val placeBack = Nav.finanzasBack(finanzasPlaceNow)
+                        val back = if (placeBack == FinanzasBack.NotAPlace) Nav.back(screen, trail) else null
                         BackHandler(enabled = back != null) { back?.let { screen = it } }
-                        BackHandler(enabled = finanzasShown) { finanzasOpen = false }
+                        BackHandler(enabled = placeBack is FinanzasBack.Stays) { finanzasUp(finanzasPlaceNow) }
                         // Chat keeps its message box above the bar; Home and Settings scroll under it (their own bottom padding).
                         Box(Modifier.fillMaxSize().padding(bottom = if (barVisible && screen == Screen.CHAT) BarClearance else 0.dp)) {
                         when (screen) {
@@ -275,15 +292,36 @@ class MainActivity : ComponentActivity() {
                             Screen.CHAT -> ChatScreen(model, onHome = { screen = Screen.HOME }, onSettings = { screen = Screen.SETTINGS })
                             Screen.SESSION -> SessionScreen(model, detailPill.orEmpty(), onBack = { screen = Screen.HOME })
                             Screen.GALLERY -> Gallery(onBack = { screen = Screen.SETTINGS })
-                            Screen.SETTINGS -> if (finanzasShown) {
-                                // Ajustes › Finanzas (KN-37 T2): its own page, like Licences, one tap from About.
-                                FinanzasScreen(model, onBack = { finanzasOpen = false })
-                            } else SettingsScreen(
-                                model, onHistory = { screen = Screen.HISTORY },
-                                onGallery = { screen = Screen.GALLERY }, onOverlay = ::setOverlay,
-                                onDiagnostics = { screen = Screen.DIAGNOSTICS }, onLicences = { screen = Screen.LICENCES },
-                                onFinanzas = { finanzasOpen = true },
-                            )
+                            // Ajustes › Finanzas (KN-37 T2, KN-38 T5): the connect page it added, then the pages that page opens.
+                            // The three list pages share one host; the plan is C4a's and has a host of its own, entered with no
+                            // month (L5); the dashboard is C4b's, with the month the place carries (S11). Every page the connect
+                            // page offers has a host behind its place, so no place leads to a page this build cannot draw.
+                            Screen.SETTINGS -> when (val place = finanzasPlaceNow) {
+                                null -> SettingsScreen(
+                                    model, onHistory = { screen = Screen.HISTORY },
+                                    onGallery = { screen = Screen.GALLERY }, onOverlay = ::setOverlay,
+                                    onDiagnostics = { screen = Screen.DIAGNOSTICS }, onLicences = { screen = Screen.LICENCES },
+                                    onFinanzas = { finanzasPlace = Nav.openFinanzas() },
+                                )
+                                FinanzasPlace.Connect -> FinanzasScreen(model, onBack = { finanzasUp(place) }, onOpenPage = ::openFinanzasPage)
+                                is FinanzasPlace.Page -> when (place.page) {
+                                    // C4a: the plan page draws figures of its own through a host of its own, and the month it
+                                    // shows is the one finanzas answered — no month travels with this place (L5, S11).
+                                    FinanzasPage.PLAN -> FinanzasPlanPageHost(model, onBack = { finanzasUp(place) })
+                                    // C4b: the dashboard chooses its month the way movimientos does (S11), so its host is
+                                    // handed the month the place carries and reports a move back through the same rule.
+                                    FinanzasPage.DASHBOARD -> FinanzasDashboardPageHost(
+                                        model, place.month,
+                                        onChooseMonth = { month -> finanzasPlace = Nav.finanzasMonth(place, month) },
+                                        onBack = { finanzasUp(place) },
+                                    )
+                                    else -> FinanzasListPageHost(
+                                        model, place.page, place.month,
+                                        onChooseMonth = { month -> finanzasPlace = Nav.finanzasMonth(place, month) },
+                                        onBack = { finanzasUp(place) },
+                                    )
+                                }
+                            }
                             // Agents (KN-22 S4): its own tab, and it says what the engine does not send yet instead of hiding.
                             Screen.AGENTS -> AgentsScreen()
                             Screen.LICENCES -> LicencesScreen(onBack = { screen = Screen.SETTINGS })
@@ -343,6 +381,7 @@ class MainActivity : ComponentActivity() {
                             screen, pairing = model.mode == Mode.NONE, approvalSheetShown = approvalSheet,
                             pairConfirmShown = model.pairRequest != null,
                             approvalPending = model.approvals.isNotEmpty(),
+                            finanzasFigures = finanzasFigures,
                         )
                         SideEffect {
                             if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -354,6 +393,31 @@ class MainActivity : ComponentActivity() {
             }
         }
         handle(intent)
+    }
+
+    /**
+     * Back while a finanzas place is open, for the system's Back and for the arrow a page draws: both go through the one rule
+     * ([Nav.finanzasBack]) — a page up to the connect page, the connect page closes the place — so the screen's arrow and the
+     * system's Back can never disagree, and neither of them can leave the app.
+     */
+    private fun finanzasUp(place: FinanzasPlace?) {
+        finanzasPlace = (Nav.finanzasBack(place) as? FinanzasBack.Stays)?.place
+    }
+
+    /**
+     * A page chosen on the connect page, opened through the one rule (KN-38 T5/C3b2b, option 1 of 4 Dec). The two pages that
+     * choose a month — movimientos and the dashboard (S11) — carry the PHONE'S CALENDAR MONTH, read here at the tap and nowhere
+     * else — `minSdk` is 30, so `java.time` is the platform's own and no desugaring is involved — in the phone's default zone and
+     * with the calendar's own numbers. The month goes to [Nav.finanzasMonthOf], which validates it with the same parser every read
+     * call uses, and from there into the place; it is kept in no field, so the page reopened tomorrow opens on tomorrow's month.
+     * A `null` from either rule (a month the parser refuses, or a month page without a month) opens nothing rather than a page
+     * that would ask finanzas about nothing.
+     */
+    private fun openFinanzasPage(page: FinanzasPage) {
+        val today = LocalDate.now()
+        val month = if (page.choosesTheMonth) Nav.finanzasMonthOf(today.year, today.monthValue) else null
+        val place = Nav.finanzasPage(page, month)
+        if (place != null) finanzasPlace = place
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

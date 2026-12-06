@@ -1,8 +1,6 @@
 package com.kenai.android.core
 
 import java.io.IOException
-import org.json.JSONException
-import org.json.JSONObject
 
 /**
  * What one call came back with: the status, the body as it arrived, `Retry-After` in seconds when it was one, and the
@@ -139,21 +137,10 @@ class FinanzasClient(private val transport: FinanzasTransport) {
     private fun unanswered(status: Int): Boolean = status == 502 || status == 504 || status in 520..530
 
     private fun connected(body: String): FinanzasResult {
-        // Defence in depth: the transport never hands on more than the cap, and a body that got past it is not read here
-        // either — a truncated answer must never be able to parse as a good one (advisory A).
-        if (FinanzasBody.isOverCap(body)) return FinanzasResult.Unreadable
-        // Parsing a body of unbounded nesting can end in a StackOverflowError nothing catches, so it is scanned first
-        // (WU1c, D6): what nests deeper than FinanzasBody.MAX_NESTING is not an answer this unit reads.
-        if (FinanzasBody.tooDeep(body)) return FinanzasResult.Unreadable
-        val envelope = try {
-            JSONObject(body)
-        } catch (_: JSONException) {
-            return FinanzasResult.Unreadable
-        }
-        // The envelope's `ok` must be the JSON boolean true: a string «true», a 1 or a «yes» is not this contract's flag
-        // (advisory F), so it is read raw and never coerced.
-        if (envelope.opt("ok") != true) return FinanzasResult.Unreadable
-        val data = envelope.optJSONObject("data") ?: return FinanzasResult.Unreadable
+        // The envelope rule — the cap, the nesting scan (WU1c, D6 — a hostile body must never end in a StackOverflowError
+        // nothing catches) and `ok` being the JSON boolean true (advisory F) — is the tested one in FinanzasBody, shared
+        // with the read calls of KN-38 so no route can read a different envelope.
+        val data = FinanzasBody.data(body) ?: return FinanzasResult.Unreadable
         val contract = if (data.has("contract")) data.opt("contract") as? String else null
         return if (contract == CONTRACT) FinanzasResult.Connected(CONTRACT) else FinanzasResult.WrongContract(shortId(contract))
     }
