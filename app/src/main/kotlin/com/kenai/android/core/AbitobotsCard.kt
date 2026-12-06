@@ -93,3 +93,25 @@ object AbitobotsCard {
 fun HoySentence.key(): String = when (this) {
     HoySentence.APPROVE_ON_COMPUTER -> "abitobots_approve_on_computer"
 }
+
+/** The catalogue KEY of a ring this build knows (T4b): the screen resolves it, and no word of it is written in Kotlin. */
+fun KnownRing.key(): String = when (this) {
+    KnownRing.WORKING -> "abitobots_ring_working"
+    KnownRing.WAITING -> "abitobots_ring_waiting"
+    KnownRing.DONE -> "abitobots_ring_done"
+    KnownRing.IDLE -> "abitobots_ring_idle"
+    KnownRing.ERROR -> "abitobots_ring_error"
+}
+
+/**
+ * KN-43 T4b (S2, L6): the request a tap on Aprobar builds, from the row in front of the owner AT TAP TIME — never the card's
+ * snapshot, which a later frame may already have replaced. It is [HoyDecision.Approvable.approve] and nothing else, so the
+ * re-check the decision already makes is the only gate; null means the row changed, was decided, or was never approvable, and
+ * the sheet then sends nothing. Deciding again here is the rule, not a precaution.
+ */
+fun approveAtTap(row: HoyItem?): HoyRequest.Approve? =
+    row?.let { (HoyPolicy.decide(it) as? HoyDecision.Approvable)?.approve() }
+
+/** The same rule for Rechazar, which every pending row allows (§7): null only when the row is no longer pending, or absent. */
+fun rejectAtTap(row: HoyItem?): HoyRequest.Reject? =
+    row?.let { (HoyPolicy.decide(it) as? HoyDecision.Pending)?.reject() }

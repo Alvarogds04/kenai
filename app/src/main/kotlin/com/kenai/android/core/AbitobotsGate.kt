@@ -10,9 +10,12 @@ import com.kenai.android.link.Protocol
  *
  * Layer 1 never negotiates the capability — `Protocol.CAPABILITIES` deliberately does not carry it, because no engine serves the
  * family in 0.2.4 and asking would change what a real desktop answers for nothing — so [visible] is false on every real phone until
- * JC-36 T5/T7 lands and that one entry is added. The second input is the way in until then: a DEBUGGABLE build's fixture gallery,
- * whose value a caller passes in, so a release build shows nothing of the family whatever a wrong flag says. This file reads no
- * `BuildConfig` of its own on purpose: the flag is decided where the build type is known, and the rule stays a unit test.
+ * JC-36 T5/T7 lands and that one entry is added. The second input is the way in until then: a DEBUGGABLE build's fixture gallery.
+ *
+ * [debugFixturePreview] is a CALLER-ENFORCED PRECONDITION and not a fact this object can check: [visible] TRUSTS the boolean it is
+ * handed, so a caller that passes `true` in a release build DOES make the family visible. The one caller (MainActivity's Gallery)
+ * computes it from the app's own debuggable flag (`ApplicationInfo.FLAG_DEBUGGABLE`), and this file reads no `BuildConfig` of its
+ * own: the flag is decided where the build type is known, and the rule stays a unit test.
  */
 object AbitobotsGate {
     fun visible(caps: Set<String>, debugFixturePreview: Boolean): Boolean =

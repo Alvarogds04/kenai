@@ -122,6 +122,28 @@ class AbitobotsCardTest {
         )
     }
 
+    /**
+     * L6 as behaviour: the tap decides the row that is in front of the owner NOW, never the card's snapshot. A row that is no
+     * longer pending, or one whose grant is the computer's, answers no request at all — the sheet then sends nothing.
+     */
+    @Test fun aTapApprovesTheCurrentRowAndNothingElse() {
+        val item = (decoded("linkHoy.json") as ServerMsg.Hoy).items.single()
+        assertEquals(HoyRequest.Approve(item.id), approveAtTap(item))
+        assertNull("execute is the computer's", approveAtTap(bash()))
+        assertNull("a row decided meanwhile", approveAtTap(row("read", status = "approved")))
+        assertNull("a grant this build does not know", approveAtTap(row("telepathy")))
+        assertNull("no row at all", approveAtTap(null))
+    }
+
+    /** Reject is always allowed on a pending row (§7), and it is the same tap-time rule: nothing kept, nothing stale. */
+    @Test fun aTapRejectsTheCurrentRowAndNothingElse() {
+        val item = (decoded("linkHoy.json") as ServerMsg.Hoy).items.single()
+        assertEquals(HoyRequest.Reject(item.id), rejectAtTap(item))
+        assertEquals("execute may be rejected even though it is never approved", HoyRequest.Reject("e1"), rejectAtTap(bash()))
+        assertNull("an already decided row", rejectAtTap(row("read", status = "approved")))
+        assertNull("no row at all", rejectAtTap(null))
+    }
+
     /** The same table, read from the two frames that produce it: a whole `hoy`, an all-skipped one and an empty one (L5). */
     @Test fun theShelfStateFollowsTheFrameThatLeftItOnScreen() {
         assertEquals(ShelfState.LIST, AbitobotsCard.shelfState(shelter("linkHoy.json")))
