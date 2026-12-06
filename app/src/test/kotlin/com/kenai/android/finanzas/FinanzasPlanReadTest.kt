@@ -369,7 +369,7 @@ class FinanzasPlanReadTest {
             "goal.metaCents as a float" to { data -> data.getJSONObject("goal").put("metaCents", 120000.5) },
             "latestDataMonth as a number" to { data -> data.put("latestDataMonth", 202604) },
             "pace.roomPerDayCents as text" to { data -> data.getJSONObject("pace").put("roomPerDayCents", "null") },
-            "answers.extraIncome as a boolean" to { data -> data.getJSONObject("answers").put("extraIncome", true) },
+            "answers.extraIncome as an object" to { data -> data.getJSONObject("answers").put("extraIncome", JSONObject()) },
             "priorityDebts.priorityDebtLine as text" to { data -> data.getJSONObject("priorityDebts").put("priorityDebtLine", "none") },
             "openQuestions[0].detail as a number" to { data -> data.getJSONArray("openQuestions").getJSONObject(0).put("detail", 5) },
             "a line's amountCents as a float" to { data -> data.getJSONObject("income").getJSONArray("lines").getJSONObject(0).put("amountCents", 250000.5) },
@@ -476,9 +476,11 @@ class FinanzasPlanReadTest {
             "projection.totals.distanceToGoalCents" to false,
             "openQuestions[].amountCents" to "83500",
             "openQuestions[].detail" to 5,
-            "answers.metaIncludesSavings" to true,
-            "answers.payrollCycle" to "3",
-            "answers.extraIncome" to JSONObject(),
+            // The three answers are SCALARS by contract (`null` while unanswered) and a real body sends `true`, a word and a
+            // number there (6 Dec), so their wrong type is a container: an object or an array is still no answer at all.
+            "answers.metaIncludesSavings" to JSONObject(),
+            "answers.payrollCycle" to JSONArray(),
+            "answers.extraIncome" to JSONArray(),
         )
         assertEquals("one row per documented nullable path", nullable.size, wrong.size)
         for ((path, value) in wrong) assertEquals(path, FinanzasReadResult.NotUnderstood, answer(changed("plan.json", path, value)))
@@ -552,10 +554,11 @@ class FinanzasPlanReadTest {
 
     @Test fun theThreeAnswersDecodeIntoTheirOwnFieldsAndNeverIntoEachOthers() {
         // T5: both samples answer the three with `null`, so two of them swapped would pass every test above. The variant is
-        // built here with three distinct numbers (the document allows a numeric answer) and each lands in its own field.
-        val answered = plan(changed("plan.json", "answers", JSONObject("""{"metaIncludesSavings":11,"payrollCycle":22,"extraIncome":33}""")))
-        assertEquals(11L, answered.answers.metaIncludesSavings)
-        assertEquals(22L, answered.answers.payrollCycle)
-        assertEquals(33L, answered.answers.extraIncome)
+        // built here with three distinct SCALARS — one of each kind the real server uses (6 Dec) — and each lands in its own
+        // field as its own text. The contract only says the three are nullable, never that they are numbers.
+        val answered = plan(changed("plan.json", "answers", JSONObject("""{"metaIncludesSavings":true,"payrollCycle":"quincenal","extraIncome":33}""")))
+        assertEquals("true", answered.answers.metaIncludesSavings)
+        assertEquals("quincenal", answered.answers.payrollCycle)
+        assertEquals("33", answered.answers.extraIncome)
     }
 }

@@ -252,6 +252,68 @@ class FinanzasPlanModelsTest {
         assertEquals("too deep", FinanzasReadResult.NotUnderstood::class, answer(deep)::class)
     }
 
+    // ---- (f) the three answers as the REAL server answered them (6 Dec) -------------------------------------------------
+
+    @Test fun theThreeAnswersTheRealServerSentAsABooleanAndTwoStringsLoadAndStayDistinctFromNull() {
+        // The real body of 6 Dec (`/plan`, no `mes`, a database with a goal and ANSWERED answers) sends
+        // `metaIncludesSavings` as the JSON boolean `true`, `payrollCycle` as the string `quincenal` and `extraIncome` as the
+        // string `no`. README:354 says only that «each of the three is `null` until the owner answers that question» and both
+        // samples answer all three `null`, which is why the integer rule was never exercised: these are SCALARS, not cents, and
+        // the answer is never a figure this app may invent (S4) nor a zero (S2).
+        val plan = loaded(Fixtures.text("plan-respuestas-sintetico.json"))
+        assertEquals("the boolean arrives as its own text, never dropped", "true", plan.answers.metaIncludesSavings)
+        assertEquals("quincenal", plan.answers.payrollCycle)
+        assertEquals("no", plan.answers.extraIncome)
+        // The arrays the real body fills decode too, and only their counts are kept (`savingLines` is a block of lines).
+        assertEquals(1, plan.income.savingLines.size)
+        val saving = plan.income.savingLines.single()
+        assertEquals("ahorro", saving.source)
+        assertEquals("Ahorro de ejemplo", saving.label)
+        assertEquals(30000L, saving.amountCents)
+        assertEquals("traspaso a ahorro de ejemplo", saving.detail)
+        assertEquals(1, plan.fixed.duplicateGroups)
+        assertEquals(1, plan.unknowns.fixedGroupsNotCounted)
+    }
+
+    @Test fun anAnswerThatIsAnObjectOrAnArrayIsStillRefused() {
+        // The widening is to JSON SCALARS only: an object or an array is not an answer the contract has a word for, so the
+        // whole plan stays `NotUnderstood` — never read as `null` (R3-001, S2).
+        for (key in listOf("metaIncludesSavings", "payrollCycle", "extraIncome")) {
+            val asObject = patched { it.getJSONObject("answers").put(key, JSONObject().put("valor", "si")) }
+            val asArray = patched { it.getJSONObject("answers").put(key, JSONArray().put("si")) }
+            assertEquals("$key as an object", FinanzasReadResult.NotUnderstood::class, answer(asObject)::class)
+            assertEquals("$key as an array", FinanzasReadResult.NotUnderstood::class, answer(asArray)::class)
+        }
+    }
+
+    @Test fun anAnsweredFalseAnEmptyTextAndAFractionAreAnswersAndNotAnAbsence() {
+        // S2: `null` is the only absence. `false` and an empty text are answers the owner gave, and they must not collapse
+        // into `null` — a false meta and an unanswered meta are two different facts. A number that is not an integer is a
+        // scalar too (the contract never says these three are cents), so it is kept as its own text rather than truncated.
+        val plan = loaded(patched { data ->
+            val answers = data.getJSONObject("answers")
+            answers.put("metaIncludesSavings", false)
+            answers.put("payrollCycle", "")
+            answers.put("extraIncome", 12.5)
+        })
+        assertEquals("false", plan.answers.metaIncludesSavings)
+        assertEquals("an empty text is still an answer", "", plan.answers.payrollCycle)
+        assertEquals("12.5", plan.answers.extraIncome)
+        // And an absent key is still `null`: the widening never turns «the answer says nothing» into a word.
+        val absent = loaded(patched { it.getJSONObject("answers").remove("extraIncome") })
+        assertNull(absent.answers.extraIncome)
+    }
+
+    @Test fun theExistingPlanSamplesStillAnswerTheirThreeAnswersAsNull() {
+        // (5) `plan.json` and `empty-db-plan.json` byte for byte: unanswered stays unanswered, exactly as captured today.
+        for (fixture in listOf("plan.json", "empty-db-plan.json")) {
+            val plan = loaded(Fixtures.text(fixture))
+            assertNull(fixture, plan.answers.metaIncludesSavings)
+            assertNull(fixture, plan.answers.payrollCycle)
+            assertNull(fixture, plan.answers.extraIncome)
+        }
+    }
+
     @Test fun aFieldTheReadmeSaysIsAlwaysPresentIsStillRequiredAndItsAbsenceRefusesThePlan() {
         // «Not listed = always non-null in the report»: the fields the README never lists as nullable keep refusing the whole
         // plan when they are missing, so accepting the documented nulls never becomes accepting anything (the contract of this

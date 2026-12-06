@@ -502,6 +502,7 @@ class FinanzasReadTest {
             "error-502-bad-gateway-sintetico.html",
             "error-503-database-busy-sintetico.json",
             "error-503-tokens-busy-sintetico.json",
+            "plan-respuestas-sintetico.json",
         )
         assertEquals("the folder is the samples plus what was hand-written, and nothing else", (Fixtures.SAMPLES + handWritten + "README.md").sorted(), names)
         for (name in handWritten) assertTrue("$name says it is hand-written", name.contains("sintetico"))

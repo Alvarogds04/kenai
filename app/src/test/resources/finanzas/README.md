@@ -40,5 +40,12 @@ en el nombre (`*sintetico*`):
   `error-404-no-encontrado-sintetico.json` — los cuerpos de error que las capturas no
   tienen (las doce contestaron `200`).
 
+- `plan-respuestas-sintetico.json` — copia de `plan.json` con una sola forma cambiada: las
+  tres `answers` contestadas como las contesta el servidor real (`true`, `"quincenal"`, `"no"`)
+  y un elemento sintético en `income.savingLines`, `fixed.duplicates` y
+  `unknowns.fixedGroupsNotCounted`. Las dos capturas llevan las tres respuestas a `null`, así que
+  éste es el único fichero que prueba que la app acepta un escalar (booleano, texto o número) y
+  que un `false` o un `""` no son una ausencia.
+
 Ninguno de ellos lleva la cabecera `Retry-After` ni `WWW-Authenticate`: en el cliente
 esos dos valores llegan por `FinanzasResponse`, no por el cuerpo.

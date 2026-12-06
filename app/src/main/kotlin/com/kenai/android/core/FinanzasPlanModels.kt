@@ -100,9 +100,9 @@ data class FinanzasPlanIncome(
 )
 
 /**
- * `fixed`: its lines, its total and `duplicates`. No sample carries an element of `duplicates` (`[]` in both), so its element
- * shape is unknowable here and only [duplicateGroups] — how many the server found — is kept: an invented row would be worse
- * than a count.
+ * `fixed`: its lines, its total and `duplicates`. No SAMPLE carries an element of `duplicates` (`[]` in both); the real body
+ * fills it with `{ kept, dropped, reason }` objects, so only [duplicateGroups] — how many the server found — is kept: an
+ * invented row would be worse than a count.
  */
 data class FinanzasPlanFixed(val lines: List<FinanzasPlanLine>, val totalCents: Long, val duplicateGroups: Int)
 
@@ -238,8 +238,14 @@ data class FinanzasPlanOpenQuestion(
     val counted: Boolean,
 )
 
-/** `answers`: the three answers the owner has not given are `null`, and `null` here is not `0` (S2). */
-data class FinanzasPlanAnswers(val metaIncludesSavings: Long?, val payrollCycle: Long?, val extraIncome: Long?)
+/**
+ * `answers`: the owner's three answers to the plan's own questions, kept as the SCALAR the server sent and as its own text.
+ * They are not figures: the real body of 6 Dec answers `metaIncludesSavings` with the JSON boolean `true`, `payrollCycle`
+ * with `"quincenal"` and `extraIncome` with `"no"` (README.md:354 only says each one is `null` until the owner answers it).
+ * `null` is the ONLY absence — an answered `false` stays `"false"` and an answered empty text stays `""` — so a question the
+ * owner has not answered is still never a `0` (S2).
+ */
+data class FinanzasPlanAnswers(val metaIncludesSavings: String?, val payrollCycle: String?, val extraIncome: String?)
 
 /** How much of the habitual spending the server had to guess. */
 data class FinanzasPlanCategoryConfidence(
@@ -252,8 +258,9 @@ data class FinanzasPlanCategoryConfidence(
 
 /**
  * `unknowns`: what the server could not know, including [monthsWithoutData] — the ONLY place a month inside the goal window
- * that has no rows is visible (a month without data is answered with zeros, Q1). The four arrays the samples never show an
- * element of keep only how many entries they have, like `fixed.duplicates`.
+ * that has no rows is visible (a month without data is answered with zeros, Q1). The four arrays keep only how many entries
+ * they have, like `fixed.duplicates`: no sample shows one of their elements and the real body's `fixedGroupsNotCounted` holds
+ * strings, so counting is the honest reading while their per-element shape is not part of this model.
  */
 data class FinanzasPlanUnknowns(
     val metaSet: Boolean,
@@ -309,6 +316,10 @@ data class FinanzasPlan(
  * value may be `null` is read with the same tri-state rule as T2a's rows ([optionalFits]): absent and JSON `null` both mean
  * «the answer says nothing», the tree's type is the value, and a present value of any other type is refused rather than read
  * as `null` (R3-001).
+ *
+ * The three `answers` are the one place the widening is to ANY scalar: the owner's answers are a boolean, a word or a number,
+ * never a documented type, so each one is kept as its own text (`null` alone is the absence) while an object or an array is
+ * still refused as the whole-plan `NotUnderstood` it always was.
  */
 object FinanzasPlanDecode {
     fun plan(data: JSONObject): FinanzasPlan? {
@@ -597,15 +608,37 @@ object FinanzasPlanDecode {
         )
     }
 
+    /**
+     * D3: the three answers may be any JSON SCALAR — a boolean, a string or a number — or `null`/absent. «Nullable» in the
+     * contract means the owner has not answered; it never meant «a number», which is what the samples' all-`null` triple
+     * made invisible until the real server answered `true`, `"quincenal"` and `"no"`. An object or an array is no answer at
+     * all, so the whole plan stays `NotUnderstood` instead of the value being dropped into `null` (S2: absence is `null`,
+     * and only absence is).
+     */
     private fun answers(node: JSONObject): FinanzasPlanAnswers? {
-        if (!node.optionalFits("metaIncludesSavings", ::isInteger)) return null
-        if (!node.optionalFits("payrollCycle", ::isInteger)) return null
-        if (!node.optionalFits("extraIncome", ::isInteger)) return null
+        if (!node.optionalFits("metaIncludesSavings", ::isScalar)) return null
+        if (!node.optionalFits("payrollCycle", ::isScalar)) return null
+        if (!node.optionalFits("extraIncome", ::isScalar)) return null
         return FinanzasPlanAnswers(
-                metaIncludesSavings = node.integer("metaIncludesSavings"),
-                payrollCycle = node.integer("payrollCycle"),
-                extraIncome = node.integer("extraIncome"),
+                metaIncludesSavings = node.scalarText("metaIncludesSavings"),
+                payrollCycle = node.scalarText("payrollCycle"),
+                extraIncome = node.scalarText("extraIncome"),
         )
+    }
+
+    /** A JSON scalar and nothing else: `optionalFits`'s accept rule for the three answers. */
+    private fun isScalar(value: Any): Boolean = value is Boolean || value is String || value is Number
+
+    /**
+     * The scalar at [key] as its own text, or `null` when the key says nothing. [answers] has already refused a present
+     * object or array, so only two cases arrive here: absent/JSON `null` → `null`, and a boolean, a string or a number →
+     * the word the bytes carry (`false` → `"false"`, `""` → `""`, `12.5` → `"12.5"`). Nothing is re-typed, truncated or
+     * turned into a figure.
+     */
+    private fun JSONObject.scalarText(key: String): String? = when (val value = if (isNull(key)) null else opt(key)) {
+        is String -> value
+        is Boolean, is Number -> value.toString()
+        else -> null
     }
 
     private fun categoryConfidence(node: JSONObject): FinanzasPlanCategoryConfidence? {
