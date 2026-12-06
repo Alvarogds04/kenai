@@ -202,11 +202,72 @@ class AbitobotsDecodeTest {
         assertEquals("layer 1 encodes no `bot` and no `id` on chatNew", """{"type":"chatNew","title":"Finanzas"}""", Wire.encode(ClientMsg.ChatNew("Finanzas")))
     }
 
+    // ── T2b (R1-001 / R3-001): an id is read as it arrived, then kept verbatim or rejected — never normalised ──
+
+    @Test fun anIdThatNoEngineMaySendIsRejectedAndNeverCut() {
+        val id65 = "x".repeat(65)
+        val id64 = "y".repeat(64)
+        assertEquals("65 characters is no id: the row goes rather than being cut", emptyList<String>(), hoy("""{"id":"$id65","kind":"tool_call","grant":{"permission":"read"}}""").items.map { it.id })
+        assertEquals("and 64 is kept whole", id64, hoy("""{"id":"$id64","kind":"tool_call","grant":{"permission":"read"}}""").items.single().id)
+        assertNull("a 65-character echo is no echo", (Wire.decodeServer("""{"type":"hoy","id":"$id65","items":[]}""") as ServerMsg.Hoy).id)
+        assertNull("a numeric echo is no echo", (Wire.decodeServer("""{"type":"hoy","id":7,"items":[]}""") as ServerMsg.Hoy).id)
+    }
+
+    @Test fun anIdIsKeptVerbatimAndNeverTrimmed() {
+        val padded = hoy("""{"id":"e1 ","kind":"tool_call","grant":{"permission":"read"}}""").items.single().id
+        assertEquals("a trailing space is part of the id: kept verbatim", "e1 ", padded)
+        assertTrue("two ids that differ are never silently equal", padded != "e1")
+        assertEquals("e1", hoy("""{"id":"e1","kind":"tool_call","grant":{"permission":"read"}}""").items.single().id)
+        assertEquals("and the frame's echo is not trimmed either", "k-9f2 ", (Wire.decodeServer("""{"type":"hoy","id":"k-9f2 ","items":[]}""") as ServerMsg.Hoy).id)
+    }
+
+    @Test fun anEmptyANumericOrAControlCharacterIdIsRejected() {
+        val rejected = hoy(
+            """{"id":7,"kind":"tool_call","grant":{"permission":"read"}}""",
+            """{"id":"","kind":"tool_call","grant":{"permission":"read"}}""",
+            """{"id":"e\u0001","kind":"tool_call","grant":{"permission":"read"}}""",
+        )
+        assertEquals("the three rows go, the frame stays", emptyList<String>(), rejected.items.map { it.id })
+    }
+
     @Test fun theLinksOwnBoundsAreKeptWhenAnEngineSendsMore() {
         val long = "x".repeat(1000)
         val row = hoy("""{"id":"e1","kind":"tool_call","grant":{"permission":"read"},"detail":"$long","text":"$long","via":"$long"}""").items.single()
         assertEquals(400, row.detail!!.length)
         assertEquals(400, row.text!!.length)
         assertEquals(120, row.via!!.length)
+    }
+
+    // ── T2b (R1-002): a string field is a JSON string; on the phone `optString` would turn a JSON null into "null" ──
+
+    @Test fun aJsonNullLeavesAnOptionalFieldNullAndNeverTheWordNull() {
+        val row = (Wire.decodeServer(
+            """{"type":"abitobots","abitobots":[{"id":"finanzas","kind":"abitobot","name":"Finanzas","role":null,"ring":null,"colour":null,"avatar":null,"permissions":["read",null,5,"network"],"model":{"provider":null,"id":"qwen4:8b","local":true}}]}""",
+        ) as ServerMsg.Abitobots).bots.single()
+        assertNull(row.role)
+        assertNull(row.ring)
+        assertNull(row.colour)
+        assertNull(row.avatar)
+        assertEquals("a JSON null and a number in the list are absent, not the text of them", listOf("read", "network"), row.permissions)
+        assertEquals("", row.model!!.provider)
+        val item = hoy("""{"id":"e1","kind":"tool_call","grant":{"permission":"read"},"detail":null,"via":null,"code":null}""").items.single()
+        assertNull(item.detail)
+        assertNull(item.via)
+        assertNull(item.code)
+    }
+
+    @Test fun aNonStringWhereAStringIsRequiredDropsTheRow() {
+        val bots = (Wire.decodeServer(
+            """{"type":"abitobots","abitobots":[{"id":"a","kind":"abitobot","name":5},{"id":"b","kind":true,"name":"B"},{"id":"c","kind":"abitobot","name":"C"}]}""",
+        ) as ServerMsg.Abitobots).bots
+        assertEquals("a name or a kind that is not a string is no name and no kind", listOf("c"), bots.map { it.id })
+        assertEquals("a grant permission that is not a string is no grant (R1-002)", emptyList<String>(), hoy("""{"id":"e1","kind":"tool_call","grant":{"permission":true}}""").items.map { it.id })
+        assertNull("and a host that is not a string is no host", hoy("""{"id":"e1","kind":"tool_call","grant":{"permission":"network","host":5}}""").items.single().host)
+    }
+
+    @Test fun aDecidedAnswerNeedsTwoJsonStrings() {
+        assertNull("an item that is not a string is no item", Wire.decodeServer("""{"type":"hoyDecided","item":5,"status":"approved"}"""))
+        assertNull("and a status that is not one is no status", Wire.decodeServer("""{"type":"hoyDecided","item":"e1","status":null}"""))
+        assertEquals("a good one still reads, echo included", "approved", (Wire.decodeServer("""{"type":"hoyDecided","id":"k-9f5 ","item":"e1","status":"approved"}""") as ServerMsg.HoyDecided).status)
     }
 }

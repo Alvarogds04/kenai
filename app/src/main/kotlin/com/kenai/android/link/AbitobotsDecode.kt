@@ -100,21 +100,35 @@ object AbitobotsDecode {
         return ServerMsg.Hoy(echo(o), list, o.optBoolean("truncated", false))
     }
 
-    /** §13: `item` is the row and `status` an open vocabulary; with either missing there is no answer to read at all. */
-    fun decided(o: JSONObject): ServerMsg.HoyDecided = ServerMsg.HoyDecided(echo(o), o.getString("item"), o.getString("status"))
+    /** §13: `item` is the row and `status` an open vocabulary, both JSON strings; without either there is no answer to read. */
+    fun decided(o: JSONObject): ServerMsg.HoyDecided? {
+        val item = str(o, "item") ?: return null
+        val status = str(o, "status") ?: return null
+        return ServerMsg.HoyDecided(echo(o), item, status)
+    }
 
     /** The `id` a request carried, echoed verbatim: opaque, 1–64 characters, never interpreted (P2, §13). */
-    private fun echo(o: JSONObject): String? = text(o.optString("id", ""), MAX_ID)
+    private fun echo(o: JSONObject): String? = id(o, "id")
+
+    /** A wire id as it arrived (R1-001): 1–64 characters without a control character, kept EXACTLY — never trimmed, cut or normalised. */
+    private fun id(o: JSONObject, key: String): String? =
+        str(o, key)?.takeIf { it.isNotEmpty() && it.length <= MAX_ID && it.none { c -> c.isISOControl() } }
+
+    /**
+     * The JSON string at [key]; null when it is absent, a JSON `null` or not a string at all (R1-002): on the phone `optString`
+     * answers the four letters "null" for a JSON null, so the raw value is read here instead of its text.
+     */
+    private fun str(o: JSONObject, key: String): String? = o.opt(key) as? String
 
     /**
      * A required field of a row: `id`, `kind` and `name` (the row §2 rule 6 keeps shows exactly those, so everything else stays
      * optional and a row missing it is drawn with what arrived).
      */
     private fun bot(o: JSONObject): Abitobot? {
-        val id = text(o.optString("id", ""), MAX_ID) ?: return null
-        val kind = text(o.optString("kind", ""), MAX_VOCABULARY) ?: return null
+        val id = id(o, "id") ?: return null
+        val kind = line(str(o, "kind"), MAX_VOCABULARY) ?: return null
         if (kind !in BOT_KINDS) return null
-        val name = text(o.optString("name", ""), MAX_NAME) ?: return null
+        val name = line(str(o, "name"), MAX_NAME) ?: return null
         val network = o.optJSONObject("network")
         val routines = o.optJSONObject("routines")
         val lastRun = o.optJSONObject("lastRun")
@@ -122,12 +136,12 @@ object AbitobotsDecode {
             id = id,
             kind = kind,
             name = name,
-            role = text(o.optString("role", ""), MAX_ROLE),
-            status = text(o.optString("status", ""), MAX_VOCABULARY),
-            ring = text(o.optString("ring", ""), MAX_VOCABULARY),
+            role = line(str(o, "role"), MAX_ROLE),
+            status = line(str(o, "status"), MAX_VOCABULARY),
+            ring = line(str(o, "ring"), MAX_VOCABULARY),
             official = o.optBoolean("official", false),
-            avatar = avatar(o.optString("avatar", "")),
-            colour = text(o.optString("colour", ""), MAX_COLOUR),
+            avatar = avatar(str(o, "avatar")),
+            colour = line(str(o, "colour"), MAX_COLOUR),
             model = o.optJSONObject("model")?.let(::model),
             permissions = strings(o.optJSONArray("permissions"), MAX_PERMISSIONS, MAX_VOCABULARY).orEmpty(),
             networkHosts = strings(network?.optJSONArray("hosts"), MAX_HOSTS, MAX_HOST).orEmpty(),
@@ -137,7 +151,7 @@ object AbitobotsDecode {
             nextRunAtMs = routines?.let { ms(it, "nextAt") },
             createdAtMs = ms(o, "createdAt"),
             lastRunAtMs = lastRun?.let { ms(it, "at") },
-            lastRunOutcome = lastRun?.let { text(it.optString("outcome", ""), MAX_VOCABULARY) },
+            lastRunOutcome = lastRun?.let { line(str(it, "outcome"), MAX_VOCABULARY) },
         )
     }
 
@@ -146,52 +160,52 @@ object AbitobotsDecode {
      * undrawable and is skipped, never the frame (§7, §2 rule 6).
      */
     private fun hoyItem(o: JSONObject): HoyItem? {
-        val kind = text(o.optString("kind", ""), MAX_VOCABULARY) ?: return null
+        val kind = line(str(o, "kind"), MAX_VOCABULARY) ?: return null
         if (kind !in HOY_KINDS) return null
-        val id = text(o.optString("id", ""), MAX_ID) ?: return null
+        val id = id(o, "id") ?: return null
         val grant = o.optJSONObject("grant") ?: return null
-        val permission = text(grant.optString("permission", ""), MAX_VOCABULARY) ?: return null
+        val permission = line(str(grant, "permission"), MAX_VOCABULARY) ?: return null
         return HoyItem(
             id = id,
             kind = kind,
-            botId = text(o.optString("minikoda", ""), MAX_ID),
-            status = text(o.optString("status", ""), MAX_VOCABULARY),
-            tool = text(o.optString("tool", ""), MAX_VOCABULARY),
+            botId = id(o, "minikoda"),
+            status = line(str(o, "status"), MAX_VOCABULARY),
+            tool = line(str(o, "tool"), MAX_VOCABULARY),
             permission = permission,
-            host = text(grant.optString("host", ""), MAX_HOST),
-            code = text(o.optString("code", ""), MAX_CODE),
-            detail = text(o.optString("detail", ""), MAX_TEXT),
-            via = text(o.optString("via", ""), MAX_VIA),
-            text = text(o.optString("text", ""), MAX_TEXT),
+            host = line(str(grant, "host"), MAX_HOST),
+            code = line(str(o, "code"), MAX_CODE),
+            detail = line(str(o, "detail"), MAX_TEXT),
+            via = line(str(o, "via"), MAX_VIA),
+            text = line(str(o, "text"), MAX_TEXT),
             createdAtMs = ms(o, "createdAt"),
         )
     }
 
     /** A model names a provider and an id; one without an id is no model, so the row is drawn without it. */
     private fun model(o: JSONObject): AbitobotModel? {
-        val id = text(o.optString("id", ""), MAX_MODEL_ID) ?: return null
-        return AbitobotModel(text(o.optString("provider", ""), MAX_PROVIDER).orEmpty(), id, o.optBoolean("local", false))
+        val id = line(str(o, "id"), MAX_MODEL_ID) ?: return null
+        return AbitobotModel(line(str(o, "provider"), MAX_PROVIDER).orEmpty(), id, o.optBoolean("local", false))
     }
 
     /**
      * Initials or ONE emoji. A URL, a path and image data are not an avatar any engine sends (O5), so one that looks like them is
      * dropped instead of drawn: absent already means the client draws its own.
      */
-    private fun avatar(raw: String): String? {
-        val s = raw.filter { !it.isISOControl() }.trim()
+    private fun avatar(raw: String?): String? {
+        val s = raw?.filter { !it.isISOControl() }?.trim().orEmpty()
         if (s.isEmpty() || s.codePointCount(0, s.length) > MAX_AVATAR_CODEPOINTS) return null
         return s.takeIf { v -> v.none { it == '/' || it == '\\' || it == ':' } }
     }
 
     /** How many skill rows carry an id, at most [MAX_SKILLS]; null when the field did not arrive. */
     private fun skills(a: JSONArray?): Int? =
-        a?.let { arr -> (0 until arr.length()).count { text(arr.optJSONObject(it)?.optString("id", "") ?: "", MAX_ID) != null }.coerceAtMost(MAX_SKILLS) }
+        a?.let { arr -> (0 until arr.length()).count { (arr.optJSONObject(it)?.opt("id") as? String)?.isNotEmpty() == true }.coerceAtMost(MAX_SKILLS) }
 
-    /** A bounded one-line value without control characters; null when nothing is left. An open value is never mapped to a default. */
-    private fun text(raw: String, max: Int): String? = raw.filter { !it.isISOControl() }.trim().take(max).ifBlank { null }
+    /** A bounded one-line display value: control characters removed and cut; null when nothing is left. Never a default. */
+    private fun line(raw: String?, max: Int): String? = raw?.filter { !it.isISOControl() }?.trim()?.take(max)?.ifBlank { null }
 
     private fun strings(a: JSONArray?, max: Int, each: Int): List<String>? =
-        a?.let { arr -> (0 until arr.length()).mapNotNull { text(arr.optString(it, ""), each) }.take(max) }
+        a?.let { arr -> (0 until arr.length()).mapNotNull { line(arr.opt(it) as? String, each) }.take(max) }
 
     /** An epoch-ms timestamp: a positive number or nothing. The island's ISO strings are its own rule, never the link's (§2, O6). */
     private fun ms(o: JSONObject, key: String): Long? = o.optLong(key, 0L).takeIf { it > 0L }
