@@ -581,6 +581,8 @@
     <string name="finanzas_dashboard_data_cards_without_debt">Cards with no declared debt</string>
     <string name="abitobots_title">Abitobots</string>
     <string name="abitobots_list_empty">You have no Abitobots yet.</string>
+    <string name="abitobots_skills">Skills · %1$d</string>
+    <string name="abitobots_permission_execute">Execute</string>
     <string name="abitobots_card_title">A bot asks for permission</string>
     <string name="abitobots_grant_read">Read</string>
     <string name="abitobots_grant_write">Write</string>
@@ -589,6 +591,7 @@
     <string name="abitobots_approve">Approve</string>
     <string name="abitobots_reject">Reject</string>
     <string name="abitobots_approve_on_computer">Approve it on the computer</string>
+    <string name="abitobots_hoy_title">Hoy</string>
     <string name="abitobots_hoy_empty">Nothing pending.</string>
     <string name="abitobots_hoy_undrawable">There are requests this version cannot show.</string>
     <string name="abitobots_ring_working">Working</string>
@@ -598,4 +601,6 @@
     <string name="abitobots_ring_error">Error</string>
     <string name="abitobots_unknown_permission">Permission this version does not know</string>
     <string name="abitobots_unknown_ring">State this version does not know</string>
+    <string name="abitobots_fixture_decision">Fixture · this build would send %1$s</string>
+    <string name="abitobots_fixture_none">nothing</string>
 </resources>

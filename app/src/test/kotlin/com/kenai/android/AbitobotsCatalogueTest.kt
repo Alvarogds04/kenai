@@ -1,6 +1,7 @@
 package com.kenai.android
 
 import com.kenai.android.core.HoySentence
+import com.kenai.android.core.KnownRing
 import com.kenai.android.core.key
 import java.io.File
 import org.json.JSONObject
@@ -22,14 +23,15 @@ class AbitobotsCatalogueTest {
     private val english by lazy { catalogue("../i18n/app-strings.json") }
     private val spanish by lazy { catalogue("../i18n/app-strings.es.json") }
 
-    /** The card's labels, the shelf's two sentences, the list's title and empty text, the five rings and the two fallbacks. */
+    /** The card's labels, the shelf's sentences and title, the list's title and empty text, the five rings and the fallbacks. */
     private val labels = listOf(
-        "abitobots_title", "abitobots_list_empty",
+        "abitobots_title", "abitobots_list_empty", "abitobots_skills", "abitobots_permission_execute",
         "abitobots_card_title", "abitobots_grant_read", "abitobots_grant_write", "abitobots_grant_network", "abitobots_host",
         "abitobots_approve", "abitobots_reject",
-        "abitobots_hoy_empty", "abitobots_hoy_undrawable",
+        "abitobots_hoy_title", "abitobots_hoy_empty", "abitobots_hoy_undrawable",
         "abitobots_ring_working", "abitobots_ring_waiting", "abitobots_ring_done", "abitobots_ring_idle", "abitobots_ring_error",
         "abitobots_unknown_permission", "abitobots_unknown_ring",
+        "abitobots_fixture_decision", "abitobots_fixture_none",
     )
 
     /** Every key this unit adds: the labels above plus the one sentence the model names, which is read from the model itself. */
@@ -56,6 +58,17 @@ class AbitobotsCatalogueTest {
     @Test fun theSentenceTheCardNamesIsTheKeyTheCatalogueCarries() {
         assertEquals("abitobots_approve_on_computer", HoySentence.APPROVE_ON_COMPUTER.key())
         assertTrue(HoySentence.APPROVE_ON_COMPUTER.key() in english)
+    }
+
+    /** T4b: the five rings the screen draws are exactly the model's five, named by the model and not by a copy of the list. */
+    @Test fun everyKnownRingResolvesToItsOwnCatalogueKey() {
+        assertEquals(
+            setOf(
+                "abitobots_ring_working", "abitobots_ring_waiting", "abitobots_ring_done", "abitobots_ring_idle", "abitobots_ring_error",
+            ),
+            KnownRing.entries.map { it.key() }.toSet(),
+        )
+        for (ring in KnownRing.entries) assertTrue("${ring.key()} in English", ring.key() in english)
     }
 
     /** S2's own words, pinned in the one place they are drawn: `execute` is approved on the computer and the card says so. */

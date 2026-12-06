@@ -581,6 +581,8 @@
     "finanzas_dashboard_data_cards_without_debt": "Cards with no declared debt",
     "abitobots_title": "Abitobots",
     "abitobots_list_empty": "You have no Abitobots yet.",
+    "abitobots_skills": "Skills · %1$d",
+    "abitobots_permission_execute": "Execute",
     "abitobots_card_title": "A bot asks for permission",
     "abitobots_grant_read": "Read",
     "abitobots_grant_write": "Write",
@@ -589,6 +591,7 @@
     "abitobots_approve": "Approve",
     "abitobots_reject": "Reject",
     "abitobots_approve_on_computer": "Approve it on the computer",
+    "abitobots_hoy_title": "Hoy",
     "abitobots_hoy_empty": "Nothing pending.",
     "abitobots_hoy_undrawable": "There are requests this version cannot show.",
     "abitobots_ring_working": "Working",
@@ -597,6 +600,8 @@
     "abitobots_ring_idle": "Idle",
     "abitobots_ring_error": "Error",
     "abitobots_unknown_permission": "Permission this version does not know",
-    "abitobots_unknown_ring": "State this version does not know"
+    "abitobots_unknown_ring": "State this version does not know",
+    "abitobots_fixture_decision": "Fixture · this build would send %1$s",
+    "abitobots_fixture_none": "nothing"
   }
 }
