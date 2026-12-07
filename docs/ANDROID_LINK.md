@@ -297,8 +297,9 @@ feature the desktop does not offer is simply absent from the phone's screens.
 | `CAP_DIFFS` | `diffs` | `files` on each session and `getDiff` → `diff` for the lines of one file. |
 | `CAP_USAGE` | `usage` | The Claude and Codex plan pills: `usage` from the desktop. |
 | `CAP_SERVICES` | `services` | The read-only service cards: `services` from the desktop. |
+| `CAP_ABITOBOTS` | `abitobots` | The Abitobot family — the bot list, «Hoy» and its decisions: `abitobots`, `hoy` and `hoyDecided` from the desktop; `abitobots`, `hoyList`, `hoyApprove` and `hoyReject` from the phone — as drafted in the engine's `PROTOCOL-abitobots-draft.md` (draft v0.1b @ `376c610`, UNVERIFIED: no engine serves it yet). The phone decodes the family but does NOT ask for it in its `hello` yet (it is not in `Protocol.CAPABILITIES`; it moves there when the engine serves it), so a desktop must not expect a 0.2.x phone to ask for it. |
 
-The phone asks for all six (`Protocol.CAPABILITIES`, in that order) and knows nothing else. A desktop names in
+The phone asks for all six (`Protocol.CAPABILITIES`, in that order) and decodes `abitobots` without asking for it, see its row. A desktop names in
 `welcome` only the ones the user switched on; a string it does not know is ignored by the phone, so a future
 capability can appear without breaking an older app. Sending the data of a capability that was not offered is
 allowed but ignored.

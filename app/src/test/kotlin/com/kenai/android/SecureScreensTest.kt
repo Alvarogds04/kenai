@@ -15,8 +15,10 @@ import org.junit.Test
 class SecureScreensTest {
     private fun needed(
         screen: Screen, pairing: Boolean = false, approval: Boolean = false, confirm: Boolean = false,
-        pending: Boolean = false, figures: Boolean = false,
-    ) = SecureScreens.needed(screen, pairing, approval, confirm, approvalPending = pending, finanzasFigures = figures)
+        pending: Boolean = false, figures: Boolean = false, abitobots: Boolean = false,
+    ) = SecureScreens.needed(
+        screen, pairing, approval, confirm, approvalPending = pending, finanzasFigures = figures, abitobotsApproval = abitobots,
+    )
 
     @Test fun pairingChatApprovalAndQuestionAreHidden() {
         assertTrue("pairing screen", needed(Screen.HOME, pairing = true))
@@ -89,6 +91,18 @@ class SecureScreensTest {
                 assertEquals("$s / $place: the decision is what it was with no place", needed(s), needed(s, figures = figures))
             }
             assertFalse("Ajustes, where the place is drawn, stays visible", needed(Screen.SETTINGS, figures = figures))
+        }
+    }
+
+    /**
+     * KN-43 T4a (S3/C3): the Abitobot approval sheet decides a permission grant on the owner's computer, so it hides from
+     * screenshots, screen recording and the recents card — and it hides the page UNDER it while the card is open, whatever that
+     * page is, exactly as every other sheet of the app already does. Closed, it adds nothing to any screen.
+     */
+    @Test fun theAbitobotApprovalSheetHidesItselfAndThePageUnderIt() {
+        for (s in Screen.entries) assertTrue("$s under the family's sheet", needed(s, abitobots = true))
+        for (s in Screen.entries) {
+            assertEquals("$s with no card open: the decision is what it was", needed(s), needed(s, abitobots = false))
         }
     }
 
