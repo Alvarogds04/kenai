@@ -590,7 +590,7 @@
     <string name="abitobots_host">Host · %1$s</string>
     <string name="abitobots_approve">Aprobar</string>
     <string name="abitobots_reject">Rechazar</string>
-    <string name="abitobots_approve_on_computer">Aprobalo en la computadora</string>
+    <string name="abitobots_approve_on_computer">Apruébalo en la computadora</string>
     <string name="abitobots_hoy_title">Hoy</string>
     <string name="abitobots_hoy_empty">No tienes nada pendiente.</string>
     <string name="abitobots_hoy_undrawable">Hay pedidos que esta versión no puede mostrar.</string>

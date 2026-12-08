@@ -71,10 +71,14 @@ class AbitobotsCatalogueTest {
         for (ring in KnownRing.entries) assertTrue("${ring.key()} in English", ring.key() in english)
     }
 
-    /** S2's own words, pinned in the one place they are drawn: `execute` is approved on the computer and the card says so. */
+    /**
+     * The sentence pinned in the one place it is drawn: `execute` is approved on the computer and the card says so. The Spanish wording
+     * was set by the human's decision of 8 Dec 2026 (tú, like the rest of the catalogue) and is not S2's own words verbatim; S2 keeps
+     * its original quote in the ODD.
+     */
     @Test fun theComputerSentenceIsTheOneTheSpecNames() {
         assertEquals("Approve it on the computer", english.getValue("abitobots_approve_on_computer"))
-        assertEquals("Aprobalo en la computadora", spanish.getValue("abitobots_approve_on_computer"))
+        assertEquals("Apruébalo en la computadora", spanish.getValue("abitobots_approve_on_computer"))
     }
 
     /** L5's two shelf sentences, which are what keeps a frame this build could not draw from reading as «nothing pending». */
