@@ -125,8 +125,8 @@ fun BottomSheetHost(onDismiss: () -> Unit, wash: Color? = null, content: @Compos
 
 /**
  * A request for permission, in words: who, and what kind of action ("Wants to run a command"). The exact command is one tap
- * away ("Show exact command") and is always repeated by the lock prompt, so Allow is never blind. Allow needs the lock;
- * Deny does not. Taps in the first 600 ms are ignored.
+ * away ("Show exact command"), and that tap is now the only way to read it: KN-45 removed the lock prompt that used to repeat it.
+ * Allow needs the phone unlocked and nothing else; Deny does not. Taps in the first 600 ms are ignored.
  */
 @Composable
 fun ApprovalSheet(model: AppModel, r: ApprovalRequest, onAllow: (ApprovalRequest) -> Unit, onDismiss: () -> Unit) {

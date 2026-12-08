@@ -1255,7 +1255,8 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     fun questionFor(pillId: String): QuestionRequest? = questions.firstOrNull { it.pillId == pillId }
 
     /**
-     * Sends the picks; the lock check has already happened in the UI (BiometricGate). True if it was sent. What was
+     * Sends the picks; the UI has already applied the unlocked-phone rule (`core/AllowGate`, KN-45 S3: no fingerprint, no PIN — the
+     * phone unlocked is the whole gate). True if it was sent. What was
      * picked is not logged, not stored and not put in the history.
      *
      * The card stays until the computer settles the question — its own `approvalResolved`, or a refusal that says it is gone

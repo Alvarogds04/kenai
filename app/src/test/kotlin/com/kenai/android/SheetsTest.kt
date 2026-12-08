@@ -57,19 +57,21 @@ class SheetsTest {
         assertEquals(2, Regex("""r\.command""").findAll(hero).count())
         assertTrue(hero.contains("HomeText.riskLine(r.command"))
         assertFalse(src("ui/HomePanel.kt").contains(".command"))
-        // the activity names it once: the lock prompt's description
-        assertEquals(1, Regex("""r\.command""").findAll(main).count())
-        assertTrue(main.contains("description = r.command"))
+        // KN-45: the prompt that repeated the command as its description is gone, so the activity names it nowhere.
+        assertFalse("the command reaches no message and no other surface", main.contains("r.command"))
         assertFalse("the old subtitle (tool: command) is gone", main.contains("\"${'$'}{r.tool}: ${'$'}{r.command}\""))
-        assertTrue(main.contains("R.string.confirm_title"))
-        assertTrue(main.contains("R.string.confirm_command") && main.contains("R.string.confirm_action"))
         assertFalse(main.contains("fun ApprovalCard"))
     }
 
-    @Test fun theLockPromptCarriesTheCommandAsItsDescription() {
-        val gate = src("app/BiometricGate.kt")
-        assertTrue(gate.contains("description: String? = null"))
-        assertTrue(gate.contains("setDescription("))
+    /**
+     * kenai-0.1 S9, L21 «a» asked the lock prompt to repeat the exact command. KN-45 removed the prompt (the unlocked phone is
+     * the gate), so what is left of that rule is the command staying where it was read: on Home's hero and in this sheet.
+     */
+    @Test fun theCommandReachesNoSurfaceButTheHeroAndTheSheet() {
+        val approve = main.substringAfter("private fun approve(").substringBefore("private companion object")
+        assertTrue("the locked phone reads a sentence, not the command", approve.contains("R.string.allow_needs_unlock"))
+        assertFalse(approve.contains("r.command"))
+        assertFalse("and no biometric prompt asks for anything", approve.contains("BiometricGate"))
     }
 
     @Test fun theSheetSaysTheKindOfActionAndNotTheTool() {
@@ -77,11 +79,13 @@ class SheetsTest {
         assertTrue(sheets.contains("R.string.approval_wants"))
     }
 
-    @Test fun allowStillGoesThroughTheLockAndDenyNeedsNone() {
+    @Test fun allowGoesThroughTheUnlockedPhoneRuleAndDenyNeedsNone() {
         assertFalse("the sheet never allows by itself", Regex("""allow\s*=\s*true""").containsMatchIn(sheets))
         assertTrue(sheets.contains("onAllow(r)"))
         assertTrue(main.contains("onAllow = ::approve"))
-        assertTrue(main.contains("BiometricGate.confirm("))
+        // KN-45: the phone unlocked is the whole gate, so there is no prompt to open and no biometric gate left to call.
+        assertTrue(main.contains("AllowGate.mayDecide("))
+        assertFalse(main.contains("BiometricGate"))
         assertTrue(sheets.contains("model.decide(r.fingerprint, allow = false)"))
     }
 
@@ -99,13 +103,13 @@ class SheetsTest {
         assertTrue(main.contains("ApprovalSheetPlan.next(model.approvals, closedApproval, heroShown = homeHero, review = reviewApproval)"))
     }
 
-    @Test fun aQuestionIsAnsweredOnlyAfterTheScreenLock() {
+    @Test fun aQuestionIsAnsweredOnlyWithThePhoneUnlocked() {
         assertTrue(main.contains("focus.state == BotState.QUESTION"))
-        // The sheet never talks to the link itself: it hands the picks to the activity, which asks for the lock first.
+        // The sheet never talks to the link itself: it hands the picks to the activity, which reads the keyguard first.
         assertFalse(sheets.contains("model.answerQuestion"))
         val send = main.substringAfter("private fun sendAnswer").substringBefore("/** Allow:")
-        assertTrue(send.indexOf("BiometricGate.confirm") in 0 until send.indexOf("model.answerQuestion"))
-        assertTrue(send.contains("if (confirming) return"))
+        assertTrue(send.indexOf("AllowGate.mayDecide(") in 0 until send.indexOf("model.answerQuestion"))
+        assertFalse("no prompt and no fingerprint (KN-45)", send.contains("BiometricGate"))
     }
 
     /** kenai-0.1 S9, T15: the question is a full screen (QuestionScreenTest); no question sheet is left here. */

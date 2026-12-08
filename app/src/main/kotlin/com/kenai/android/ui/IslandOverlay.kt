@@ -112,7 +112,8 @@ import com.kenai.android.character.CharacterView
  * Needs the user's one-time "display over other apps" permission.
  *
  * A question whose frame is on this phone ([IslandSpec.canAnswerHere]) opens THAT question on a tap; every other tap opens the app.
- * Nothing is answered or allowed here: those decisions stay behind the app's own screen lock (KN-04 S10).
+ * Nothing is answered or allowed here: the island's Allow opens the app's own card, and the app takes the decision only with the
+ * phone unlocked (KN-04 S10, KN-45 S3).
  */
 class IslandOverlay(
     private val context: Context,
@@ -429,7 +430,7 @@ class IslandOverlay(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(s.agent, style = TypeScale.SECONDARY.style(dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    // What kind of action, never the command: the exact text is in the app and in the lock prompt.
+                    // What kind of action, never the command: the exact text is on the app's own card, where Allow is decided.
                     Text(stringResource(R.string.approval_wants, s.text), style = TypeScale.HEADLINE.style(Color.White), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -473,9 +474,10 @@ class IslandOverlay(
  * Koda's circle (KN-28): ONE round bubble at the edge of the screen carrying the whole total of pendings on its amber badge
  * —never a stack of one bubble per request—, a single list with every pending when the bubble is tapped, and one card per
  * pending. A permission card says what it wants — in the app's own safe words, never the raw command — with ✕ and ✓: ✕ denies
- * through the app's existing path ([onDeny]); ✓ only opens the app, where the fingerprint and the exact command live. A question
+ * through the app's existing path ([onDeny]); ✓ only opens the app, where that card carries the exact command. A question
  * card shows the whole statement and its options; tapping one opens that question in the app ([onAnswer]). «Ver en Kenai» opens
- * the app. Nothing is decided here (KN-04 S10): Allow and answers need the app's own screen lock.
+ * the app. Nothing is decided here (KN-04 S10): the app decides Allow and answers with the phone unlocked and nothing else
+ * (KN-45 S3).
  *
  * Defaults the human chose: the list follows the order the requests arrive, and the bubble is draggable but never remembers
  * where it was left: it comes back to its place while nothing waits. Same window plumbing and rules as [IslandOverlay]: it

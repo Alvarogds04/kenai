@@ -56,7 +56,9 @@ object IconSpec {
         IconKind.CHEVRON -> listOf(poly(9.5, 6.0, 15.5, 12.0, 9.5, 18.0))
         IconKind.CHECK -> listOf(poly(5.5, 12.5, 9.7, 16.7, 18.5, 7.5))
         IconKind.CLOSE -> listOf(poly(7.0, 7.0, 17.0, 17.0), poly(17.0, 7.0, 7.0, 17.0))
-        // Allow on Home's request: three nested ridges, the inner two running down into lines (kenai-0.1 S9).
+        // Allow on Home's request: three nested ridges, the inner two running down into lines (kenai-0.1 S9). Since KN-45 no screen
+        // draws it — the unlocked phone is the gate, so Allow shows the lock — and it is kept only as a catalogue entry (its artwork
+        // is still pinned by IconSpecTest).
         IconKind.FINGERPRINT -> listOf(
             IconShape.Arc(12.0, 12.0, 8.5, 200.0, 140.0),
             IconShape.Arc(12.0, 12.5, 5.5, 180.0, 180.0), poly(6.5, 12.5, 6.5, 16.5), poly(17.5, 12.5, 17.5, 18.5),

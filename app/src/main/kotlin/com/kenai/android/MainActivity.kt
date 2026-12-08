@@ -1,6 +1,8 @@
 package com.kenai.android
 
 import android.Manifest
+import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ApplicationInfo
@@ -80,10 +82,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kenai.android.app.AppModel
-import com.kenai.android.app.BiometricGate
 import com.kenai.android.app.KenaiApp
 import com.kenai.android.app.Mode
 import com.kenai.android.app.Notifications
+import com.kenai.android.core.AllowGate
 import com.kenai.android.core.ApprovalSheetPlan
 import com.kenai.android.core.Decision
 import com.kenai.android.core.DecisionSlot
@@ -226,7 +228,6 @@ class MainActivity : ComponentActivity() {
      * It is read through `Nav.placeBelow`, so it counts only while Ajustes is the screen and every other screen clears it.
      */
     private var finanzasPlace by mutableStateOf<FinanzasPlace?>(null)
-    private var confirming = false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Recreated (light/dark switch, rotation, language, or the process ended in the background): the same screen and sheets.
@@ -603,47 +604,34 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * An answer to a question: only after the same screen-lock check as Allow. The prompt says «Confirmá que sos vos», who and where
-     * («Responder a Claude Code en Alvaro PC») and repeats what is about to be sent (the labels picked) as its description; nothing about
-     * it is logged or stored. Then Home says «Respuesta enviada» (or that it could not be sent).
+     * An answer to a question: nothing is prompted and nothing is asked, the phone unlocked is the gate (KN-45 S1, L1), the same
+     * rule as Allow: a locked phone answers nothing and says so (S3). Nothing about the answer is logged or stored. Then Home says
+     * «Respuesta enviada» (or that it could not be sent).
      */
     private fun sendAnswer(request: QuestionRequest, picks: List<List<String>>) {
-        if (confirming) return
-        confirming = true
-        val agent = model.agentName(request.pillId)
-        val computer = HomeText.computer(model.desktopName, demo = model.mode == Mode.DEMO)
-        BiometricGate.confirm(
-            this, getString(R.string.confirm_title), getString(R.string.confirm_answer, agent, computer), getString(R.string.msg_need_lock),
-            onSuccess = {
-                confirming = false
-                questionPill = null
-                screen = Screen.HOME
-                model.answered(getString(if (model.answerQuestion(request.fingerprint, picks)) R.string.question_sent else R.string.question_not_sent))
-            },
-            onFail = { confirming = false; if (it.isNotBlank()) model.message = it },
-            description = picks.joinToString("; ") { it.joinToString(", ") },
-        )
+        if (!AllowGate.mayDecide(allow = true, keyguardLocked = keyguardLocked())) { model.message = getString(R.string.allow_needs_unlock); return }
+        questionPill = null
+        screen = Screen.HOME
+        model.answered(getString(if (model.answerQuestion(request.fingerprint, picks)) R.string.question_sent else R.string.question_not_sent))
     }
 
     /**
-     * Allow: only after the biometric / screen-lock check. The system prompt says «Confirmá que sos vos», who and where
-     * («Permitir que Claude Code ejecute un comando en Alvaro PC») and repeats the exact command as its description (kenai-0.1 S9).
+     * Allow: the phone unlocked is the whole gate (KN-45 S1, L1 «que tampoco me este pidiendo la huella … para cada decisión»). No
+     * prompt and no fingerprint: the tap decides. A locked phone — the shade's «Permitir», the widget, the tile — decides nothing and
+     * keeps the request pending, asking for the unlock instead (S3). Deny never comes through here: it needs nothing.
      */
     private fun approve(r: ApprovalRequest) {
-        if (confirming) return // a second tap must not open a second prompt
         if (!ApprovalSheetPlan.canAllowHere(r)) { model.message = getString(R.string.approval_on_computer); return }
-        confirming = true
-        val agent = model.agentName(r.pillId)
-        val computer = HomeText.computer(model.desktopName, demo = model.mode == Mode.DEMO)
-        val subtitle = if (HomeText.isCommand(r.tool)) getString(R.string.confirm_command, agent, computer)
-        else getString(R.string.confirm_action, agent, ApprovalSheetPlan.action(r.tool), computer)
-        BiometricGate.confirm(
-            this, getString(R.string.confirm_title), subtitle, getString(R.string.msg_need_lock),
-            onSuccess = { confirming = false; model.decide(r.fingerprint, allow = true) },
-            onFail = { confirming = false; if (it.isNotBlank()) model.message = it },
-            description = r.command,
-        )
+        if (!AllowGate.mayDecide(allow = true, keyguardLocked = keyguardLocked())) { model.message = getString(R.string.allow_needs_unlock); return }
+        model.decide(r.fingerprint, allow = true)
     }
+
+    /**
+     * Read once, at the moment of the tap (KN-45 S3): is the lock screen up right now? A phone this cannot answer for counts as
+     * locked, so the refusal is always the safe side.
+     */
+    private fun keyguardLocked(): Boolean =
+        (getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked ?: true
 
     private companion object {
         const val KEY_SCREEN = "screen"

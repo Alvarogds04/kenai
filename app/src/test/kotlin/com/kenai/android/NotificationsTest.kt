@@ -104,7 +104,7 @@ class NotificationsTest {
         assertTrue(approval.contains("NotificationPlan.approvalActions(r)"))
         // Deny is still there and still instant: a broadcast to the receiver, with no prompt in between.
         assertTrue(approval.contains("PendingIntent.getBroadcast(") && approval.contains("ActionReceiver::class.java"))
-        assertFalse("Deny never waits for the screen lock", n.substringAfter("class ActionReceiver").contains("BiometricGate"))
+        assertFalse("Deny never consults the allow rule", n.substringAfter("class ActionReceiver").contains("AllowGate"))
         assertEquals("Allow", strings("src/main/res/values/strings.xml")["action_allow"])
         assertEquals("Permitir", strings("src/main/res/values-es/strings.xml")["action_allow"])
         assertEquals("Review request", strings("src/main/res/values/strings.xml")["action_review"])
@@ -133,8 +133,8 @@ class NotificationsTest {
 
     @Test fun noButtonInTheShadeEverSendsAnAllow() {
         // The shade can never send a decision. Deny is the only button that acts, it comes from the non-exported receiver and it can
-        // only refuse; Allow and «Responder» open the app, where the prompt is what decides (KN-04 T4, S10: an intent never carries
-        // an allow).
+        // only refuse; Allow and «Responder» open the app, where the unlocked-phone rule is what decides (KN-04 T4, S10: an intent
+        // never carries an allow; KN-45: and the lock screen decides nothing either).
         assertFalse("no allow decision anywhere in the notifications", n.contains("model.decide(") && !n.contains("model.decide(fp, allow = false)"))
         assertEquals("one decision, and it is a refusal", 1, Regex("""\.decide\(""").findAll(n).count())
         assertTrue("the receiver handles Deny and nothing else", n.contains("if (intent.action != Notifications.ACTION_DENY) return"))
@@ -145,10 +145,12 @@ class NotificationsTest {
         assertEquals("one place sends an allow", 1, Regex("""decide\(r\.fingerprint, allow = true\)""").findAll(main).count())
         val approve = main.substringAfter("private fun approve(").substringBefore("private companion object")
         assertTrue(
-            "after the prompt, and only from its success",
-            approve.substringAfter("onSuccess =").contains("model.decide(r.fingerprint, allow = true)"),
+            "the unlocked-phone rule runs in approve(), before the only allow",
+            approve.indexOf("AllowGate.mayDecide(allow = true, keyguardLocked = keyguardLocked())") in
+                0 until approve.indexOf("model.decide(r.fingerprint, allow = true)"),
         )
-        assertTrue(approve.indexOf("BiometricGate.confirm(") < approve.indexOf("model.decide(r.fingerprint, allow = true)"))
+        assertFalse("with no prompt between the tap and the decision (KN-45)", approve.contains("BiometricGate"))
+        assertTrue("and a locked phone decides nothing", approve.contains("R.string.allow_needs_unlock"))
         // And the non-exported entry point only hands the tap over: it decides nothing itself.
         val entry = File("src/main/kotlin/com/kenai/android/app/LaunchActivity.kt").readText()
         assertTrue(entry.contains("model.launch.request("))

@@ -35,8 +35,10 @@ class RequestHeroTest {
         assertTrue(hero.contains("onAllow(r)"))
         assertTrue(hero.contains("model.decide(r.fingerprint, allow = false)"))
         assertTrue(main.contains("onApprove = ::approve"))
-        assertTrue("the activity hands Allow to the lock", main.substringAfter("private fun Home(").contains("onAllow = onApprove"))
-        assertTrue("Allow carries the fingerprint", hero.contains("IconKind.FINGERPRINT"))
+        assertTrue("the activity hands Allow to its own rule", main.substringAfter("private fun Home(").contains("onAllow = onApprove"))
+        // KN-45: the icon said «fingerprint» and there is no fingerprint any more; it is the lock, as on the sheet's Allow.
+        assertTrue("Allow carries the lock", hero.contains("IconKind.LOCK"))
+        assertFalse("and no fingerprint", hero.contains("FINGERPRINT"))
         assertTrue(hero.contains("R.string.request_hint"))
     }
 
