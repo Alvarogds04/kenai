@@ -531,24 +531,14 @@ class MainActivity : ComponentActivity() {
         if (!launch.allow) {
             // «Revisar el pedido» on a request's notification, the widget or the tile: Home, from whatever screen is open
             // (kenai-0.1 S9, T17; L26), with THAT request: the hero when it is the first one, else its sheet over Home.
-            if (request != null) {
-                questionPill = null
-                screen = Screen.HOME
-                closedApproval = null
-                if (ApprovalSheetPlan.hero(model.approvals)?.fingerprint == fp) {
-                    reviewApproval = null
-                    // A result or an answer still on Home gives way to the request the user asked to see (kenai-0.1 S9, T19).
-                    model.dismissOutcome()
-                    model.dismissAnswer()
-                } else {
-                    reviewApproval = fp
-                }
-            }
+            if (request != null) openRequestCard(fp)
             return
         }
         when {
-            request != null -> approve(request)
-            // The app was closed: the desktop offers the request again once the link is back.
+            // «Permitir» in the shade, the island or the widget is a DOOR, never a decision (KN-45 R1-001): it lands on that request's own
+            // card, where the exact command and Allow are drawn — one tap more, the price of dropping the fingerprint without approving blind.
+            request != null -> openRequestCard(fp)
+            // The app was closed: the desktop offers the request again once the link is back, and its card opens then — never a decision.
             model.linkState != LinkState.CONNECTED -> model.wantAllow = fp
             // Already decided here or on the computer, or expired: Home, in its own words. Nothing is sent for a request that is
             // not here, and the allow is not kept for whatever arrives next (KN-04 T4: no stale allow).
@@ -557,6 +547,22 @@ class MainActivity : ComponentActivity() {
                 screen = Screen.HOME
                 model.message = getString(R.string.msg_not_pending)
             }
+        }
+    }
+
+    /** A request's own card, from a notification, the widget or the tile: Home with THAT request, the hero when it is the first one, else
+     * its sheet over Home — where the exact command and Allow are drawn (kenai-0.1 S9, T17/L26; KN-45 R1-001: «Permitir» lands here too). */
+    private fun openRequestCard(fp: String) {
+        questionPill = null
+        screen = Screen.HOME
+        closedApproval = null
+        if (ApprovalSheetPlan.hero(model.approvals)?.fingerprint == fp) {
+            reviewApproval = null
+            // A result or an answer still on Home gives way to the request the user asked to see (kenai-0.1 S9, T19).
+            model.dismissOutcome()
+            model.dismissAnswer()
+        } else {
+            reviewApproval = fp
         }
     }
 
@@ -656,12 +662,12 @@ private fun Home(
     // The hero is the list's first item: while it is the first one visible, it is what sits under the status bar.
     LaunchedEffect(listState) { snapshotFlow { listState.firstVisibleItemIndex == 0 }.collect { onHeroOnTop(it) } }
 
-    // Allow tapped on a notification before the link was back: open the prompt once the request is here.
+    // A door used on a notification before the link was back: open that request's own card once it is here — never a decision.
     LaunchedEffect(model.approvals, model.wantAllow) {
         val fp = model.wantAllow ?: return@LaunchedEffect
         model.approvals.firstOrNull { it.fingerprint == fp }?.let {
             model.wantAllow = null
-            onApprove(it)
+            onReview(it.fingerprint)
         }
     }
 

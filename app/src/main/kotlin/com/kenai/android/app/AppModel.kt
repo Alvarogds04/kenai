@@ -658,8 +658,8 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     }
 
     /**
-     * Allow was tapped on a notification before the link was back (the app had been closed): the
-     * desktop offers the request again as soon as it reconnects, and the biometric prompt opens then.
+     * A door was used on a notification before the link was back (the app had been closed): the desktop offers the request again as
+     * soon as it reconnects, and THAT REQUEST'S CARD opens then — the door never decides (KN-45 R1-001).
      */
     var wantAllow by mutableStateOf<String?>(null)
 

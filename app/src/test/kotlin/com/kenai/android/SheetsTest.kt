@@ -15,11 +15,13 @@ class SheetsTest {
     private val sheets get() = src("ui/Sheets.kt")
     private val main get() = src("MainActivity.kt")
 
-    @Test fun theCommandIsOnlyDrawnAfterShowExactCommand() {
+    @Test fun theWholeCommandIsOnTheCardWithoutAnyToggle() {
+        // KN-45 R1-001: dropping the fingerprint must not make an allow blind, so the exact command is always on the card that carries
+        // Allow, with nothing to tap first.
+        assertFalse("no show/hide toggle is left", sheets.contains("showCommand") || sheets.contains("approval_show_cmd") || sheets.contains("approval_hide_cmd"))
         assertEquals("the command is drawn in exactly one place", 1, Regex("""r\.command""").findAll(sheets).count())
-        val before = sheets.substringBefore("r.command")
-        assertTrue(before.substringAfterLast("if (showCommand)").length < 600)
-        assertTrue(before.contains("if (showCommand)"))
+        assertTrue("on the card, above Allow", sheets.indexOf("r.command") < sheets.indexOf("R.string.action_allow"))
+        assertTrue("whole and scrollable, never cut by a line limit", sheets.contains("COMMAND_BOX_MAX_DP") && sheets.contains("verticalScroll(rememberScrollState())"))
     }
 
     @Test fun aCutCommandIsSaidClearlyAndAllowIsOnlyOfferedWhenTheWholeCommandIsHere() {

@@ -51,6 +51,20 @@ class LockScreenApprovalTest {
         assertTrue("and no fingerprint icon on the way", !src("ui/RequestHero.kt").contains("FINGERPRINT"))
     }
 
+    @Test fun theAllowDoorOfANotificationLandsOnTheCardAndNeverDecides() {
+        // R1-001: «Permitir» in the shade, the island or the widget carries allow = true through LaunchActivity into handle(). It must not
+        // decide: it lands on that request's own card, which draws the exact command, and the user taps Allow there.
+        val handle = main.substringAfter("private fun handle(").substringBefore("private fun openQuestion(")
+        assertFalse("no intent decides by itself", handle.contains("approve("))
+        assertTrue("it lands on that request's own card, where the command is drawn", handle.contains("openRequestCard(fp)"))
+        assertTrue("and a request that is not here decides nothing", handle.contains("R.string.msg_not_pending"))
+        // The only way into a decision is a card's own Allow tap: the sheet's and Home's hero.
+        assertEquals("both wirings are a card's Allow", 2, Regex("::approve").findAll(main).count())
+        val deferred = main.substringAfter("val fp = model.wantAllow ?: return@LaunchedEffect").substringBefore("// Inicio,")
+        assertTrue("a door used while the app was closed opens the card", deferred.contains("onReview(it.fingerprint)"))
+        assertFalse("and never a decision", deferred.contains("onApprove("))
+    }
+
     @Test fun sendingAnAnswerObeysTheSameRuleAndDenyObeysNone() {
         assertTrue(
             "a locked phone answers nothing",

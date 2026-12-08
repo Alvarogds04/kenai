@@ -45,7 +45,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.kenai.android.R
 import com.kenai.android.app.AppModel
@@ -124,15 +123,14 @@ fun BottomSheetHost(onDismiss: () -> Unit, wash: Color? = null, content: @Compos
 }
 
 /**
- * A request for permission, in words: who, and what kind of action ("Wants to run a command"). The exact command is one tap
- * away ("Show exact command"), and that tap is now the only way to read it: KN-45 removed the lock prompt that used to repeat it.
- * Allow needs the phone unlocked and nothing else; Deny does not. Taps in the first 600 ms are ignored.
+ * A request for permission, in words: who, and what kind of action ("Wants to run a command"). The exact command is always on the
+ * card, above Allow, with nothing to tap first: the prompt that used to repeat it is gone (KN-45), so this box is what makes an
+ * Allow informed (R1-001). Allow needs the phone unlocked and nothing else; Deny does not. Taps in the first 600 ms are ignored.
  */
 @Composable
 fun ApprovalSheet(model: AppModel, r: ApprovalRequest, onAllow: (ApprovalRequest) -> Unit, onDismiss: () -> Unit) {
     var armed by remember(r.fingerprint) { mutableStateOf(false) }
     LaunchedEffect(r.fingerprint) { delay(ApprovalSheetPlan.GUARD_MS); armed = true }
-    var showCommand by remember(r.fingerprint) { mutableStateOf(false) }
     val white = Color(IslandSurface.TEXT)
     val dim = Color(IslandSurface.TEXT_DIM)
     val wash = StateColors.STATES[BotState.APPROVAL]?.color?.let(::rgbColor)
@@ -148,24 +146,18 @@ fun ApprovalSheet(model: AppModel, r: ApprovalRequest, onAllow: (ApprovalRequest
             }
         }
         Text(stringResource(R.string.approval_caution), Modifier.padding(top = 12.dp), style = TypeScale.SECONDARY.style(dim))
-        Text(
-            stringResource(if (showCommand) R.string.approval_hide_cmd else R.string.approval_show_cmd),
-            Modifier.heightIn(min = Spacing.MIN_TOUCH.dp).clickable(role = Role.Button) { showCommand = !showCommand }.padding(vertical = 12.dp),
-            style = TypeScale.SECONDARY.style(dim).copy(textDecoration = TextDecoration.Underline),
-        )
-        if (showCommand) {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.07f)).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(r.tool, style = TypeScale.LABEL.style(dim), maxLines = 1)
-                // The whole command that was sent, scrollable: never cut by a line limit.
-                Column(Modifier.heightIn(max = ApprovalSheetPlan.COMMAND_BOX_MAX_DP.dp).verticalScroll(rememberScrollState())) {
-                    Text(r.command, style = TypeScale.MONO.style(white).copy(fontFamily = FontFamily.Monospace))
-                }
+        // R1-001: the command is always here, never behind a tap — it is the one thing the removed fingerprint prompt used to repeat.
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.07f)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(r.tool, style = TypeScale.LABEL.style(dim), maxLines = 1)
+            // The whole command that was sent, scrollable: never cut by a line limit.
+            Column(Modifier.heightIn(max = ApprovalSheetPlan.COMMAND_BOX_MAX_DP.dp).verticalScroll(rememberScrollState())) {
+                Text(r.command, style = TypeScale.MONO.style(white).copy(fontFamily = FontFamily.Monospace))
             }
-            Box(Modifier.size(8.dp))
         }
+        Box(Modifier.size(8.dp))
         val canAllow = ApprovalSheetPlan.canAllowHere(r)
         if (!canAllow) {
             // Shown without a tap: the user must know the command is not all here before reading anything else.
