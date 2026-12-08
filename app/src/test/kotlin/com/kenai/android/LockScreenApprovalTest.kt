@@ -65,6 +65,22 @@ class LockScreenApprovalTest {
         assertFalse("and never a decision", deferred.contains("onApprove("))
     }
 
+    @Test fun aSecondAllowForADecisionInFlightIsIgnoredBeforeTheLinkIsAsked() {
+        // KN-45 L4 (verifier D1): the card stays up until the computer confirms, and a second Allow would claim a request the link no
+        // longer offers — «nothing was sent» for an Allow that WAS sent. The guard is in the model and returns before anything happens.
+        val model = src("app/AppModel.kt")
+        val decide = model.substringAfter("fun decide(fingerprint").substringBefore("private fun dropApprovals")
+        assertTrue("the model asks whether it is in flight, and does nothing", decide.contains("if (allow && outcomes.isInFlight(fingerprint)) return false"))
+        assertTrue("before claiming it", decide.indexOf("isInFlight(") < decide.indexOf("link?.decide("))
+    }
+
+    @Test fun theKeyguardReadFailsClosed() {
+        // The one platform read behind S3: a phone that cannot answer for the keyguard counts as locked. A `?: false` fallback would
+        // allow a blind approval whenever the service is missing, so the fallback itself is pinned.
+        assertTrue("a missing KeyguardManager counts as locked", main.contains("?.isKeyguardLocked ?: true"))
+        assertTrue("read where the rule runs", approve.contains("keyguardLocked = keyguardLocked()"))
+    }
+
     @Test fun sendingAnAnswerObeysTheSameRuleAndDenyObeysNone() {
         assertTrue(
             "a locked phone answers nothing",

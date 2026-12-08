@@ -74,6 +74,14 @@ class DecisionOutcomes {
         return set(Outcome(r.fingerprint, OutcomeKind.SENDING, allow, r.pillId, r.tool, nowMs, wallMs, expiresAtWallMs))
     }
 
+    /**
+     * This phone's decision for [fingerprint] is still on its way (KN-45 L4, verifier D1): sent, and not yet resolved, refused, or failed.
+     * A second Allow asks this before claiming the request, which the link no longer offers; a failed send or an open refusal is not in
+     * flight, so Allow and «Volver a intentar» still work.
+     */
+    fun isInFlight(fingerprint: String): Boolean =
+        fingerprint in decided && !(current?.fingerprint == fingerprint && current?.kind == OutcomeKind.FAILED)
+
     /** The phone's decision was refused: the request was no longer pending. Nothing was sent. */
     fun refused(r: ApprovalRequest, nowMs: Long, wallMs: Long, expiresAtWallMs: Long?): Outcome {
         decided.remove(r.fingerprint)

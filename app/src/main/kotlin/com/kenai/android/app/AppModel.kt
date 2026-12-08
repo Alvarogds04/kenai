@@ -972,6 +972,10 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     /** True if the decision was sent (or applied to the demo). Allow is gated by the biometric prompt in the UI. */
     fun decide(fingerprint: String, allow: Boolean): Boolean {
         val request = approvals.firstOrNull { it.fingerprint == fingerprint }
+        // A second Allow for a decision still in flight is no decision at all (KN-45 L4, verifier D1): the card stays up until the computer
+        // confirms and the link no longer offers that request, so sending again would read as «nothing was sent» for an Allow that WAS sent.
+        // Nothing is sent, changed or shown; a failed send or an open refusal is not in flight, so Allow and «Volver a intentar» still go through.
+        if (allow && outcomes.isInFlight(fingerprint)) return false
         if (allow && request != null && !com.kenai.android.core.ApprovalSheetPlan.canAllowHere(request)) {
             // Whatever asked (a stale notification, a test): a command that was cut is never allowed from here. It stays pending.
             message = context.getString(R.string.approval_on_computer)
