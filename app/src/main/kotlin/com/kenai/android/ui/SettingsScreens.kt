@@ -149,14 +149,18 @@ private fun StepButton(text: String, description: String, enabled: Boolean, onCl
 @Composable
 private fun TimeRow(label: String, minutes: Int, enabled: Boolean, onChange: (Int) -> Unit) {
     val t = tokens()
+    // KN-19 (S1, S2): the steppers describe themselves from the catalogue, so a Spanish phone no longer hears «Desde, 30 minutes
+    // earlier». The row's label and the step are the two arguments; nothing here builds a sentence.
+    val earlier = stringResource(R.string.quiet_step_earlier, label, QuietHours.STEP)
+    val later = stringResource(R.string.quiet_step_later, label, QuietHours.STEP)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Spacing.INSIDE.dp, vertical = 4.dp).alpha(if (enabled) 1f else 0.5f),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), style = TypeScale.BODY.style(t.text.c()))
-        StepButton("−", "$label, ${QuietHours.STEP} minutes earlier", enabled) { onChange(minutes - QuietHours.STEP) }
+        StepButton("−", earlier, enabled) { onChange(minutes - QuietHours.STEP) }
         Text(clock(minutes), Modifier.width(56.dp), style = TypeScale.BODY.style(t.text.c()).copy(fontFamily = FontFamily.Monospace), maxLines = 1)
-        StepButton("+", "$label, ${QuietHours.STEP} minutes later", enabled) { onChange(minutes + QuietHours.STEP) }
+        StepButton("+", later, enabled) { onChange(minutes + QuietHours.STEP) }
     }
 }
 

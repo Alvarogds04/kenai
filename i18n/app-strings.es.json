@@ -166,6 +166,8 @@
     "quiet_hint": "Sin sonido cuando un agente termina o falla. Los pedidos y las preguntas siguen llegando.",
     "quiet_from": "Desde",
     "quiet_to": "Hasta",
+    "quiet_step_earlier": "%1$s, %2$d minutos antes",
+    "quiet_step_later": "%1$s, %2$d minutos después",
     "history_title": "Actividad",
     "history_empty": "Aquí van a aparecer tus decisiones. Quedan en este teléfono.",
     "history_today": "Hoy",

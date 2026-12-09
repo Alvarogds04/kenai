@@ -166,6 +166,8 @@
     <string name="quiet_hint">Sin sonido cuando un agente termina o falla. Los pedidos y las preguntas siguen llegando.</string>
     <string name="quiet_from">Desde</string>
     <string name="quiet_to">Hasta</string>
+    <string name="quiet_step_earlier">%1$s, %2$d minutos antes</string>
+    <string name="quiet_step_later">%1$s, %2$d minutos después</string>
     <string name="history_title">Actividad</string>
     <string name="history_empty">Aquí van a aparecer tus decisiones. Quedan en este teléfono.</string>
     <string name="history_today">Hoy</string>

@@ -28,3 +28,12 @@ app/src/main/kotlin/com/kenai/android/core/Words.kt, app/src/main/kotlin/com/ken
 
 ## Log
 - L1 (human): «vamos en paralelo todo lo que necesites». Stories started in parallel on `release/0.2`: KN-19, KN-20, KN-21, KN-22, KN-24, KN-25, KN-26, KN-28, KN-34.
+- L2 (KN-19 follow-up, S1, S2, S4, S5; child `fix/kn-19-etiquetas-horas-silencio`): on the phone TalkBack read «Desde, 30 minutes earlier»
+  in Settings › quiet hours, because `TimeRow` built both stepper content descriptions in English while the row's own label came from
+  the catalogue: one screen, two languages (S2). Fix: `quiet_step_earlier` («%1$s, %2$d minutes earlier» / «%1$s, %2$d minutos antes») and
+  `quiet_step_later` (… «minutes later» / «minutos después»), added after `quiet_to` in both `i18n/app-strings*.json` and regenerated into
+  both `strings.xml`; `TimeRow` now hands the steppers `stringResource(R.string.quiet_step_earlier, label, QuietHours.STEP)` and `_later` — no
+  key renamed, no visible text changed (S5). Test first: `SettingsScreensTest.theQuietHoursSteppersSpeakTheCatalogueAndNotEnglish` was RED
+  («hard-coded English 'minutes earlier' in the quiet-hours row») and is GREEN together with `LocalesTest` (3 + 8 tests, `gen-strings --check`
+  clean); the rest of the screen has no other hard-coded accessibility text. UNVERIFIED on the phone: that TalkBack now reads «Desde, 30
+  minutos antes» / «Hasta, 30 minutos después».

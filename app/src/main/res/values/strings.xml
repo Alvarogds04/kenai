@@ -166,6 +166,8 @@
     <string name="quiet_hint">No sound for finished or failed agents. Requests and questions still come through.</string>
     <string name="quiet_from">From</string>
     <string name="quiet_to">To</string>
+    <string name="quiet_step_earlier">%1$s, %2$d minutes earlier</string>
+    <string name="quiet_step_later">%1$s, %2$d minutes later</string>
     <string name="history_title">Activity</string>
     <string name="history_empty">Your decisions will appear here. They stay on this phone.</string>
     <string name="history_today">Today</string>
