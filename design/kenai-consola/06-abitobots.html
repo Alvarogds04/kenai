@@ -101,7 +101,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .disc[data-ring=sun]{--ring:var(--sun)} .disc[data-ring=go]{--ring:var(--go)}
 .disc[data-ring=live]{--ring:var(--live)} .disc[data-ring=red]{--ring:var(--red)}
 .disc.mark{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);font-size:12px}
-/* ---------- decisions: green allows, red denies, glued under what they decide ---------- */
+/* ---------- decisions: green allows, red denies, always at the same height at the edge ---------- */
 .dec{display:flex;gap:8px}
 .dec .b{flex:1;min-height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:7px;
   font:600 15px/22px var(--font);white-space:nowrap}
@@ -155,8 +155,6 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .plus.off{background:var(--sec);color:var(--dim)}
 .send{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--go);color:var(--on-role);flex:none}
 .send.off{background:var(--sec);color:var(--dim)}
-.model{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:0 10px;border-radius:999px;background:var(--sec);
-  font:600 12px/16px var(--font);color:var(--ink);white-space:nowrap}
 .pop{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:1px}
 .pop .hd2{display:flex;align-items:center;gap:6px;padding:6px 10px 4px;font:700 10.5px/14px var(--font);
   letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
@@ -200,6 +198,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .notif .ac span{flex:1;text-align:center;font:600 13px/18px var(--font);color:var(--ink);padding:8px 0;
   border-radius:999px;box-shadow:inset 0 0 0 1px var(--line)}
 .notif .ac span.go{background:var(--go);color:var(--on-role);box-shadow:none}
+.notif .ac span.no{color:var(--danger);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--danger) 45%,transparent)}
 /* ---------- misc ---------- */
 .sw{width:44px;height:26px;border-radius:999px;background:var(--go);position:relative;flex:none}
 .sw::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:var(--on-role)}
@@ -221,13 +220,13 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 </head>
 <body>
 <header class="top">
-  <p class="kick">KN-48 · dir. A · Abitobots: variante B (raíl), lista, chat y la tarjeta del permiso</p>
+  <p class="kick">KN-48 · dir. B elegida · Abitobots vive en el cajón: raíl, lista, chat y la tarjeta del permiso</p>
   <h1>Abitobots · bots como contactos, con el raíl de discos</h1>
-  <p class="trade">Se dibuja la variante <b>B</b> que el humano eligió para Kenai (<span class="mono">design/abitobots/04-kenai-b-raiz.html</span>), con el tema oscuro real de Kenai en vez del verde supuesto de aquella lámina. Lo que existe hoy es la capa 1 de KN-43, con datos de prueba y alcanzable desde Galería: lista, cabecera de chat y estante de Hoy. Grupos, instalación, modelos y «Sobre vos» no se dibujan porque no existen.</p>
+  <p class="trade">Se dibuja la variante <b>B</b> que el humano eligió para Kenai (<span class="mono">design/abitobots/04-kenai-b-raiz.html</span>), con el tema oscuro real de Kenai en vez del verde supuesto de aquella lámina. En la dirección elegida su sitio es el cajón de la cabecera (decisión 1); no ocupa una pestaña del borde. Lo que existe hoy es la capa 1 de KN-43, con datos de prueba y alcanzable desde Galería: lista, cabecera de chat y estante de Hoy. Grupos, instalación, modelos y «Sobre vos» no se dibujan porque no existen.</p>
 </header>
 
 <main class="grid" style="grid-template-columns:repeat(3,360px)">
-<figure><figcaption><span class="ftl">1 · Los bots</span><span class="tag">el raíl dice el estado con su anillo</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">Abitobots</span><span class="chip prop">propuesta · lugar</span></div>
+<figure><figcaption><span class="ftl">1 · Los bots</span><span class="tag">el raíl dice el estado con su anillo</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Abitobots</span><span class="chip prop">propuesta · en el cajón</span><span class="ic ghost" role="button" aria-label="Abrir el cajón de los sitios"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.4h10.8M2.6 8h10.8M2.6 11.6h10.8"/></svg></span></div>
         <div class="body tight">
           
 <div class="spread" style="gap:14px;padding:4px 0;overflow:hidden">
@@ -258,13 +257,13 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 <div class="spread" style="gap:4px;margin-top:4px"><span class="chip ">Red</span><span class="chip ">Habilidades · 2</span></div></div><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></div>
           </div>
         </div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
-</div></div><p class="fn">El anillo del disco dice el estado: azul trabajando, amarillo espera tu sí, verde terminó, rojo error. El color de un bot nunca dice su estado y el estado nunca usa el color de un bot. Los nombres y los modelos son inventados.</p></figure>
-<figure><figcaption><span class="ftl">2 · Un bot</span><span class="tag">hoy solo la cabecera: los mensajes llegan con el motor</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t"></span><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.4L6.8 8.3 4.6 10.2M8.4 10.4h3"/></svg></div>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">El anillo del disco dice el estado: azul trabajando, amarillo espera tu sí, verde terminó, rojo error. El color de un bot nunca dice su estado y el estado nunca usa el color de un bot. Los nombres y los modelos son inventados. Se entra por el cajón, así que ninguna pestaña del borde queda marcada.</p></figure>
+<figure><figcaption><span class="ftl">2 · Un bot</span><span class="tag">hoy solo la cabecera: los mensajes llegan con el motor</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t"></span><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.4L6.8 8.3 4.6 10.2M8.4 10.4h3"/></svg><span class="ic ghost" role="button" aria-label="Abrir el cajón de los sitios"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.4h10.8M2.6 8h10.8M2.6 11.6h10.8"/></svg></span></div>
         <div class="body tight">
           
 <div class="spread" style="gap:14px;padding:4px 0;overflow:hidden">
@@ -284,14 +283,21 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
             <div class="xs faint">Lo que ya se ve es su lista, su estado y lo que pide en Hoy. La conversación llega con el motor (KN-43, capa 2).</div>
           </div></div>
         </div>
-        <div style="padding:0 16px 8px"><div class="compose"><div class="field">Escríbele a Finanzas…</div><div class="bar"><span class="plus off"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.4v9.2M3.4 8h9.2"/></svg></span><span class="sp"></span><span class="send off"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.8V3.6M4.4 7 8 3.4 11.6 7"/></svg></span></div></div></div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
-</div></div><p class="fn">No se dibuja un chat vacío que parezca funcionar: el campo está y está apagado, y una línea dice por qué. El raíl se queda para cambiar de bot sin volver a la lista.</p></figure>
-<figure><figcaption><span class="ftl">3 · La tarjeta del permiso</span><span class="tag">aprobar da un permiso, no ejecuta nada</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">Hoy</span><span class="chip sun">Pendientes · 1</span></div>
+        <div style="padding:0 16px 8px">
+<div class="compose">
+  <div class="bar" style="gap:10px">
+    <span class="plus off" style="width:40px;height:40px;flex:none" role="button" aria-label="Más"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.4v9.2M3.4 8h9.2"/></svg></span>
+    <span class="grow" style="color:var(--dim);padding:0 2px">Escríbele a Finanzas…</span>
+    <span class="send off" style="width:40px;height:40px" role="button" aria-label="Enviar"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.8V3.6M4.4 7 8 3.4 11.6 7"/></svg></span>
+  </div>
+</div></div>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">No se dibuja un chat vacío que parezca funcionar: el campo está y está apagado, y una línea dice por qué. El raíl se queda para cambiar de bot sin volver a la lista. El «+» y el envío están apagados: aquí no hay nada que elegir.</p></figure>
+<figure><figcaption><span class="ftl">3 · La tarjeta del permiso</span><span class="tag">aprobar da un permiso, no ejecuta nada</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Hoy</span><span class="chip sun">Pendientes · 1</span><span class="ic ghost" role="button" aria-label="Abrir el cajón de los sitios"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.4h10.8M2.6 8h10.8M2.6 11.6h10.8"/></svg></span></div>
         <div class="body tight">
           <div class="panel flat" style="border-color:color-mix(in srgb,var(--sun) 55%,transparent)">
             <div class="pad" style="display:flex;flex-direction:column;gap:10px">
@@ -300,18 +306,44 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
               <code class="cmd">net_fetch · api.coingecko.com
 /cotizaciones?sym=ASML</code>
               <div class="xs mut">Pedido por /cotizaciones. No está dentro de lo que le permitiste.</div>
-              <div class="dec compact"><span class="b no"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>Rechazar</span><span class="b yes"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg>Aprobar</span></div>
               <div class="xs faint">Aprobar concede el permiso; la llamada no se repite sola.</div>
             </div>
           </div>
           <div class="panel"><div class="pad xs mut">La tarjeta dibuja solo lo que la fila trae: la herramienta, la palabra del permiso y su host. El texto libre no se interpreta.</div></div>
         </div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio<span class="badge ">1</span></span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
-</div></div><p class="fn">Aprobar verde y rechazar rojo, pegados a lo que deciden. El host sale del permiso y no de analizar el texto. Si la fila no trae con qué decidir, ese permiso no se aprueba desde el teléfono.</p></figure>
+        <div class="actionbar">
+<div class="dec " role="group" aria-label="Decisión">
+  <span class="b no"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg><span>Rechazar</span></span>
+  <span class="b yes"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg><span>Aprobar</span></span>
+</div></div>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio<span class="badge ">1</span></span>
+<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">Aprobar verde y rechazar rojo, en la barra del borde, a la misma altura que la decisión de cualquier otra pantalla. El host sale del permiso y no de analizar el texto. Si la fila no trae con qué decidir, ese permiso no se aprueba desde el teléfono.</p></figure>
+<figure><figcaption><span class="ftl">4 · Sin motor que sirva a Abitobots</span><span class="tag">el estado vacío que pide la decisión 5</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Abitobots</span><span class="chip prop">propuesta · texto nuevo</span><span class="ic ghost" role="button" aria-label="Abrir el cajón de los sitios"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.4h10.8M2.6 8h10.8M2.6 11.6h10.8"/></svg></span></div>
+        <div class="body">
+          
+<div class="stack" style="align-items:center;gap:6px;padding:40px 24px;text-align:center">
+  
+<svg width="104" height="87" viewBox="0 0 12 10" shape-rendering="crispEdges" aria-label="Koda" role="img">
+  <path fill="#F5F6F8" d="M2 1h1v1h1v1h4V2h1V1h1v2h1v6H1V3h1Z"/>
+  <path fill="var(--role-faint)" d="M3 5h2v2H3Zm4 0h2v2H7Z"/>
+  <path fill="#0B0C0E" d="M4 5h1v1H4Zm4 0h1v1H8Z"/>
+  <path fill="rgba(255,255,255,.55)" d="M5 7h2v1H5Z"/>
+</svg>
+  <div class="hl">Todavía no hay bots que mostrar.</div>
+  <div class="sm mut">Conecta un motor que tenga Abitobots.</div>
+</div>
+          <div class="panel "><div class="row"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg><span class="grow sm">Hoy</span><span class="chip ">3</span><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></div></div>
+        </div>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">Abitobots tiene su sitio en el cajón aunque todavía no haya motor que lo sirva: el estado vacío lo dice en tú, con una sola frase («Conecta un motor que tenga Abitobots»), marcada <b>propuesta</b> porque es copia nueva. Debajo, el atajo a Hoy, que es donde se decide lo que piden los bots.</p></figure>
 </main>
 </body>
 </html>

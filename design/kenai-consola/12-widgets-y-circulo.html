@@ -101,7 +101,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .disc[data-ring=sun]{--ring:var(--sun)} .disc[data-ring=go]{--ring:var(--go)}
 .disc[data-ring=live]{--ring:var(--live)} .disc[data-ring=red]{--ring:var(--red)}
 .disc.mark{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);font-size:12px}
-/* ---------- decisions: green allows, red denies, glued under what they decide ---------- */
+/* ---------- decisions: green allows, red denies, always at the same height at the edge ---------- */
 .dec{display:flex;gap:8px}
 .dec .b{flex:1;min-height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:7px;
   font:600 15px/22px var(--font);white-space:nowrap}
@@ -155,8 +155,6 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .plus.off{background:var(--sec);color:var(--dim)}
 .send{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--go);color:var(--on-role);flex:none}
 .send.off{background:var(--sec);color:var(--dim)}
-.model{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:0 10px;border-radius:999px;background:var(--sec);
-  font:600 12px/16px var(--font);color:var(--ink);white-space:nowrap}
 .pop{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:1px}
 .pop .hd2{display:flex;align-items:center;gap:6px;padding:6px 10px 4px;font:700 10.5px/14px var(--font);
   letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
@@ -200,6 +198,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .notif .ac span{flex:1;text-align:center;font:600 13px/18px var(--font);color:var(--ink);padding:8px 0;
   border-radius:999px;box-shadow:inset 0 0 0 1px var(--line)}
 .notif .ac span.go{background:var(--go);color:var(--on-role);box-shadow:none}
+.notif .ac span.no{color:var(--danger);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--danger) 45%,transparent)}
 /* ---------- misc ---------- */
 .sw{width:44px;height:26px;border-radius:999px;background:var(--go);position:relative;flex:none}
 .sw::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:var(--on-role)}
@@ -221,13 +220,13 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 </head>
 <body>
 <header class="top">
-  <p class="kick">KN-48 · dir. A · los tres widgets que hay y el círculo que se queda (KN-46)</p>
+  <p class="kick">KN-48 · dir. B elegida · los tres widgets que hay y el círculo que se queda (KN-46)</p>
   <h1>Widgets y la burbuja de Koda</h1>
-  <p class="trade">Los widgets no se tocan de sitio: siguen siendo superficies de Android y aquí solo se visten con el tema de Kenai y con el lenguaje nuevo (contador con globito, estado con palabra además de color, «desconocido» en vez de 0 %). La burbuja de Koda se conserva tal como quedó en KN-46: una sola burbuja con el total, su lista y una tarjeta por pendiente, y allí el ✓ no decide: abre la app.</p>
+  <p class="trade">Los widgets no se tocan de sitio: siguen siendo superficies de Android y aquí solo se visten con el tema de Kenai y con el lenguaje nuevo (contador con globito, estado <b>en palabra</b> además de color, «desconocido» en vez de 0 %). La burbuja de Koda se conserva tal como quedó en KN-46: una sola burbuja con el total, su lista y una tarjeta por pendiente, y allí el botón verde no decide: abre la app. Denegar sí se puede desde la burbuja (decisión 8).</p>
 </header>
 
 <main class="grid" style="grid-template-columns:repeat(3,360px)">
-<figure><figcaption><span class="ftl">1 · «Sesiones y actividad»</span><span class="tag">el widget completo, con el globito</span></figcaption><div class="ph" style="background:linear-gradient(160deg,#20303c,#0b1116 60%);padding:24px;justify-content:flex-start;gap:14px">
+<figure><figcaption><span class="ftl">1 · «Sesiones y actividad»</span><span class="tag">cada fila con su estado en palabra y su punto</span></figcaption><div class="ph" style="background:linear-gradient(160deg,#20303c,#0b1116 60%);padding:24px;justify-content:flex-start;gap:14px">
         <div class="spread"><span class="xs" style="color:rgba(255,255,255,.6)">9:41</span><span class="xs" style="color:rgba(255,255,255,.45)">miércoles 9</span></div>
         
 <div style="background:var(--hero);border-radius:26px;padding:14px;display:flex;flex-direction:column;gap:8px;border:1px solid var(--line)">
@@ -240,15 +239,15 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 </svg><span class="grow xs mut">3/8</span><span class="badge">2</span></div>
   
     
-    <div class="spread" style="gap:8px"><span class="disc mark" style="--s:22px;--c:var(--sec);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><span class="grow ell" style="font:600 12px/16px">Claude Code</span><span class="dot " style="--c:var(--sun)" aria-hidden="true"></span></div>
+    <div class="spread" style="gap:8px"><span class="disc mark" style="--s:22px;--c:var(--sec);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><span class="grow ell" style="font:600 12px/16px">Claude Code</span><span class="xs" style="color:var(--live)">Trabajando</span><span class="dot " style="--c:var(--live)" aria-hidden="true"></span></div>
     <div class="sep" style="background:rgba(255,255,255,.08)"></div>
-    <div class="spread" style="gap:8px"><span class="disc mark" style="--s:22px;--c:var(--sec);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><span class="grow ell" style="font:600 12px/16px">Gemini CLI</span><span class="dot " style="--c:var(--live)" aria-hidden="true"></span></div>
+    <div class="spread" style="gap:8px"><span class="disc mark" style="--s:22px;--c:var(--sec);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><span class="grow ell" style="font:600 12px/16px">Gemini CLI</span><span class="xs" style="color:var(--sun)">Esperando</span><span class="dot " style="--c:var(--sun)" aria-hidden="true"></span></div>
     <div class="sep" style="background:rgba(255,255,255,.08)"></div>
-    <div class="spread" style="gap:8px"><span class="disc mark" style="--s:22px;--c:var(--sec);color:var(--ink)"  role="img" aria-label="Codex">CX</span><span class="grow ell" style="font:600 12px/16px">Codex</span><span class="dot " style="--c:var(--go)" aria-hidden="true"></span></div>
+    <div class="spread" style="gap:8px"><span class="disc mark" style="--s:22px;--c:var(--sec);color:var(--ink)"  role="img" aria-label="Codex">CX</span><span class="grow ell" style="font:600 12px/16px">Codex</span><span class="xs" style="color:var(--go)">Listo</span><span class="dot " style="--c:var(--go)" aria-hidden="true"></span></div>
   <div class="spread"><span class="chip ink" style="min-height:32px">Revisar</span><span class="xs faint">3 hoy · aprox.</span></div>
 </div>
         <div class="xs" style="color:rgba(255,255,255,.45);text-align:center">El panel del lanzador es de Android: aquí se aproxima.</div>
-      </div><p class="fn">Conserva lo que el widget hace hoy: las filas de agentes con su estado, el contador de espera, «3/8» cuando la computadora lo manda y el botón «Revisar». El estado se dice también con palabra, no solo con el punto.</p></figure>
+      </div><p class="fn">Conserva lo que el widget hace hoy: las filas de agentes con su estado, el contador de espera, «3/8» cuando la computadora lo manda y el botón «Revisar». El estado se dice con palabra («Trabajando», «Esperando», «Listo») y con el punto, no solo con el punto: así lo lee también quien no distingue el color (aviso R2-003).</p></figure>
 <figure><figcaption><span class="ftl">2 · «Uso del plan»</span><span class="tag">porcentaje exacto, o «desconocido»</span></figcaption><div class="ph" style="background:linear-gradient(160deg,#2a2431,#0b1116 60%);padding:24px;justify-content:flex-start;gap:14px">
         <div class="spread"><span class="xs" style="color:rgba(255,255,255,.6)">9:41</span><span class="xs" style="color:rgba(255,255,255,.45)">miércoles 9</span></div>
         
@@ -295,7 +294,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 </svg><span class="badge">2</span></div>
         </div>
       </div><p class="fn">El círculo sigue existiendo y sigue necesitando «Mostrar sobre otras apps»; sin el permiso no se dibuja y los pedidos llegan igual por la notificación. La isla que se quitó en KN-46 no vuelve.</p></figure>
-<figure><figcaption><span class="ftl">4 · La tarjeta del círculo</span><span class="tag">aquí el ✓ no decide: abre la app</span></figcaption><div class="ph" style="padding:0">
+<figure><figcaption><span class="ftl">4 · La tarjeta del círculo</span><span class="tag">denegar resuelve aquí; permitir abre la app</span></figcaption><div class="ph" style="padding:0">
         <div class="wall">
           <div style="position:absolute;right:10px;top:120px;width:300px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-panel);padding:12px;display:flex;flex-direction:column;gap:8px">
             <div class="spread"><span class="sm grow">Pendientes</span><span class="chip sun">2</span></div>
@@ -303,8 +302,12 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
             <div class="spread" style="gap:8px"><span class="disc mark" style="--s:24px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><span class="grow xs">Pregunta · Gemini CLI</span></div>
             <div class="sep"></div>
             <div class="xs mut">Claude Code quiere ejecutar un comando en kenai.</div>
-            <div class="dec compact"><span class="b no"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>Denegar</span><span class="b yes"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg>Abrir</span></div>
-            <div class="xs faint">Denegar resuelve aquí. Abrir lleva a la tarjeta de la app, que es la que decide.</div>
+            
+<div class="dec " role="group" aria-label="Decisión">
+  <span class="b no"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg><span>Denegar</span></span>
+  <span class="b yes"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg><span>Abrir</span></span>
+</div>
+            <div class="xs faint">Denegar resuelve aquí y no concede nada. Abrir lleva a la tarjeta de la app, que es la que decide.</div>
           </div>
           <div class="circle" style="top:76px">
 <svg width="34" height="29" viewBox="0 0 12 10" shape-rendering="crispEdges" aria-label="Koda" role="img">
@@ -314,7 +317,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
   <path fill="rgba(255,255,255,.55)" d="M5 7h2v1H5Z"/>
 </svg><span class="badge">2</span></div>
         </div>
-      </div><p class="fn">La burbuja deniega en el sitio (no concede nada) y para permitir abre la app: el overlay no puede mostrar la huella del sistema ni garantizar que viste el comando entero. Es KN-04 S10 y KN-45, y no se cambia aquí.</p></figure>
+      </div><p class="fn">La burbuja deniega en el sitio (decisión 8: no concede nada, así que el overlay puede hacerlo) y para permitir abre la app: el overlay no puede mostrar la huella del sistema ni garantizar que viste el comando entero. Es KN-04 S10 y KN-45, y no se cambia aquí. Denegar sigue rojo y el botón que abre la app, verde.</p></figure>
 </main>
 </body>
 </html>

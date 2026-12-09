@@ -101,7 +101,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .disc[data-ring=sun]{--ring:var(--sun)} .disc[data-ring=go]{--ring:var(--go)}
 .disc[data-ring=live]{--ring:var(--live)} .disc[data-ring=red]{--ring:var(--red)}
 .disc.mark{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);font-size:12px}
-/* ---------- decisions: green allows, red denies, glued under what they decide ---------- */
+/* ---------- decisions: green allows, red denies, always at the same height at the edge ---------- */
 .dec{display:flex;gap:8px}
 .dec .b{flex:1;min-height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:7px;
   font:600 15px/22px var(--font);white-space:nowrap}
@@ -155,8 +155,6 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .plus.off{background:var(--sec);color:var(--dim)}
 .send{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--go);color:var(--on-role);flex:none}
 .send.off{background:var(--sec);color:var(--dim)}
-.model{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:0 10px;border-radius:999px;background:var(--sec);
-  font:600 12px/16px var(--font);color:var(--ink);white-space:nowrap}
 .pop{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:1px}
 .pop .hd2{display:flex;align-items:center;gap:6px;padding:6px 10px 4px;font:700 10.5px/14px var(--font);
   letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
@@ -200,6 +198,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .notif .ac span{flex:1;text-align:center;font:600 13px/18px var(--font);color:var(--ink);padding:8px 0;
   border-radius:999px;box-shadow:inset 0 0 0 1px var(--line)}
 .notif .ac span.go{background:var(--go);color:var(--on-role);box-shadow:none}
+.notif .ac span.no{color:var(--danger);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--danger) 45%,transparent)}
 /* ---------- misc ---------- */
 .sw{width:44px;height:26px;border-radius:999px;background:var(--go);position:relative;flex:none}
 .sw::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:var(--on-role)}
@@ -221,13 +220,13 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 </head>
 <body>
 <header class="top">
-  <p class="kick">KN-48 · dir. A · lo que cuelga de Ajustes y no se puede perder</p>
+  <p class="kick">KN-48 · dir. B elegida · lo que cuelga de Ajustes y no se puede perder</p>
   <h1>Actividad, diagnóstico, licencias y galería</h1>
-  <p class="trade">Las cuatro pantallas que viven debajo de Ajustes y que hoy existen enteras: Actividad con su detalle, las pruebas de «¿No se conecta?», la página de licencias y la galería de estados de Koda. Se visten con el mismo panel, la misma fila y el mismo lenguaje de decisión; ninguna pierde nada.</p>
+  <p class="trade">Las cuatro pantallas que viven debajo de Ajustes y que hoy existen enteras: Actividad con su detalle, las pruebas de «¿No se conecta?», la página de licencias y la galería de estados de Koda. Se visten con el mismo panel, la misma fila y el mismo lenguaje de decisión; ninguna pierde nada. Actividad es uno de los cinco sitios del cajón (decisión 1).</p>
 </header>
 
 <main class="grid" style="grid-template-columns:repeat(3,360px)">
-<figure><figcaption><span class="ftl">1 · Actividad</span><span class="tag">qué permitiste y qué denegaste</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">Actividad</span></div>
+<figure><figcaption><span class="ftl">1 · Actividad</span><span class="tag">qué permitiste y qué denegaste</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Actividad</span><span class="ic ghost" role="button" aria-label="Abrir el cajón de los sitios"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.4h10.8M2.6 8h10.8M2.6 11.6h10.8"/></svg></span></div>
         <div class="body tight">
           <div class="sec">Hoy</div>
           <div class="panel ">
@@ -242,18 +241,17 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
           <div style="margin-top:auto"><span class="pill danger wide" >Borrar el historial</span></div>
           <div class="xs faint" style="padding:0 4px">Se guarda solo en este teléfono y nunca se envía a ningún lado.</div>
         </div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
-</div></div><p class="fn">La frase nunca lleva el comando ni una ruta. El color del punto dice el resultado y la frase lo repite en palabras: el vencido se pinta gris porque no es una decisión.</p></figure>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">La frase nunca lleva el comando ni una ruta. El color del punto dice el resultado y la frase lo repite en palabras: el vencido se pinta gris porque no es una decisión. Se llega por el cajón, así que la barra queda sin pestaña marcada.</p></figure>
 <figure><figcaption><span class="ftl">2 · Actividad · detalle</span><span class="tag">quién pidió, cuándo y qué elegiste</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">Detalle</span></div>
         <div class="body tight">
           <div class="panel "><div class="pad" style="display:flex;flex-direction:column;gap:6px">
             <div class="xs mut">Qué te pidió</div><div class="sm">Ejecutar un comando en kenai</div>
-            <div class="xs mur" style="height:8px"></div>
-            <div class="spread"><span class="xs mut">Quién</span><span class="sm">Claude Code</span></div>
+            <div class="spread" style="margin-top:4px"><span class="xs mut">Quién</span><span class="sm">Claude Code</span></div>
             <div class="spread"><span class="xs mut">Proyecto</span><span class="sm">web</span></div>
             <div class="spread"><span class="xs mut">Cuándo</span><span class="sm mono">15:12</span></div>
             <div class="spread"><span class="xs mut">Qué elegiste</span><span class="chip go">Permitido</span></div>
@@ -261,11 +259,11 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
           <div class="panel flat"><div class="pad xs mut">Lo que el teléfono ya no guarda se escribe «desconocido»: no se deja un hueco ni se rellena con una suposición.</div></div>
           <div class="xs faint" style="padding:0 4px">Esta pantalla enseña el pedido, así que no se puede capturar.</div>
         </div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
 </div></div><p class="fn">Todo sale de lo que el teléfono guardó. Cada campo ausente dice «desconocido», y una decisión vencida se ve vencida, nunca como un permiso.</p></figure>
 <figure><figcaption><span class="ftl">3 · ¿No se conecta?</span><span class="tag">cinco pruebas con su palabra y su arreglo</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">¿No se conecta?</span></div>
         <div class="body tight">
@@ -275,11 +273,11 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
           </div>
           <div style="display:flex;gap:8px"><span class="pill sec" style="flex:1">Volver a probar</span><span class="pill pri" style="flex:1">Copiar informe</span></div>
         </div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
 </div></div><p class="fn">La palabra dice lo que el color dice (OK, Problema, Sin probar) y cada prueba que falla explica qué probar. El informe que se copia no lleva secretos.</p></figure>
 <figure><figcaption><span class="ftl">4 · Licencias</span><span class="tag">un proyecto abierto, contado como tal</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">Licencias</span></div>
         <div class="body tight">
@@ -292,11 +290,11 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
           </div>
           <div class="xs faint" style="padding:0 4px">Sin anuncios y sin analíticas.</div>
         </div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
 </div></div><p class="fn">Cada biblioteca con su identificador SPDX y el texto completo detrás de su fila. La tabla es una lista de paneles de una línea, no un volcado en mono.</p></figure>
 <figure><figcaption><span class="ftl">5 · Galería</span><span class="tag">cada estado y cada cara de Koda</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">Galería de Kenai</span></div>
         <div class="body tight">
@@ -342,12 +340,12 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
           </div>
           <div class="xs faint" style="padding:0 4px">Las dos filas de Abitobots solo existen en una compilación de prueba: es donde hoy se llega a esas pantallas.</div>
         </div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
-</div></div><p class="fn">No se pierde: sigue siendo la pantalla de comprobación por ojo, y la puerta por la que hoy se alcanzan los Abitobots. El diseño propone sus sitios, pero no los esconde.</p></figure>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">No se pierde: sigue siendo la pantalla de comprobación por ojo, y la puerta por la que hoy se alcanzan los Abitobots. El diseño les da su sitio (Hoy en el borde, Abitobots en el cajón), pero no los esconde.</p></figure>
 </main>
 </body>
 </html>

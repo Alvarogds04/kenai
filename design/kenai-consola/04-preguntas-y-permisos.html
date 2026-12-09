@@ -101,7 +101,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .disc[data-ring=sun]{--ring:var(--sun)} .disc[data-ring=go]{--ring:var(--go)}
 .disc[data-ring=live]{--ring:var(--live)} .disc[data-ring=red]{--ring:var(--red)}
 .disc.mark{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);font-size:12px}
-/* ---------- decisions: green allows, red denies, glued under what they decide ---------- */
+/* ---------- decisions: green allows, red denies, always at the same height at the edge ---------- */
 .dec{display:flex;gap:8px}
 .dec .b{flex:1;min-height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:7px;
   font:600 15px/22px var(--font);white-space:nowrap}
@@ -155,8 +155,6 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .plus.off{background:var(--sec);color:var(--dim)}
 .send{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--go);color:var(--on-role);flex:none}
 .send.off{background:var(--sec);color:var(--dim)}
-.model{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:0 10px;border-radius:999px;background:var(--sec);
-  font:600 12px/16px var(--font);color:var(--ink);white-space:nowrap}
 .pop{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:1px}
 .pop .hd2{display:flex;align-items:center;gap:6px;padding:6px 10px 4px;font:700 10.5px/14px var(--font);
   letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
@@ -200,6 +198,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .notif .ac span{flex:1;text-align:center;font:600 13px/18px var(--font);color:var(--ink);padding:8px 0;
   border-radius:999px;box-shadow:inset 0 0 0 1px var(--line)}
 .notif .ac span.go{background:var(--go);color:var(--on-role);box-shadow:none}
+.notif .ac span.no{color:var(--danger);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--danger) 45%,transparent)}
 /* ---------- misc ---------- */
 .sw{width:44px;height:26px;border-radius:999px;background:var(--go);position:relative;flex:none}
 .sw::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:var(--on-role)}
@@ -221,9 +220,9 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 </head>
 <body>
 <header class="top">
-  <p class="kick">KN-48 · dir. A · pregunta, permiso, notificación y lo que queda después de decidir</p>
+  <p class="kick">KN-48 · dir. B elegida · pregunta, permiso, notificación y lo que queda después de decidir</p>
   <h1>Preguntas y permisos · decidir sin dudar</h1>
-  <p class="trade">Las preguntas van en lista, con la marca del CLI que pregunta y el reloj de lo que queda. Los permisos llevan el comando exacto y su decisión pegada debajo: Permitir verde, Denegar rojo. «Permitir» en la notificación <b>no decide</b>: abre esta tarjeta, y la tarjeta es la que decide (KN-45). Todos los textos son los de la app.</p>
+  <p class="trade">Las preguntas van en lista, con la marca del CLI que pregunta y el reloj de lo que queda. Los permisos llevan el comando exacto y su decisión en la barra de acción del borde, a la misma altura siempre: Permitir verde, Denegar rojo, también en la hoja de aprobación y en la notificación. «Permitir» en la notificación <b>no decide</b>: abre esta tarjeta, y la tarjeta es la que decide (KN-45). Todos los textos son los de la app.</p>
 </header>
 
 <main class="grid" style="grid-template-columns:repeat(4,360px)">
@@ -242,14 +241,14 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
     <div class="qopt"><span class="qk">3</span><div class="grow"><div class="qb" style="font-size:15px">archivo/</div><div class="qd">Todo lo demás</div></div><span class="ck round"></span></div>
   </div>
   <div class="segs"><span class="seg on"></span><span class="seg"></span></div>
-</div></div>
-          <div style="margin-top:auto;display:flex;gap:8px"><span class="pill sec" style="flex:1">Atrás</span><span class="pill pri" style="flex:1">Siguiente</span></div>
-        </div><div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
-</div></div><p class="fn">Cada opción es una fila con su tecla, su nombre y su descripción, como la lista de Consola. Los segmentos dicen en qué pregunta vas y el chip del reloj, cuánto queda antes de que caduque.</p></figure>
+</div></div></div>
+        <div class="actionbar"><div style="display:flex;gap:8px"><span class="pill sec" style="flex:1">Atrás</span><span class="pill pri" style="flex:1">Siguiente</span></div></div>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">Cada opción es una fila con su tecla, su nombre y su descripción, como la lista de Consola. Los segmentos dicen en qué pregunta vas y el chip del reloj, cuánto queda antes de que caduque. Lo que avanza vive en el borde, donde llega el pulgar.</p></figure>
 <figure><figcaption><span class="ftl">2 · Pregunta · varias</span><span class="tag">casillas, y una sola forma de enviar</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">Pregunta</span></div>
         <div class="body">
           <div class="xs mut" style="padding:0 4px">Pregunta 2 de 2 · Elige una o más</div>
@@ -262,28 +261,30 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
               <div class="qopt on"><span class="qk">3</span><div class="grow"><div class="qb" style="font-size:15px">pruebas/esquema/</div></div><span class="ck"><svg aria-hidden="true" focusable="false" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg></span></div>
             </div>
           </div></div>
-          <div style="margin-top:auto"><span class="pill pri wide" >Enviar respuesta</span></div>
-        </div><div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
-</div></div><p class="fn">La selección múltiple usa casillas, la única usa círculo: la forma dice si puedes elegir una o varias. Nada se envía hasta tocar Enviar.</p></figure>
+        </div>
+        <div class="actionbar"><span class="pill pri wide" >Enviar respuesta</span></div>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">La selección múltiple usa casillas, la única usa círculo: la forma dice si puedes elegir una o varias. Nada se envía hasta tocar Enviar, que también está en la barra del borde.</p></figure>
 <figure><figcaption><span class="ftl">3 · Pregunta sin respuestas activadas</span><span class="tag">se dice dónde se responde</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">Pregunta</span></div>
         <div class="body">
           <div class="panel "><div class="pad" style="display:flex;flex-direction:column;gap:10px">
             <div class="spread"><span class="disc mark" style="--s:28px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><span class="grow" style="font:600 15px/22px">Claude Code tiene una pregunta</span></div>
             <div class="sm mut">Respóndela en tu computadora. Para responder aquí, activa «Dejar que el teléfono responda las preguntas de Claude Code» en Koda, en tu computadora.</div>
-            <span class="pill sec wide" >Aceptar</span>
           </div></div>
           <div class="xs faint" style="padding:0 4px">Esa pregunta ya no está esperando.</div>
-        </div><div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+        </div>
+        <div class="actionbar"><span class="pill sec wide" >Aceptar</span></div>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
 </div></div><p class="fn">Cuando la computadora no deja responder al teléfono, no se dibujan opciones que no van a llegar a ningún lado: se explica dónde se responde, con el texto que existe.</p></figure>
-<figure><figcaption><span class="ftl">4 · Permiso · el hero de Inicio</span><span class="tag">el comando entero y la decisión debajo</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div>
+<figure><figcaption><span class="ftl">4 · Permiso · el hero de Inicio</span><span class="tag">el comando entero y la decisión en el borde</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div>
         <div class="body flush">
 <div class="hero"><span class="wash" style="--c:var(--sun)" aria-hidden="true"></span>
   
@@ -307,23 +308,23 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
   </div>
   <code class="cmd">npm run build --workspace web</code>
   <div class="xs" style="color:var(--sun)">Permítelo solo si lo pediste tú.</div>
-  
-<div class="dec " role="group" aria-label="Decisión">
-  <span class="b no"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg><span>Denegar</span></span>
-  <span class="b yes"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg><span>Permitir</span></span>
-</div>
 </div>
           <div class="panel "><div class="pad" style="display:flex;flex-direction:column;gap:8px">
             <div class="spread"><span class="xs mut grow">Para permitir, el teléfono tiene que estar desbloqueado. Denegar no.</span></div>
             <div class="spread"><span class="xs mut grow">Si ya lo pediste en la computadora, el pedido se cierra solo aquí.</span><span class="chip ">Claude Code</span></div>
           </div></div>
         </div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio<span class="badge ">1</span></span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
-</div></div><p class="fn">El permiso vive en el hero porque es lo más urgente de Inicio. Permitir es un solo toque con el teléfono desbloqueado; no hay huella que el teléfono no pueda mostrar.</p></figure>
+        <div class="actionbar">
+<div class="dec " role="group" aria-label="Decisión">
+  <span class="b no"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg><span>Denegar</span></span>
+  <span class="b yes"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg><span>Permitir</span></span>
+</div></div>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio<span class="badge ">1</span></span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">El permiso vive en el hero porque es lo más urgente de Inicio. Permitir es verde y Denegar rojo en la barra del borde, la misma que decide en Hoy y en el resto de las pantallas. Permitir es un solo toque con el teléfono desbloqueado.</p></figure>
 <figure><figcaption><span class="ftl">5 · Permiso · la hoja</span><span class="tag">la misma decisión, sin salir de donde estabas</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Inicio</span></div>
         <div class="body" style="opacity:.4">
 <div class="sec">Pendientes · 2</div>
@@ -343,7 +344,13 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
   <span class="b no"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg><span>Denegar</span></span>
   <span class="b yes"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg><span>Permitir</span></span>
 </div>
-        </div></div><p class="fn">La hoja repite la tarjeta sobre lo que estabas mirando. Mismo par de botones, misma posición: aprender una vez sirve en los dos sitios.</p></figure>
+        </div>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio<span class="badge ">1</span></span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">La hoja repite la tarjeta sobre lo que estabas mirando. Permitir es <b>verde también aquí</b> (decisión 6): antes la app pintaba esta hoja de blanco y el hero de verde, y ahora el verde dice permitir en todas las pantallas. Mismo par de botones, misma altura: aprender una vez sirve en los dos sitios.</p></figure>
 <figure><figcaption><span class="ftl">6 · La notificación</span><span class="tag">«Permitir» aquí no decide: abre la tarjeta</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div>
         <div class="body" style="padding-top:8px">
           <div class="notif">
@@ -356,18 +363,18 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 </svg><span>Kenai · ahora</span></div>
             <div class="ttl">Claude Code espera tu sí</div>
             <div class="bd">Quiere ejecutar un comando en kenai.</div>
-            <div class="ac"><span>Denegar</span><span>Revisar</span><span class="go">Permitir</span></div>
+            <div class="ac"><span class="no">Denegar</span><span>Revisar</span><span class="go">Permitir</span></div>
           </div>
           <div class="panel flat"><div class="pad xs mut">Permitir abre la tarjeta de la app: la decisión se toma donde el comando se lee entero y el teléfono puede estar desbloqueado.</div></div>
-          <div class="spread" style="padding:0 4px"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg><span class="xs mut grow">Esa tarjeta es la lámina 4 o 5.</span></div>
+          <div class="spread" style="padding:0 4px"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg><span class="xs mut grow">Esa tarjeta es la que decide (KN-04 S10 y KN-45).</span></div>
         </div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
-</div></div><p class="fn">Es la única superficie que queda para avisar (KN-46 quitó la isla): un pedido llega por la notificación normal y la notificación no decide nada. La franja de la sombra la dibuja Android y aquí se aproxima.</p></figure>
-<figure><figcaption><span class="ftl">7 · Después de decidir</span><span class="tag">lo que la computadora recibió</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Inicio</span><span class="ic ghost"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg></span></div>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">Es la única superficie que queda para avisar (KN-46 quitó la isla): un pedido llega por la notificación normal y la notificación no decide nada. Su «Permitir» es verde y su «Denegar» rojo, como en la app, pero el verde abre la tarjeta: la etiqueta dice «Permitir» porque es la acción que va a ocurrir, no una decisión que se tome aquí.</p></figure>
+<figure><figcaption><span class="ftl">7 · Después de decidir</span><span class="tag">lo que la computadora recibió</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Inicio</span><span class="ic ghost" role="button" aria-label="Abrir el cajón de los sitios"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.4h10.8M2.6 8h10.8M2.6 11.6h10.8"/></svg></span></div>
         <div class="body tight">
           <div class="hero"><span class="wash" style="--c:var(--go)" aria-hidden="true"></span>
             
@@ -386,15 +393,15 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
             <div class="xs mut">15:26 · guardado en Actividad</div>
           </div>
           <div class="sec">Lo siguiente</div>
-          <div class="panel "><div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><div class="grow"><div style="font:600 15px/22px">Gemini CLI tiene una pregunta</div><div class="xs mut">¿Qué carpeta miro primero?</div></div><span class="chip ink">Responder</span></div></div>
+          <div class="panel "><div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><div class="grow"><div style="font:600 15px/22px">Gemini CLI tiene una pregunta</div><div class="xs mut">¿Qué carpeta miro primero?</div></div><span class="chip go">Responder</span></div></div>
         </div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
 </div></div><p class="fn">El resultado dice qué recibió la computadora, no qué crees que hiciste. Si el envío falla, el hero se pinta de rojo y ofrece «Volver a intentar».</p></figure>
-<figure><figcaption><span class="ftl">8 · Lo que no se puede permitir</span><span class="tag">comando cortado y envío que no llegó</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Inicio</span><span class="ic ghost"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg></span></div>
+<figure><figcaption><span class="ftl">8 · Lo que no se puede permitir</span><span class="tag">comando cortado y envío que no llegó</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Inicio</span><span class="ic ghost" role="button" aria-label="Abrir el cajón de los sitios"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.4h10.8M2.6 8h10.8M2.6 11.6h10.8"/></svg></span></div>
         <div class="body tight">
           <div class="hero"><span class="wash" style="--c:var(--red)" aria-hidden="true"></span>
             
@@ -408,16 +415,16 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
           </div>
           <div class="panel "><div class="pad" style="display:flex;flex-direction:column;gap:8px">
             <div class="spread"><span class="xs mut grow">Este comando llegó cortado al teléfono: no se puede permitir.</span><span class="chip red">Cortado</span></div>
-            <div class="dec compact"><span class="b no" style="flex:1"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>Denegar</span></div>
             <div class="xs faint">Todavía puedes denegarlo.</div>
           </div></div>
         </div>
-        <div class="navA" role="tablist" aria-label="Navegación">
-<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio<span class="badge ">1</span></span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
-<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
-</div></div><p class="fn">Los dos casos en que Permitir desaparece: el comando no se puede mostrar entero, o el permiso se cortó. Denegar siempre queda, porque denegar no concede nada.</p></figure>
+        <div class="actionbar"><div class="dec"><span class="b no"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg><span>Denegar</span></span></div></div>
+        <div class="navB" role="tablist" aria-label="Navegación">
+<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio<span class="badge ">1</span></span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">Los dos casos en que Permitir desaparece: el comando no se puede mostrar entero, o el permiso se cortó. Denegar siempre queda, porque denegar no concede nada, y sigue en la barra del borde.</p></figure>
 </main>
 </body>
 </html>
