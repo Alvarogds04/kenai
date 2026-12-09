@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preguntas y permisos · decidir sin dudar</title>
+<style>
+:root{
+  /* Kenai dark theme, verbatim from core/Tokens.kt (Tokens.DARK, IslandSurface, StatusPalette). */
+  --bg:#000000; --panel:#141518; --panel2:#1D1F23; --line:#26282D;
+  --ink:#F5F6F8; --dim:#9398A1; --faint:#6E737C;
+  --pri:#F5F6F8; --on-pri:#0B0C0E; --sec:#292A2D; --danger:#FF8D97; --online:#34D399;
+  --hero:#0E0F12; --btn-dark:#2A2B2E;
+  --st-online:#0D8F62; --st-busy:#B45309; --st-offline:#6B7280;
+  /* Role colours (character/KodaModel.kt KodaRole): state only, never an agent's identity. */
+  --go:#B8FF2E; --sun:#FFE100; --live:#2EB4FF; --red:#FF5C75; --role-faint:#6F6D66; --on-role:#0B0C0E;
+  /* Radii, spacing and type from core/Tokens.kt. */
+  --r-panel:20px; --r-sheet:28px; --r-island:22px; --r-island-sm:14px; --r-hero:30px;
+  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"Cascadia Mono","Roboto Mono",Consolas,ui-monospace,monospace;
+  /* Canvas furniture (not product). */
+  --canvas:#07080A; --canvas-line:#1a1c20;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--canvas);color:var(--ink);font:400 13px/1.45 var(--font);-webkit-font-smoothing:antialiased}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.top{padding:24px 24px 6px;max-width:1180px}
+.kick{margin:0 0 6px;font:700 11px/1.4 var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+h1{margin:0;font:700 20px/26px var(--font)}
+.trade{margin:8px 0 0;color:var(--dim);max-width:980px}
+.grid{display:grid;gap:26px 24px;padding:18px 24px 40px;align-items:start}
+figure{margin:0}
+figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
+.ftl{font:600 13px/1.3 var(--font);color:var(--ink)}
+.tag{font:400 12px/1.3 var(--font);color:var(--dim)}
+.fn{margin:8px 2px 0;max-width:340px;font:400 12px/1.45 var(--font);color:var(--dim)}
+/* ---------- the phone ---------- */
+.ph{position:relative;width:360px;height:800px;border-radius:34px;background:var(--bg);color:var(--ink);
+  display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--canvas-line);font:400 15px/22px var(--font)}
+.ph.dim{opacity:1}
+.sb{display:flex;justify-content:space-between;align-items:center;flex:none;padding:8px 20px 2px;font:400 11px/16px var(--font);color:var(--dim)}
+.sbi{letter-spacing:.14em;font-size:9px}
+.hd{display:flex;align-items:center;gap:10px;flex:none;min-height:56px;padding:4px 16px}
+.hd .t{font:600 16px/22px var(--font);color:var(--ink);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd .t.big{font:700 20px/26px var(--font)}
+.ic{width:40px;height:40px;border-radius:999px;display:grid;place-items:center;color:var(--ink);background:none;border:0;flex:none}
+.ic.ghost{box-shadow:inset 0 0 0 1px var(--line)}
+.body{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:0 16px 12px;overflow:hidden}
+.body.tight{gap:8px}
+.body.flush{padding:0}
+.stack{display:flex;flex-direction:column;gap:8px}
+.spread{display:flex;align-items:center;gap:8px}
+.grow{flex:1;min-width:0}
+.mono{font-family:var(--mono)}
+.mut{color:var(--dim)}
+.faint{color:var(--faint)}
+.xs{font:400 12px/16px var(--font)}
+.sm{font:400 13px/18px var(--font)}
+.hl{font:700 16px/22px var(--font)}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---------- surfaces ---------- */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-panel);overflow:hidden}
+.panel.flat{background:var(--panel2);border-color:transparent}
+.row{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:56px}
+.row.tap{cursor:pointer}
+.row.two{padding:12px 16px;display:flex;flex-direction:column;gap:2px;align-items:stretch;min-height:56px;justify-content:center}
+.sep{height:1px;background:var(--line);flex:none}
+.sec{font:600 12px/16px var(--font);color:var(--dim);padding:8px 4px 0}
+.pad{padding:16px}
+/* hero: black in both themes, hanging from the top edge, glow in the role colour of the state */
+.hero{position:relative;flex:none;background:var(--hero);border-bottom:1px solid rgba(255,255,255,.06);
+  border-radius:0 0 var(--r-hero) var(--r-hero);padding:10px 16px 16px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.hero .wash{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 80% at 50% 118%,var(--c,transparent) 0%,transparent 62%);opacity:.5}
+.hero>*{position:relative}
+/* ---------- pills, chips, buttons ---------- */
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:999px;
+  font:600 15px/22px var(--font);white-space:nowrap}
+.pill.pri{background:var(--pri);color:var(--on-pri)}
+.pill.sec{background:var(--sec);color:var(--ink)}
+.pill.go{background:var(--go);color:var(--on-role)}
+.pill.danger{background:var(--sec);color:var(--danger)}
+.pill.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.pill.wide{width:100%}
+.pill.pressed{transform:translateY(.5px)}
+.bi{width:48px;height:48px;border-radius:999px;display:grid;place-items:center;background:var(--sec);color:var(--ink);flex:none}
+.bi.ghost{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.chip{display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:0 10px;border-radius:999px;background:var(--panel2);
+  font:600 12px/16px var(--font);color:var(--dim);white-space:nowrap}
+.chip.sun{color:var(--sun)} .chip.go{color:var(--go)} .chip.live{color:var(--live)} .chip.red{color:var(--red)}
+.chip.ink{color:var(--ink)}
+.chip.prop{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sun) 55%,transparent);color:var(--sun)}
+.badge{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--sun);color:var(--on-role);
+  font:700 11px/18px var(--font);text-align:center;box-shadow:0 0 0 2px var(--panel)}
+.badge.go{background:var(--go)} .badge.red{background:var(--red)} .badge.live{background:var(--live)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--c,var(--dim));flex:none}
+.dot.big{width:10px;height:10px}
+/* Koda and the agent mark */
+.koda{position:relative;flex:none;display:grid;place-items:center}
+.disc{width:var(--s,40px);height:var(--s,40px);border-radius:50%;display:grid;place-items:center;flex:none;
+  background:var(--c,var(--panel2));color:#0B0C0E;font:700 15px/1 var(--font);position:relative}
+.disc[data-ring]::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--ring)}
+.disc[data-ring=sun]{--ring:var(--sun)} .disc[data-ring=go]{--ring:var(--go)}
+.disc[data-ring=live]{--ring:var(--live)} .disc[data-ring=red]{--ring:var(--red)}
+.disc.mark{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);font-size:12px}
+/* ---------- decisions: green allows, red denies, glued under what they decide ---------- */
+.dec{display:flex;gap:8px}
+.dec .b{flex:1;min-height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:7px;
+  font:600 15px/22px var(--font);white-space:nowrap}
+.dec .no{background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger);
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--danger) 50%,transparent)}
+.dec .yes{background:var(--go);color:var(--on-role);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--go) 84%,#fff)}
+.dec.compact .b{min-height:44px;font-size:14px}
+.cmd{display:block;padding:10px 12px;border-radius:12px;background:var(--hero);border:1px solid var(--line);
+  font:400 12px/18px var(--mono);color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
+/* ---------- questions: a list with the CLI's mark ---------- */
+.qopt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;background:var(--panel2);
+  box-shadow:inset 0 0 0 1px var(--line)}
+.qopt.on{background:color-mix(in srgb,var(--go) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--go) 45%,transparent)}
+.qk{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;flex:none;background:var(--sec);
+  font:600 11px/1 var(--mono);color:var(--dim)}
+.qopt.on .qk{background:color-mix(in srgb,var(--go) 20%,transparent);color:var(--go)}
+.ck{width:18px;height:18px;border-radius:5px;flex:none;box-shadow:inset 0 0 0 1.5px var(--dim);display:grid;place-items:center}
+.ck.round{border-radius:50%}
+.qopt.on .ck{background:var(--go);box-shadow:none;color:var(--on-role)}
+.qb{font:600 15px/22px var(--font);color:var(--ink)}
+.qd{font:400 13px/18px var(--font);color:var(--dim)}
+.segs{display:flex;gap:6px}
+.seg{height:4px;flex:1;border-radius:2px;background:var(--panel2)}
+.seg.on{background:var(--sun)}
+.clock{font:600 12px/16px var(--mono);color:var(--sun);font-variant-numeric:tabular-nums}
+/* ---------- chat ---------- */
+.chat{display:flex;flex-direction:column;gap:10px;min-height:0}
+.msg{max-width:88%;padding:10px 12px;border-radius:16px 16px 16px 4px;background:var(--panel2);font:400 15px/22px var(--font)}
+.msg.me{align-self:flex-end;border-radius:16px 16px 4px 16px;background:var(--sec)}
+.msg .who{font:600 11px/16px var(--font);color:var(--dim);margin-bottom:2px}
+.code{background:var(--hero);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:400 12px/18px var(--mono);
+  overflow-wrap:anywhere;white-space:pre-wrap}
+.acts{display:flex;gap:6px;margin-top:4px}
+.acts .a{width:36px;height:36px;border-radius:999px;display:grid;place-items:center;color:var(--dim);background:none}
+.att{display:flex;align-items:center;gap:10px;padding:8px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}
+.att-ic{width:34px;height:42px;border-radius:8px;background:var(--ink);color:var(--on-role);display:flex;flex-direction:column;
+  justify-content:flex-end;overflow:hidden;flex:none}
+.att-ic i{display:block;height:14px;margin:6px 5px 3px;border-radius:2px;
+  background:repeating-linear-gradient(180deg,rgba(0,0,0,.22) 0 1.5px,transparent 1.5px 5px)}
+.att-ic b{font:700 8px/1 var(--font);background:var(--red);color:var(--on-role);text-align:center;padding:2.5px 0;letter-spacing:.04em}
+.att-tx b{display:block;font:600 13px/18px var(--font);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.att-tx span{display:block;font:400 11px/16px var(--font);color:var(--dim)}
+.prog{height:3px;border-radius:2px;background:var(--panel2);overflow:hidden;margin-top:4px}
+.prog i{display:block;height:100%;background:var(--live)}
+.compose{background:var(--panel2);border:1px solid var(--line);border-radius:22px;padding:8px;flex:none}
+.compose .field{min-height:44px;padding:4px 8px;font:400 15px/22px var(--font);color:var(--dim)}
+.compose .field b{color:var(--ink);font-weight:400}
+.compose .bar{display:flex;align-items:center;gap:8px}
+.compose .bar .sp{flex:1}
+.plus{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--go);color:var(--on-role);flex:none}
+.plus.off{background:var(--sec);color:var(--dim)}
+.send{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--go);color:var(--on-role);flex:none}
+.send.off{background:var(--sec);color:var(--dim)}
+.model{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:0 10px;border-radius:999px;background:var(--sec);
+  font:600 12px/16px var(--font);color:var(--ink);white-space:nowrap}
+.pop{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:1px}
+.pop .hd2{display:flex;align-items:center;gap:6px;padding:6px 10px 4px;font:700 10.5px/14px var(--font);
+  letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
+.pop .hd2::after{content:"";flex:1;height:1px;background:var(--line)}
+.pop .it{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:10px;min-height:44px}
+.pop .it.on{background:var(--panel2)}
+.pop .it .l{flex:1;min-width:0}
+.pop .it b{display:block;font:600 13px/18px var(--font);color:var(--ink)}
+.pop .it span{display:block;font:400 11px/15px var(--font);color:var(--dim)}
+/* ---------- navigation, direction A: today's bar, restyled flat ---------- */
+.navA{display:flex;gap:4px;margin:6px 12px 12px;padding:6px;border-radius:999px;background:var(--panel);border:1px solid var(--line);flex:none}
+.navA .tab{flex:1;min-height:56px;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:2px;position:relative;color:var(--dim);font:600 12px/16px var(--font)}
+.navA .tab.on{background:var(--panel2);color:var(--ink)}
+.navA .tab .badge{position:absolute;top:2px;left:calc(50% + 4px)}
+/* direction B: a dock glued to the bottom edge, and a drawer for the places */
+.navB{display:flex;gap:4px;padding:6px 8px 10px;background:var(--panel);border-top:1px solid var(--line);flex:none}
+.navB .tab{flex:1;min-height:56px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:2px;position:relative;color:var(--dim);font:600 11px/14px var(--font)}
+.navB .tab.on{background:var(--panel2);color:var(--ink)}
+.navB .tab .badge{position:absolute;top:3px;left:calc(50% + 3px)}
+.drawer{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:5;display:flex}
+.drawer .sheet{width:280px;height:100%;background:var(--panel);border-right:1px solid var(--line);
+  border-radius:0 var(--r-sheet) var(--r-sheet) 0;padding:12px 10px;display:flex;flex-direction:column;gap:2px}
+.drawer .sh{font:700 10.5px/14px var(--font);letter-spacing:.07em;text-transform:uppercase;color:var(--dim);padding:10px 8px 4px}
+.drawer .it{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 10px;border-radius:12px;color:var(--ink);font:600 14px/20px var(--font)}
+.drawer .it.on{background:var(--panel2)}
+.drawer .it .badge{margin-left:auto;box-shadow:none}
+/* the action bar, direction B: the decision always in the thumb's reach */
+.actionbar{margin:0 12px 8px;padding:8px;border-radius:var(--r-island);background:var(--panel);border:1px solid var(--line);flex:none}
+/* ---------- the circle over other apps ---------- */
+.wall{position:absolute;inset:0;background:linear-gradient(160deg,#1a1f2b,#0b0d12 60%,#141a16);display:flex;flex-direction:column}
+.circle{position:absolute;right:10px;top:290px;width:60px;height:60px;border-radius:50%;background:var(--hero);
+  border:1px solid var(--line);display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.6)}
+.circle .badge{position:absolute;right:-2px;top:-2px;box-shadow:0 0 0 2px #000}
+.notif{margin:0 12px;padding:12px;border-radius:24px;background:#171A1F;border:1px solid var(--line)}
+.notif .sh{display:flex;align-items:center;gap:8px;font:600 11px/16px var(--font);color:var(--dim)}
+.notif .ttl{font:600 15px/20px var(--font);color:var(--ink);margin-top:4px}
+.notif .bd{font:400 13px/18px var(--font);color:var(--dim)}
+.notif .ac{display:flex;gap:8px;margin-top:10px}
+.notif .ac span{flex:1;text-align:center;font:600 13px/18px var(--font);color:var(--ink);padding:8px 0;
+  border-radius:999px;box-shadow:inset 0 0 0 1px var(--line)}
+.notif .ac span.go{background:var(--go);color:var(--on-role);box-shadow:none}
+/* ---------- misc ---------- */
+.sw{width:44px;height:26px;border-radius:999px;background:var(--go);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:var(--on-role)}
+.sw.off{background:var(--sec)}
+.sw.off::after{right:auto;left:3px;background:var(--dim)}
+.slider{height:4px;border-radius:2px;background:var(--sec);position:relative;margin:18px 4px 8px}
+.slider i{position:absolute;left:0;top:0;height:4px;border-radius:2px;background:var(--ink)}
+.slider b{position:absolute;top:-8px;width:20px;height:20px;border-radius:50%;background:var(--ink);left:52%}
+.field2{min-height:48px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);padding:12px;
+  font:400 15px/22px var(--font);color:var(--dim)}
+.field2 .dots{letter-spacing:.22em;color:var(--ink)}
+.sk{height:14px;border-radius:7px;background:var(--panel2);position:relative;overflow:hidden}
+.sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);
+  animation:sh 1.6s infinite}
+@keyframes sh{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+@media (prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <p class="kick">KN-48 · dir. A · pregunta, permiso, notificación y lo que queda después de decidir</p>
+  <h1>Preguntas y permisos · decidir sin dudar</h1>
+  <p class="trade">Las preguntas van en lista, con la marca del CLI que pregunta y el reloj de lo que queda. Los permisos llevan el comando exacto y su decisión pegada debajo: Permitir verde, Denegar rojo. «Permitir» en la notificación <b>no decide</b>: abre esta tarjeta, y la tarjeta es la que decide (KN-45). Todos los textos son los de la app.</p>
+</header>
+
+<main class="grid" style="grid-template-columns:repeat(4,360px)">
+<figure><figcaption><span class="ftl">1 · Pregunta · una opción</span><span class="tag">la lista con la marca del CLI</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">Pregunta</span></div>
+        <div class="body">
+<div class="spread" style="padding:0 4px">
+  <span class="xs mut">Pregunta 1 de 2</span>
+  <span class="chip sun"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.2 1.4"/></svg> 1:12</span>
+</div>
+<div class="hd" style="min-height:auto;padding:0 4px 4px"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><span class="t" style="font:600 16px/22px var(--font)">Gemini CLI tiene una pregunta</span></div>
+<div class="panel "><div class="pad" style="display:flex;flex-direction:column;gap:10px">
+  <div class="qb">¿Qué carpeta miro primero para el informe de gastos?</div>
+  <div class="stack">
+    <div class="qopt on"><span class="qk">1</span><div class="grow"><div class="qb" style="font-size:15px">finanzas/</div><div class="qd">Las hojas del mes en curso</div></div><span class="ck round" style="background:var(--go);box-shadow:none;color:var(--on-role)"><svg aria-hidden="true" focusable="false" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg></span></div>
+    <div class="qopt"><span class="qk">2</span><div class="grow"><div class="qb" style="font-size:15px">informes/2026</div><div class="qd">Los cierres ya presentados</div></div><span class="ck round"></span></div>
+    <div class="qopt"><span class="qk">3</span><div class="grow"><div class="qb" style="font-size:15px">archivo/</div><div class="qd">Todo lo demás</div></div><span class="ck round"></span></div>
+  </div>
+  <div class="segs"><span class="seg on"></span><span class="seg"></span></div>
+</div></div>
+          <div style="margin-top:auto;display:flex;gap:8px"><span class="pill sec" style="flex:1">Atrás</span><span class="pill pri" style="flex:1">Siguiente</span></div>
+        </div><div class="navA" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">Cada opción es una fila con su tecla, su nombre y su descripción, como la lista de Consola. Los segmentos dicen en qué pregunta vas y el chip del reloj, cuánto queda antes de que caduque.</p></figure>
+<figure><figcaption><span class="ftl">2 · Pregunta · varias</span><span class="tag">casillas, y una sola forma de enviar</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">Pregunta</span></div>
+        <div class="body">
+          <div class="xs mut" style="padding:0 4px">Pregunta 2 de 2 · Elige una o más</div>
+          <div class="hd" style="min-height:auto;padding:0 4px 4px"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Codex">C</span><span class="t" style="font:600 16px/22px">Codex tiene una pregunta</span></div>
+          <div class="panel "><div class="pad" style="display:flex;flex-direction:column;gap:10px">
+            <div class="qb">¿Qué archivos reviso antes de tocar el esquema?</div>
+            <div class="stack">
+              <div class="qopt on"><span class="qk">1</span><div class="grow"><div class="qb" style="font-size:15px">migraciones/</div></div><span class="ck"><svg aria-hidden="true" focusable="false" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg></span></div>
+              <div class="qopt"><span class="qk">2</span><div class="grow"><div class="qb" style="font-size:15px">modelos/</div></div><span class="ck"></span></div>
+              <div class="qopt on"><span class="qk">3</span><div class="grow"><div class="qb" style="font-size:15px">pruebas/esquema/</div></div><span class="ck"><svg aria-hidden="true" focusable="false" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg></span></div>
+            </div>
+          </div></div>
+          <div style="margin-top:auto"><span class="pill pri wide" >Enviar respuesta</span></div>
+        </div><div class="navA" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">La selección múltiple usa casillas, la única usa círculo: la forma dice si puedes elegir una o varias. Nada se envía hasta tocar Enviar.</p></figure>
+<figure><figcaption><span class="ftl">3 · Pregunta sin respuestas activadas</span><span class="tag">se dice dónde se responde</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="ic"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></span><span class="t">Pregunta</span></div>
+        <div class="body">
+          <div class="panel "><div class="pad" style="display:flex;flex-direction:column;gap:10px">
+            <div class="spread"><span class="disc mark" style="--s:28px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><span class="grow" style="font:600 15px/22px">Claude Code tiene una pregunta</span></div>
+            <div class="sm mut">Respóndela en tu computadora. Para responder aquí, activa «Dejar que el teléfono responda las preguntas de Claude Code» en Koda, en tu computadora.</div>
+            <span class="pill sec wide" >Aceptar</span>
+          </div></div>
+          <div class="xs faint" style="padding:0 4px">Esa pregunta ya no está esperando.</div>
+        </div><div class="navA" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">Cuando la computadora no deja responder al teléfono, no se dibujan opciones que no van a llegar a ningún lado: se explica dónde se responde, con el texto que existe.</p></figure>
+<figure><figcaption><span class="ftl">4 · Permiso · el hero de Inicio</span><span class="tag">el comando entero y la decisión debajo</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div>
+        <div class="body flush">
+<div class="hero"><span class="wash" style="--c:var(--sun)" aria-hidden="true"></span>
+  
+<div class="spread">
+  <span class="dot " style="--c:var(--sun)" aria-hidden="true"></span>
+  <span class="xs mut grow ell">Koda · <span style="color:var(--ink)">tu computadora espera</span></span>
+  <span class="clock">1:12</span>
+</div>
+  <div class="spread" style="gap:14px">
+    
+<svg width="84" height="71" viewBox="0 0 12 10" shape-rendering="crispEdges" aria-label="Koda" role="img">
+  <path fill="#F5F6F8" d="M2 1h1v1h1v1h4V2h1V1h1v2h1v6H1V3h1Z"/>
+  <path fill="var(--sun)" d="M3 5h2v2H3Zm4 0h2v2H7Z"/>
+  <path fill="#0B0C0E" d="M4 5h1v1H4Zm4 0h1v1H8Z"/>
+  <path fill="rgba(255,255,255,.55)" d="M5 7h2v1H5Z"/>
+</svg>
+    <div class="grow">
+      <div style="font:700 20px/26px var(--font)">Claude Code</div>
+      <div class="sm mut">Quiere ejecutar un comando en kenai</div>
+    </div>
+  </div>
+  <code class="cmd">npm run build --workspace web</code>
+  <div class="xs" style="color:var(--sun)">Permítelo solo si lo pediste tú.</div>
+  
+<div class="dec " role="group" aria-label="Decisión">
+  <span class="b no"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg><span>Denegar</span></span>
+  <span class="b yes"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg><span>Permitir</span></span>
+</div>
+</div>
+          <div class="panel "><div class="pad" style="display:flex;flex-direction:column;gap:8px">
+            <div class="spread"><span class="xs mut grow">Para permitir, el teléfono tiene que estar desbloqueado. Denegar no.</span></div>
+            <div class="spread"><span class="xs mut grow">Si ya lo pediste en la computadora, el pedido se cierra solo aquí.</span><span class="chip ">Claude Code</span></div>
+          </div></div>
+        </div>
+        <div class="navA" role="tablist" aria-label="Navegación">
+<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio<span class="badge ">1</span></span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">El permiso vive en el hero porque es lo más urgente de Inicio. Permitir es un solo toque con el teléfono desbloqueado; no hay huella que el teléfono no pueda mostrar.</p></figure>
+<figure><figcaption><span class="ftl">5 · Permiso · la hoja</span><span class="tag">la misma decisión, sin salir de donde estabas</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Inicio</span></div>
+        <div class="body" style="opacity:.4">
+<div class="sec">Pendientes · 2</div>
+<div class="panel ">
+  <div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><div class="grow"><div style="font:600 15px/22px">Permiso · Claude Code</div><div class="xs mut">Quiere ejecutar un comando</div></div><span class="chip sun">1:12</span></div>
+  <div class="sep"></div>
+  <div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><div class="grow"><div style="font:600 15px/22px">Pregunta · Gemini CLI</div><div class="xs mut">¿Qué carpeta miro primero?</div></div><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></div>
+</div></div>
+        <div style="position:absolute;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);border-radius:var(--r-sheet) var(--r-sheet) 0 0;padding:16px 16px 22px;display:flex;flex-direction:column;gap:10px">
+          <div style="width:36px;height:4px;border-radius:2px;background:var(--sec);margin:0 auto 2px"></div>
+          <div class="spread"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><span class="grow" style="font:600 16px/22px">Necesita tu aprobación</span><span class="chip sun">1:12</span></div>
+          <div class="sm mut">Claude Code quiere ejecutar un comando en kenai.</div>
+          <code class="cmd">npm run build --workspace web</code>
+          <div class="xs" style="color:var(--sun)">Permítelo solo si lo pediste tú.</div>
+          
+<div class="dec " role="group" aria-label="Decisión">
+  <span class="b no"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg><span>Denegar</span></span>
+  <span class="b yes"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg><span>Permitir</span></span>
+</div>
+        </div></div><p class="fn">La hoja repite la tarjeta sobre lo que estabas mirando. Mismo par de botones, misma posición: aprender una vez sirve en los dos sitios.</p></figure>
+<figure><figcaption><span class="ftl">6 · La notificación</span><span class="tag">«Permitir» aquí no decide: abre la tarjeta</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div>
+        <div class="body" style="padding-top:8px">
+          <div class="notif">
+            <div class="sh">
+<svg width="20" height="17" viewBox="0 0 12 10" shape-rendering="crispEdges" aria-label="Koda" role="img">
+  <path fill="#F5F6F8" d="M2 1h1v1h1v1h4V2h1V1h1v2h1v6H1V3h1Z"/>
+  <path fill="var(--sun)" d="M3 5h2v2H3Zm4 0h2v2H7Z"/>
+  <path fill="#0B0C0E" d="M4 5h1v1H4Zm4 0h1v1H8Z"/>
+  <path fill="rgba(255,255,255,.55)" d="M5 7h2v1H5Z"/>
+</svg><span>Kenai · ahora</span></div>
+            <div class="ttl">Claude Code espera tu sí</div>
+            <div class="bd">Quiere ejecutar un comando en kenai.</div>
+            <div class="ac"><span>Denegar</span><span>Revisar</span><span class="go">Permitir</span></div>
+          </div>
+          <div class="panel flat"><div class="pad xs mut">Permitir abre la tarjeta de la app: la decisión se toma donde el comando se lee entero y el teléfono puede estar desbloqueado.</div></div>
+          <div class="spread" style="padding:0 4px"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg><span class="xs mut grow">Esa tarjeta es la lámina 4 o 5.</span></div>
+        </div>
+        <div class="navA" role="tablist" aria-label="Navegación">
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">Es la única superficie que queda para avisar (KN-46 quitó la isla): un pedido llega por la notificación normal y la notificación no decide nada. La franja de la sombra la dibuja Android y aquí se aproxima.</p></figure>
+<figure><figcaption><span class="ftl">7 · Después de decidir</span><span class="tag">lo que la computadora recibió</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Inicio</span><span class="ic ghost"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg></span></div>
+        <div class="body tight">
+          <div class="hero"><span class="wash" style="--c:var(--go)" aria-hidden="true"></span>
+            
+<div class="spread">
+  <span class="dot " style="--c:var(--go)" aria-hidden="true"></span>
+  <span class="xs mut grow ell">Permitido · <span style="color:var(--ink)">tu computadora lo recibió</span></span>
+  
+</div>
+            <div class="spread" style="gap:14px">
+<svg width="76" height="64" viewBox="0 0 12 10" shape-rendering="crispEdges" aria-label="Koda" role="img">
+  <path fill="#F5F6F8" d="M2 1h1v1h1v1h4V2h1V1h1v2h1v6H1V3h1Z"/>
+  <path fill="var(--go)" d="M3 5h2v2H3Zm4 0h2v2H7Z"/>
+  <path fill="#0B0C0E" d="M4 5h1v1H4Zm4 0h1v1H8Z"/>
+  <path fill="rgba(255,255,255,.55)" d="M5 7h2v1H5Z"/>
+</svg><div class="grow"><div style="font:700 20px/26px var(--font)">Permitiste a Claude Code</div><div class="sm mut">ejecutar un comando en kenai</div></div></div>
+            <div class="xs mut">15:26 · guardado en Actividad</div>
+          </div>
+          <div class="sec">Lo siguiente</div>
+          <div class="panel "><div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><div class="grow"><div style="font:600 15px/22px">Gemini CLI tiene una pregunta</div><div class="xs mut">¿Qué carpeta miro primero?</div></div><span class="chip ink">Responder</span></div></div>
+        </div>
+        <div class="navA" role="tablist" aria-label="Navegación">
+<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">El resultado dice qué recibió la computadora, no qué crees que hiciste. Si el envío falla, el hero se pinta de rojo y ofrece «Volver a intentar».</p></figure>
+<figure><figcaption><span class="ftl">8 · Lo que no se puede permitir</span><span class="tag">comando cortado y envío que no llegó</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Inicio</span><span class="ic ghost"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg></span></div>
+        <div class="body tight">
+          <div class="hero"><span class="wash" style="--c:var(--red)" aria-hidden="true"></span>
+            
+<div class="spread">
+  <span class="dot " style="--c:var(--danger)" aria-hidden="true"></span>
+  <span class="xs mut grow ell">Tu decisión no llegó · <span style="color:var(--ink)">el pedido sigue esperando</span></span>
+  
+</div>
+            <div class="sm mut">Se cortó la conexión mientras se enviaba. Nada se perdió: puedes intentarlo otra vez.</div>
+            <span class="pill pri wide" >Volver a intentar</span>
+          </div>
+          <div class="panel "><div class="pad" style="display:flex;flex-direction:column;gap:8px">
+            <div class="spread"><span class="xs mut grow">Este comando llegó cortado al teléfono: no se puede permitir.</span><span class="chip red">Cortado</span></div>
+            <div class="dec compact"><span class="b no" style="flex:1"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>Denegar</span></div>
+            <div class="xs faint">Todavía puedes denegarlo.</div>
+          </div></div>
+        </div>
+        <div class="navA" role="tablist" aria-label="Navegación">
+<span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio<span class="badge ">1</span></span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M2 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/><path d="M11 4.6a2 2 0 1 1 0 3.6M12.4 10c1.2.5 1.8 1.5 1.8 3"/></svg>Agents</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
+<span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
+</div></div><p class="fn">Los dos casos en que Permitir desaparece: el comando no se puede mostrar entero, o el permiso se cortó. Denegar siempre queda, porque denegar no concede nada.</p></figure>
+</main>
+</body>
+</html>
