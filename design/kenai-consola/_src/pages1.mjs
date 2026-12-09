@@ -1,5 +1,8 @@
-// Artboards 01-04: the two directions, Inicio, Hoy, and questions and permissions.
-import { icon, sb, hd, koda, seal, wash, chip, dot, pill, sec, sep, panel, cmd, dec, actionbar, navA, navB, drawer, fig, artboard } from './ui.mjs';
+// Artboards 01-04: the decision between the two directions, Inicio, Hoy, and questions and permissions.
+// Direction B is THE design (human, 9 Dec): the bar glued to the bottom edge with Inicio · Hoy · Chat · Ajustes,
+// the drawer in the header, the «+» inside the chat field with the model inside its menu, and the deciding
+// buttons in the action bar at the edge, always at the same height.
+import { icon, sb, hd, koda, seal, wash, chip, dot, pill, sec, sep, panel, cmd, dec, actionbar, navA, navB, drawer, composer, empty, fig, artboard } from './ui.mjs';
 
 /* ------------------------------------------------------------------ shared pieces */
 
@@ -22,7 +25,6 @@ const heroRequest = () => `
   </div>
   ${cmd('npm run build --workspace web')}
   <div class="xs" style="color:var(--sun)">Permítelo solo si lo pediste tú.</div>
-  ${dec('Permitir', 'Denegar')}
 </div>`;
 
 const heroWaiting = () => `
@@ -48,6 +50,8 @@ const heroCalm = () => `
   </div>
 </div>`;
 
+/* One list, not two: «Pendientes · n» and «También te espera» showed the same things by two criteria and are
+   now a single list with a single counter (human, decision 2). The badge of the bar carries the same number. */
 const pendingPanel = () => `
 ${sec('Pendientes · 2')}
 ${panel(`
@@ -78,34 +82,25 @@ const messageThread = () => `
 + alias: { '@': './app' }</div>
     <div class="xs mut" style="margin-top:6px">Corregido en 1 archivo · sin ejecutar nada.</div>
   </div>
-  <div class="msg" style="max-width:70%">
-    <div class="who">Vos</div>
-    <div class="att">
-      <div class="att-ic"><i></i><b>TS</b></div>
-      <div class="att-tx grow"><b>vite.config.ts</b><span>2,4 KB · adjunto</span></div>
-      ${chip('propuesta', 'prop')}
-    </div>
-  </div>
 </div>`;
 
+/** Direction A's composer: the «+» lives in the row under the field. No model pill anywhere (decision 3). */
 const composeA = (text = 'Pregúntame lo que quieras…') => `
 <div class="compose">
   <div class="field">${text}</div>
   <div class="bar">
     <span class="plus">${icon.plus(22)}</span>
     <span class="sp"></span>
-    <span class="model">${icon.bot(14)} Claude Sonnet 4.5 ${icon.down(14)}</span>
     <span class="send">${icon.send(20)}</span>
   </div>
 </div>`;
 
-const composeB = (text = 'Pregúntame lo que quieras…') => `
-<div class="compose">
-  <div class="bar" style="gap:10px">
-    <span class="plus" style="width:40px;height:40px;flex:none">${icon.plus(18)}</span>
-    <span class="grow" style="color:var(--dim);padding:0 2px">${text}</span>
-    <span class="send" style="width:40px;height:40px">${icon.send(18)}</span>
-  </div>
+/** Direction B's «+» menu, in short: who you talk to, and the model behind its own door (decision 3). */
+const plusMini = () => `
+<div class="pop" role="menu" aria-label="Más">
+  <div class="hd2">Hablar con</div>
+  <div class="it on">${seal('K', { size: 22, label: 'Koda' })}<div class="l"><b>Koda</b><span>El chat de siempre</span></div>${icon.check(16)}</div>
+  <div class="it">${icon.bot(18)}<div class="l"><b>Modelo ›</b><span>Claude Sonnet 4.5</span></div>${icon.chev(16)}</div>
 </div>`;
 
 const questionCore = () => `
@@ -127,53 +122,53 @@ ${panel(`<div class="pad" style="display:flex;flex-direction:column;gap:10px">
 /* ------------------------------------------------------------------ artboard 01 */
 
 export const AB01 = artboard({
-  title: 'Kenai Consola · las dos direcciones',
-  kicker: 'KN-48 · dos dudas reales, dos direcciones · el resto es común',
-  trade: 'Las dos dudas que el humano tiene que elegir: <b>a</b> por dónde se navega y <b>b</b> dónde viven el «+» del chat y los botones que deciden. A y B comparten todo lo demás: tema oscuro real de Kenai, una columna, aprobar verde / denegar rojo, preguntas en lista, contadores con globito y adjuntos en tarjeta. Ninguna de las dos dibuja la isla flotante: la que se quitó en KN-46 no aparece; la burbuja de Koda se conserva y vive en la lámina 12.',
+  title: 'Kenai Consola · las dos direcciones, y la que se eligió',
+  kicker: 'KN-48 · el humano eligió B el 9-dic: esta lámina es el registro de la decisión',
+  trade: 'Las dos dudas que el humano tenía que cerrar eran <b>a</b> por dónde se navega y <b>b</b> dónde viven el «+» del chat y los botones que deciden. Sigue todo lo que se dibujó el 8-dic: <b>A, descartada</b>, en gris; <b>B, elegida el 9-dic</b>, es el diseño y todas las demás láminas la siguen. Las dos comparten el resto: tema oscuro real de Kenai, una columna, aprobar verde / denegar rojo, preguntas en lista, contadores con globito y adjuntos en tarjeta. Ninguna dibuja la isla flotante que quitó KN-46; la burbuja de Koda se conserva y vive en la lámina 12.',
   cols: 3,
-  legend: `${chip('A · la barra de hoy', 'ink')}${chip('B · la barra al borde', 'ink')}${chip('lo demás es idéntico', '')}`,
+  legend: `${chip('A · descartada el 9-dic', 'ink')}${chip('B · elegida el 9-dic', 'go')}${chip('lo demás es idéntico en las dos', '')}`,
   figures: [
-    fig('A1 · Inicio', 'la barra de cuatro pestañas de hoy',
-      `<div class="ph">${sb()}${hd('Inicio', { right: `<span class="ic ghost">${icon.sun(18)}</span>` })}
+    fig('A1 · Inicio · descartada', 'la barra de cuatro pestañas de hoy',
+      `<div style="opacity:.42">${`<div class="ph">${sb()}${hd('Inicio', { right: `<span class="ic ghost">${icon.sun(18)}</span>` })}
         <div class="body">${heroRequest()}${pendingPanel()}</div>
-        ${navA('Inicio', 2)}</div>`,
-      'La barra que Kenai ya tiene (Inicio · Agents · Chat · Ajustes), con el globito de pedidos en Inicio, como hoy. Solo se aplana: superficies planas, sin sombra, y el seleccionado en <span class="mono">panel2</span>. Hoy y Abitobots se abren desde Inicio y desde Agents, porque no tienen pestaña.'),
+        ${navA('Inicio', 2)}</div>`}</div>`,
+      'La barra que Kenai ya tiene (Inicio · Agents · Chat · Ajustes), con el globito de pedidos en Inicio, aplanada. Hoy y Abitobots no tienen pestaña: se abren desde Inicio y desde Agents. No se mueve nada de sitio, pero el pulgar no llega a la decisión en un teléfono grande.'),
 
-    fig('A2 · Chat', 'el «+» en la fila del compositor, el modelo en la cabecera',
-      `<div class="ph">${sb()}${hd('Chat', { right: `<span class="ic ghost">${icon.list(18)}</span><span class="model">Claude Sonnet 4.5 ${icon.down(14)}</span>` })}
+    fig('A2 · Chat · descartada', 'el «+» en la fila del compositor',
+      `<div style="opacity:.42">${`<div class="ph">${sb()}${hd('Chat', { right: `<span class="ic ghost">${icon.list(18)}</span>` })}
         <div class="body">${messageThread()}</div>
         <div style="padding:0 16px 8px">${composeA()}</div>
-        ${navA('Chat', 0)}</div>`,
-      'Una sola fila de acciones a la derecha del campo: «+», modelo y enviar. El modelo sigue en la cabecera, como decidió KN-20; el «+» no lo repite.'),
+        ${navA('Chat', 0)}</div>`}</div>`,
+      'A deja el «+» en una fila de acciones debajo del campo. La píldora del modelo vivía en la cabecera y en esa fila, como decidió KN-20; no se dibuja ya porque la decisión 3 la movió al «+» en todas las láminas.'),
 
-    fig('A3 · Pregunta', 'los botones de decidir pegados a lo que deciden',
-      `<div class="ph">${sb()}${hd('Pregunta', { back: true })}
+    fig('A3 · Pregunta · descartada', 'los botones pegados a lo que deciden',
+      `<div style="opacity:.42">${`<div class="ph">${sb()}${hd('Pregunta', { back: true })}
         <div class="body">${questionCore()}
           <div style="margin-top:auto;display:flex;gap:8px">
             ${pill('Atrás', 'sec', 'style="flex:1"')}${pill('Siguiente', 'pri', 'style="flex:1"')}
           </div></div>
-        ${navA('Ninguna', 0)}</div>`,
-      'La decisión va dentro de la tarjeta de la pregunta, sin barra propia: lo que se decide y lo que se toca están en el mismo sitio.'),
+        ${navA('Ninguna', 0)}</div>`}</div>`,
+      'La decisión va dentro de la tarjeta, así que lo que se decide y lo que se toca están en el mismo sitio, pero se queda a media pantalla y el pulgar no la alcanza si la pregunta es larga.'),
 
-    fig('B1 · Inicio', 'barra al borde y cajón para los demás sitios',
-      `<div class="ph">${sb()}${hd('Inicio', { right: `<span class="ic ghost">${icon.menu(18)}</span>` })}
+    fig('B1 · Inicio · elegida (9-dic)', 'barra al borde y cajón para los demás sitios',
+      `<div class="ph">${sb()}${hd('Inicio', { menu: true })}
         <div class="body">${heroWaiting()}${pendingPanel()}</div>
-        ${navB('Inicio', 2)}${drawer()}</div>`,
-      'La barra se pega al borde inferior (sin flotar, con una línea arriba) y la cabecera abre un cajón con los sitios que no caben: Hoy, Abitobots, Finanzas, Agents, Actividad. Los cuatro del borde son los de uso diario.'),
+        ${navB('Inicio', 2)}${drawer({ waiting: 2 })}</div>`,
+      'La barra se pega al borde inferior (sin flotar, con una línea arriba) y la cabecera abre el cajón con los mismos sitios que el humano nombró: Hoy, Abitobots, Finanzas, Agents, Actividad. Los cuatro del borde son los de uso diario (Inicio · Hoy · Chat · Ajustes).'),
 
-    fig('B2 · Chat', 'el «+» dentro del campo, el modelo dentro del «+»',
-      `<div class="ph">${sb()}${hd('Chat', { right: `<span class="ic ghost">${icon.list(18)}</span>` })}
+    fig('B2 · Chat · elegida (9-dic)', 'el «+» dentro del campo, el modelo dentro del «+»',
+      `<div class="ph">${sb()}${hd('Chat', { right: `<span class="ic ghost">${icon.list(18)}</span>`, menu: true })}
         <div class="body">${messageThread()}</div>
-        <div style="padding:0 16px 8px">${composeB()}</div>
+        <div style="padding:0 16px 8px;display:flex;flex-direction:column;gap:8px">${plusMini()}${composer()}</div>
         ${navB('Chat', 0)}</div>`,
-      'El «+» entra al campo como icono de la izquierda y la elección de modelo se muda al menú del «+»: una sola pastilla en el campo y la cabecera limpia. Cambia lo que KN-20 dejó en la cabecera.'),
+      'El «+» entra al campo como icono de la izquierda y el modelo se muda a su menú («Modelo ›»): la cabecera no tiene selector de modelo y el compositor tampoco. Cambia lo que KN-20 dejó en la cabecera.'),
 
-    fig('B3 · Pregunta', 'barra de decisión al borde, al alcance del pulgar',
+    fig('B3 · Pregunta · elegida (9-dic)', 'barra de decisión al borde, al alcance del pulgar',
       `<div class="ph">${sb()}${hd('Pregunta', { back: true })}
         <div class="body">${questionCore()}</div>
         ${actionbar(`<div style="display:flex;gap:8px">${pill('Atrás', 'sec', 'style="flex:1"')}${pill('Siguiente', 'pri', 'style="flex:1"')}</div>`)}
         ${navB('Ninguna', 0)}</div>`,
-      'La barra de acción vive al borde, siempre a la misma altura, aunque la pregunta sea larga. La decisión se separa de lo que se decide y gana alcance; pierde el vínculo visual.'),
+      'La barra de acción vive al borde, siempre a la misma altura, aunque la pregunta sea larga: el pulgar llega a todo. La decisión se separa de lo que se decide y gana alcance; pierde el vínculo visual. Es lo que se eligió.'),
   ],
 });
 
@@ -181,26 +176,28 @@ export const AB01 = artboard({
 
 export const AB02 = artboard({
   title: 'Inicio · todo lo que hace hoy, con el lenguaje de Consola',
-  kicker: 'KN-48 · dir. A · Inicio: hero, franja, pendientes, en curso, recientes, uso del plan, servicios',
-  trade: 'Nada de lo que Inicio hace hoy se pierde: el hero negro con su resplandor y su estado (permiso, espera, calma, sin conexión, resultado), la franja de estado con el contador, «Pendientes · n», «En curso · n», «Recientes», el uso del plan y los servicios. Cambia el orden de lectura: lo que te frena va primero y con el botón que decide pegado al comando. Los textos son los de <span class="mono">i18n/app-strings.es.json</span>; los nombres y cifras son inventados.',
+  kicker: 'KN-48 · dir. B elegida · Inicio: hero, franja, una sola lista de pendientes, en curso, recientes, uso del plan, servicios y el cajón',
+  trade: 'Nada de lo que Inicio hace hoy se pierde: el hero negro con su resplandor y su estado (permiso, espera, calma, sin conexión, resultado), la franja de estado con el contador, una sola lista de pendientes, «En curso · n», «Recientes», el uso del plan y los servicios. Lo que te frena va primero y el botón que decide vive en la barra de acción del borde, a la misma altura que en el resto de las pantallas. Los textos son los de <span class="mono">i18n/app-strings.es.json</span>; los nombres y cifras son inventados.',
   cols: 4,
+  legend: `${chip('una sola lista de pendientes · decisión 2', 'ink')}${chip('Permitir verde · decisión 6', 'go')}${chip('el cajón de la cabecera · Hoy, Abitobots, Finanzas, Agents, Actividad', 'ink')}`,
   figures: [
     fig('1 · Permiso en el hero', 'decidir sin salir de Inicio',
-      `<div class="ph">${sb()}${hd('Inicio', { right: `<span class="ic ghost">${icon.sun(18)}</span>` })}
+      `<div class="ph">${sb()}${hd('Inicio', { menu: true })}
         <div class="body">${heroRequest()}${pendingPanel()}${runningPanel()}</div>
-        ${navA('Inicio', 2)}</div>`,
-      'El comando exacto, entero y sin truncar, y debajo Permitir (verde) / Denegar (rojo). Permitir pide el teléfono desbloqueado; Denegar no. Un comando que la computadora cortó no ofrece Permitir.'),
+        ${actionbar(dec())}
+        ${navB('Inicio', 2)}</div>`,
+      'El comando exacto, entero y sin truncar, y la decisión en la barra del borde: Permitir verde, Denegar rojo, a la misma altura que en Hoy, en el chat y en la hoja. Permitir pide el teléfono desbloqueado; Denegar no. Un comando que la computadora cortó no ofrece Permitir.'),
 
-    fig('2 · Espera y trabajo', 'la franja dice qué pasa; las listas, qué toca',
-      `<div class="ph">${sb()}${hd('Inicio', { right: `<span class="ic ghost">${icon.sun(18)}</span>` })}
+    fig('2 · Espera y trabajo', 'la franja dice qué pasa; la lista, qué toca',
+      `<div class="ph">${sb()}${hd('Inicio', { menu: true })}
         <div class="body tight">${heroWaiting()}${pendingPanel()}${recentPanel()}</div>
-        ${navA('Inicio', 2)}</div>`,
-      'La franja de estado es lo único que cambia de color con el estado (sol espera, verde terminó, azul en curso, rojo error); el resto de la pantalla no se pinta.'),
+        ${navB('Inicio', 2)}</div>`,
+      '«Pendientes · n» y «También te espera» son ahora una sola lista (decisión 2): mismo contador, mismo globito en la barra y una tarjeta por pedido. La franja de estado es lo único que cambia de color con el estado; el resto de la pantalla no se pinta.'),
 
     fig('3 · Calma y el resto', 'servicios, uso del plan y el aviso del círculo',
-      `<div class="ph">${sb()}${hd('Inicio', { right: `<span class="ic ghost">${icon.sun(18)}</span>` })}
+      `<div class="ph">${sb()}${hd('Inicio', { menu: true })}
         <div class="body tight">${heroCalm()}
-          ${panel(`<div class="row"><span class="grow sm">Permite «Mostrar sobre otras apps» para que aparezca el círculo de Koda.</span><span class="chip ink">Permitir</span></div>`)}
+          ${panel(`<div class="row"><span class="grow sm">Permite «Mostrar sobre otras apps» para que aparezca el círculo de Koda.</span><span class="chip go">Permitir</span></div>`)}
           ${sec('Uso del plan')}
           ${panel(`<div class="pad" style="display:flex;flex-direction:column;gap:8px">
             <div class="spread"><span class="sm">Claude · max</span><span class="xs mut">hace 3 min</span></div>
@@ -211,11 +208,11 @@ export const AB02 = artboard({
           ${sec('Servicios')}
           ${panel(`<div class="row"><div class="grow"><div style="font:600 15px/22px">Postgres</div><div class="xs mut">localhost:5432 · solo lectura</div></div>${dot('var(--online)')}</div>`)}
         </div>
-        ${navA('Inicio', 0)}</div>`,
-      'El aviso del círculo es el que ya existe cuando falta el permiso. «Uso del plan» y «Servicios» solo aparecen si la computadora los manda; no se inventan cifras.'),
+        ${navB('Inicio', 0)}</div>`,
+      'El aviso del círculo es el que ya existe cuando falta el permiso, y su «Permitir» es verde como todos los demás (decisión 6): el verde es siempre permitir. «Uso del plan» y «Servicios» solo aparecen si la computadora los manda; no se inventan cifras.'),
 
     fig('4 · Sin conexión', 'lo último que llegó, marcado como no confirmado',
-      `<div class="ph">${sb()}${hd('Inicio', { right: `<span class="ic ghost">${icon.sun(18)}</span>` })}
+      `<div class="ph">${sb()}${hd('Inicio', { menu: true })}
         <div class="body tight">
           <div class="hero">${wash('var(--red)')}
             ${strip('Sin conexión', 'hace 12 min', 'var(--danger)')}
@@ -227,87 +224,95 @@ export const AB02 = artboard({
           ${sec('Recientes')}
           ${panel(`<div class="row" style="opacity:.6">${dot('var(--online)')}<div class="grow"><div class="sm">Permitiste a Claude Code ejecutar un comando</div><div class="xs faint">15:12</div></div></div>`)}
         </div>
-        ${navA('Inicio', 0)}</div>`,
+        ${navB('Inicio', 0)}</div>`,
       'Nada se borra al perder la conexión: lo que había queda atenuado y con su edad, y se dice que no está confirmado. Los pedidos siguen llegando por la notificación normal.'),
+
+    fig('5 · El cajón de la cabecera', 'los sitios que no caben en el borde',
+      `<div class="ph">${sb()}${hd('Inicio', { menu: true })}
+        <div class="body">${heroWaiting()}${pendingPanel()}</div>
+        ${navB('Inicio', 2)}${drawer({ active: 'Hoy', waiting: 2 })}</div>`,
+      'El cajón entra desde la izquierda y lleva exactamente los cinco sitios que el humano nombró (decisión 1): Hoy, Abitobots, Finanzas, Agents y Actividad. Hoy aparece también en la barra, y se dice: es el sitio de uso diario y también la primera puerta del cajón. El globito de Hoy es el mismo número que el de Inicio.'),
   ],
 });
 
 /* ------------------------------------------------------------------ artboard 03 */
 
-const hoyRow = ({ mark, who, title, chipT = '', chipK = '', body = '', actions = '', block = false }) => `
+const hoyRow = ({ mark, who, title, chipT = '', chipK = '', body = '', block = false }) => `
 <div class="panel ${block ? 'flat' : ''}" style="${block ? 'border-color:color-mix(in srgb,var(--sun) 55%,transparent)' : ''}">
   <div class="pad" style="display:flex;flex-direction:column;gap:8px">
     <div class="spread">${mark}<span class="grow" style="font:600 15px/22px">${who}</span>${chipT ? chip(chipT, chipK) : ''}</div>
-    <div class="sm mut">${title}</div>${body}${actions}
+    <div class="sm mut">${title}</div>${body}
   </div>
 </div>`;
 
 export const AB03 = artboard({
   title: 'Hoy · lo que pide tu sí, en una lista',
-  kicker: 'KN-48 · dir. A · Hoy: el estante de los Abitobots, con sus cuatro estados y el bloqueo',
-  trade: 'Hoy es la pantalla que existe hoy como estante de Abitobots (<span class="mono">AbitobotsHoyScreen</span>), alcanzable desde Galería en una compilación de prueba. El diseño la convierte en el sitio donde se decide y le da el lenguaje de Consola: una tarjeta por pedido, el permiso con su palabra y su host, y aprobar verde / rechazar rojo pegados a la tarjeta. Lo que la computadora no puede dibujar se dice, nunca se rellena.',
+  kicker: 'KN-48 · dir. B elegida · Hoy es pestaña del borde: el estante de los Abitobots con sus estados, el bloqueo y el vacío sin motor',
+  trade: 'Hoy es la pantalla que existe hoy como estante de Abitobots (<span class="mono">AbitobotsHoyScreen</span>), alcanzable desde Galería en una compilación de prueba. En la dirección elegida es una pestaña del borde, y la decisión se toma en la barra de acción: una tarjeta por pedido, el permiso con su palabra y su host, aprobar verde / rechazar rojo siempre a la misma altura. Lo que la computadora no puede dibujar se dice, nunca se rellena, y sin motor que sirva a Hoy se dice con una frase en tú.',
   cols: 3,
   figures: [
-    fig('1 · Hoy con pedidos', 'una tarjeta por fila, con su decisión',
-      `<div class="ph">${sb()}${hd('Hoy', { back: true, right: chip('Pendientes · 3', 'sun') })}
+    fig('1 · Hoy con pedidos', 'una tarjeta por pedido; la decisión, en la barra del borde',
+      `<div class="ph">${sb()}${hd('Hoy', { menu: true, right: chip('Pendientes · 2', 'sun') })}
         <div class="body tight">
           ${hoyRow({ mark: seal('F', { size: 28, role: 'sun', label: 'Finanzas' }), who: 'Finanzas', title: 'Quiere leer api.coingecko.com', chipT: 'Red', chipK: 'sun',
-            body: `<div class="spread" style="gap:6px">${chip('Leer', '')}${chip('Host · api.coingecko.com', '')}</div>`,
-            actions: `<div class="dec compact"><span class="b no">${icon.x(15)}Rechazar</span><span class="b yes">${icon.check(15)}Aprobar</span></div>`, block: true })}
-          ${hoyRow({ mark: seal('N', { size: 28, label: 'Noticias' }), who: 'Noticias', title: 'Propone cambiar el resumen de las 8', chipT: 'Esperando', chipK: 'sun',
-            actions: `${dec('Aprobar', 'Rechazar', 'compact')}` })}
+            body: `<div class="spread" style="gap:6px">${chip('Leer', '')}${chip('Host · api.coingecko.com', '')}</div>`, block: true })}
+          ${hoyRow({ mark: seal('N', { size: 28, label: 'Noticias' }), who: 'Noticias', title: 'Propone cambiar el resumen de las 8', chipT: 'Esperando', chipK: 'sun' })}
           ${hoyRow({ mark: seal('F', { size: 28, role: 'go', label: 'Finanzas' }), who: 'Finanzas', title: 'Terminó el resumen del mes', chipT: 'Listo', chipK: 'go' })}
           ${hoyRow({ mark: seal('K', { size: 28, role: 'red', label: 'Koda' }), who: 'Koda', title: 'No pudo llegar a la carpeta del proyecto', chipT: 'Error', chipK: 'red' })}
         </div>
-        ${navA('Hoy', 3)}</div>`,
-      'El permiso lleva su palabra y, cuando la trae, su host, tomados del <span class="mono">grant</span> y nunca del texto libre. Los contadores son globitos como el de Inicio.'),
+        ${actionbar(dec('Aprobar', 'Rechazar'))}
+        ${navB('Hoy', 2)}</div>`,
+      'Una tarjeta por pedido y una sola decisión a la vez, en la barra del borde: la tarjeta marcada es la que la barra decide. El permiso lleva su palabra y, cuando la trae, su host, tomados del <span class="mono">grant</span> y nunca del texto libre. El globito de Inicio y el contador de la cabecera dicen el mismo número.'),
 
     fig('2 · Lo que no se aprueba desde el teléfono', 'ejecutar se queda en la computadora',
-      `<div class="ph">${sb()}${hd('Hoy', { back: true, right: chip('Pendientes · 1', 'sun') })}
+      `<div class="ph">${sb()}${hd('Hoy', { menu: true, right: chip('Pendientes · 1', 'sun') })}
         <div class="body tight">
           ${hoyRow({ mark: seal('F', { size: 28, role: 'sun', label: 'Finanzas' }), who: 'Finanzas', title: 'Quiere ejecutar un comando', chipT: 'Ejecutar', chipK: 'red', block: true,
             body: `${cmd('bash -lc "curl -s api.coingecko.com/v1/quotes"')}
-              <div class="xs" style="color:var(--red)">Apruébalo en la computadora.</div>`,
-            actions: `<div class="dec compact"><span class="b no" style="flex:1">${icon.x(15)}Rechazar</span></div>` })}
+              <div class="xs" style="color:var(--red)">Apruébalo en la computadora.</div>` })}
           <div class="panel"><div class="pad xs mut">Rechazar sí se puede desde el teléfono: no le da nada nuevo al bot. Aprobar no se ofrece porque el motor lo rechazaría igual.</div></div>
         </div>
-        ${navA('Hoy', 1)}</div>`,
-      'Copiado de KN-43: el permiso <span class="mono">execute</span> se aprueba solo en la computadora. El teléfono lo dice con todas las letras y ofrece únicamente el botón que sí puede.'),
+        ${actionbar(`<div class="dec"><span class="b no">${icon.x(16)}<span>Rechazar</span></span></div>`)}
+        ${navB('Hoy', 1)}</div>`,
+      'Copiado de KN-43: el permiso <span class="mono">execute</span> se aprueba solo en la computadora. El teléfono lo dice con todas las letras y la barra del borde ofrece únicamente el botón que sí puede.'),
 
     fig('3 · Vacío', 'no hay nada pendiente, y no se inventa nada',
-      `<div class="ph">${sb()}${hd('Hoy', { back: true, right: chip('Pendientes · 0', '') })}
+      `<div class="ph">${sb()}${hd('Hoy', { menu: true, right: chip('Pendientes · 0', '') })}
         <div class="body">
-          <div class="stack" style="align-items:center;gap:6px;padding:48px 24px;text-align:center">
-            ${koda(104, 'var(--go)')}
-            <div class="hl">No tienes nada pendiente.</div>
-            <div class="sm mut">Cuando un Abitobot necesite algo, aparece aquí y te llega la notificación.</div>
-          </div>
+          ${empty('var(--go)', 'No tienes nada pendiente.', 'Cuando un Abitobot necesite algo, aparece aquí y te llega la notificación.')}
         </div>
-        ${navA('Hoy', 0)}</div>`,
+        ${navB('Hoy', 0)}</div>`,
       'El vacío dice qué va a aparecer ahí, no una lista fingida. Es el mismo texto que ya existe: <span class="mono">abitobots_hoy_empty</span>.'),
 
-    fig('4 · Lo que esta versión no sabe dibujar', 'se dice, y se sigue viendo el resto',
-      `<div class="ph">${sb()}${hd('Hoy', { back: true, right: chip('Pendientes · 2', 'sun') })}
+    fig('4 · Sin motor que sirva a Hoy', 'el estado vacío que pide la decisión 5',
+      `<div class="ph">${sb()}${hd('Hoy', { menu: true, right: chip('propuesta · texto nuevo', 'prop') })}
+        <div class="body">
+          ${empty('var(--role-faint)', 'Hoy todavía no tiene de dónde leer.', 'Conecta un motor que tenga Hoy.')}
+          ${panel(`<div class="row">${icon.bot(20)}<span class="grow sm">Abitobots</span>${icon.chev(18)}</div>`)}
+        </div>
+        ${navB('Hoy', 0)}</div>`,
+      'Hoy tiene su sitio en la barra aunque todavía no haya motor que lo sirva: el estado vacío lo dice en tú, con una sola frase («Conecta un motor que tenga Hoy»), marcada <b>propuesta</b> porque es copia nueva. Debajo, el atajo a Abitobots, que es donde se eligen los bots.'),
+
+    fig('5 · Lo que esta versión no sabe dibujar', 'se dice, y se sigue viendo el resto',
+      `<div class="ph">${sb()}${hd('Hoy', { menu: true, right: chip('Pendientes · 2', 'sun') })}
         <div class="body tight">
           ${panel(`<div class="row">${icon.shield(20)}<span class="grow xs mut">Hay pedidos que esta versión no puede mostrar.</span></div>`, 'flat')}
-          ${hoyRow({ mark: seal('N', { size: 28, label: 'Noticias' }), who: 'Noticias', title: 'Propone cambiar el resumen de las 8', chipT: 'Esperando', chipK: 'sun', actions: dec('Aprobar', 'Rechazar', 'compact') })}
+          ${hoyRow({ mark: seal('N', { size: 28, label: 'Noticias' }), who: 'Noticias', title: 'Propone cambiar el resumen de las 8', chipT: 'Esperando', chipK: 'sun', block: true })}
         </div>
-        ${navA('Hoy', 2)}</div>`,
+        ${actionbar(dec('Aprobar', 'Rechazar'))}
+        ${navB('Hoy', 2)}</div>`,
       'Se salta la fila, nunca el marco: un pedido cuyo tipo o permiso no conocemos no se dibuja, y se avisa que faltan. El resto sí se ve y sí se decide.'),
 
-    fig('5 · Cargando y sin conexión', 'lo viejo se lee, no se toca',
-      `<div class="ph">${sb()}${hd('Hoy', { back: true, right: chip('Pendientes · ?', '') })}
+    fig('6 · Cargando y sin conexión', 'lo viejo se lee, no se toca',
+      `<div class="ph">${sb()}${hd('Hoy', { menu: true, right: chip('Pendientes · ?', '') })}
         <div class="body tight">
           <div class="panel"><div class="pad" style="display:flex;flex-direction:column;gap:10px">
             <div class="sk" style="width:60%"></div><div class="sk" style="height:12px;width:90%"></div><div class="sk" style="height:12px;width:70%"></div>
           </div></div>
-          <div class="panel"><div class="pad" style="display:flex;flex-direction:column;gap:10px">
-            <div class="sk" style="width:45%"></div><div class="sk" style="height:12px;width:80%"></div>
-          </div></div>
           <div class="xs faint" style="padding:0 4px">Actualizando…</div>
           <div class="panel"><div class="pad spread">${dot('var(--danger)')}<span class="grow xs mut">Sin conexión con tu computadora. Lo que ves es de hace 12 min.</span>${pill('Reintentar', 'sec')}</div></div>
         </div>
-        ${navA('Hoy', 0)}</div>`,
+        ${navB('Hoy', 0)}</div>`,
       'Cargar no es un vacío: se ven los huecos donde va a llegar cada fila. Si la conexión se corta, la lista queda con su edad y un reintento que solo vuelve a pedirla.'),
   ],
 });
@@ -316,16 +321,16 @@ export const AB03 = artboard({
 
 export const AB04 = artboard({
   title: 'Preguntas y permisos · decidir sin dudar',
-  kicker: 'KN-48 · dir. A · pregunta, permiso, notificación y lo que queda después de decidir',
-  trade: 'Las preguntas van en lista, con la marca del CLI que pregunta y el reloj de lo que queda. Los permisos llevan el comando exacto y su decisión pegada debajo: Permitir verde, Denegar rojo. «Permitir» en la notificación <b>no decide</b>: abre esta tarjeta, y la tarjeta es la que decide (KN-45). Todos los textos son los de la app.',
+  kicker: 'KN-48 · dir. B elegida · pregunta, permiso, notificación y lo que queda después de decidir',
+  trade: 'Las preguntas van en lista, con la marca del CLI que pregunta y el reloj de lo que queda. Los permisos llevan el comando exacto y su decisión en la barra de acción del borde, a la misma altura siempre: Permitir verde, Denegar rojo, también en la hoja de aprobación y en la notificación. «Permitir» en la notificación <b>no decide</b>: abre esta tarjeta, y la tarjeta es la que decide (KN-45). Todos los textos son los de la app.',
   cols: 4,
   figures: [
     fig('1 · Pregunta · una opción', 'la lista con la marca del CLI',
       `<div class="ph">${sb()}${hd('Pregunta', { back: true })}
-        <div class="body">${questionCore()}
-          <div style="margin-top:auto;display:flex;gap:8px">${pill('Atrás', 'sec', 'style="flex:1"')}${pill('Siguiente', 'pri', 'style="flex:1"')}</div>
-        </div>${navA('Ninguna', 0)}</div>`,
-      'Cada opción es una fila con su tecla, su nombre y su descripción, como la lista de Consola. Los segmentos dicen en qué pregunta vas y el chip del reloj, cuánto queda antes de que caduque.'),
+        <div class="body">${questionCore()}</div>
+        ${actionbar(`<div style="display:flex;gap:8px">${pill('Atrás', 'sec', 'style="flex:1"')}${pill('Siguiente', 'pri', 'style="flex:1"')}</div>`)}
+        ${navB('Ninguna', 0)}</div>`,
+      'Cada opción es una fila con su tecla, su nombre y su descripción, como la lista de Consola. Los segmentos dicen en qué pregunta vas y el chip del reloj, cuánto queda antes de que caduque. Lo que avanza vive en el borde, donde llega el pulgar.'),
 
     fig('2 · Pregunta · varias', 'casillas, y una sola forma de enviar',
       `<div class="ph">${sb()}${hd('Pregunta', { back: true })}
@@ -340,9 +345,10 @@ export const AB04 = artboard({
               <div class="qopt on"><span class="qk">3</span><div class="grow"><div class="qb" style="font-size:15px">pruebas/esquema/</div></div><span class="ck">${icon.check(12)}</span></div>
             </div>
           </div>`)}
-          <div style="margin-top:auto">${pill('Enviar respuesta', 'pri wide')}</div>
-        </div>${navA('Ninguna', 0)}</div>`,
-      'La selección múltiple usa casillas, la única usa círculo: la forma dice si puedes elegir una o varias. Nada se envía hasta tocar Enviar.'),
+        </div>
+        ${actionbar(pill('Enviar respuesta', 'pri wide'))}
+        ${navB('Ninguna', 0)}</div>`,
+      'La selección múltiple usa casillas, la única usa círculo: la forma dice si puedes elegir una o varias. Nada se envía hasta tocar Enviar, que también está en la barra del borde.'),
 
     fig('3 · Pregunta sin respuestas activadas', 'se dice dónde se responde',
       `<div class="ph">${sb()}${hd('Pregunta', { back: true })}
@@ -350,13 +356,14 @@ export const AB04 = artboard({
           ${panel(`<div class="pad" style="display:flex;flex-direction:column;gap:10px">
             <div class="spread">${seal('CC', { size: 28, label: 'Claude Code' })}<span class="grow" style="font:600 15px/22px">Claude Code tiene una pregunta</span></div>
             <div class="sm mut">Respóndela en tu computadora. Para responder aquí, activa «Dejar que el teléfono responda las preguntas de Claude Code» en Koda, en tu computadora.</div>
-            ${pill('Aceptar', 'sec wide')}
           </div>`)}
           <div class="xs faint" style="padding:0 4px">Esa pregunta ya no está esperando.</div>
-        </div>${navA('Ninguna', 0)}</div>`,
+        </div>
+        ${actionbar(pill('Aceptar', 'sec wide'))}
+        ${navB('Ninguna', 0)}</div>`,
       'Cuando la computadora no deja responder al teléfono, no se dibujan opciones que no van a llegar a ningún lado: se explica dónde se responde, con el texto que existe.'),
 
-    fig('4 · Permiso · el hero de Inicio', 'el comando entero y la decisión debajo',
+    fig('4 · Permiso · el hero de Inicio', 'el comando entero y la decisión en el borde',
       `<div class="ph">${sb()}
         <div class="body flush">${heroRequest()}
           ${panel(`<div class="pad" style="display:flex;flex-direction:column;gap:8px">
@@ -364,8 +371,9 @@ export const AB04 = artboard({
             <div class="spread"><span class="xs mut grow">Si ya lo pediste en la computadora, el pedido se cierra solo aquí.</span>${chip('Claude Code')}</div>
           </div>`)}
         </div>
-        ${navA('Inicio', 1)}</div>`,
-      'El permiso vive en el hero porque es lo más urgente de Inicio. Permitir es un solo toque con el teléfono desbloqueado; no hay huella que el teléfono no pueda mostrar.'),
+        ${actionbar(dec())}
+        ${navB('Inicio', 1)}</div>`,
+      'El permiso vive en el hero porque es lo más urgente de Inicio. Permitir es verde y Denegar rojo en la barra del borde, la misma que decide en Hoy y en el resto de las pantallas. Permitir es un solo toque con el teléfono desbloqueado.'),
 
     fig('5 · Permiso · la hoja', 'la misma decisión, sin salir de donde estabas',
       `<div class="ph">${sb()}${hd('Inicio', {})}
@@ -376,9 +384,10 @@ export const AB04 = artboard({
           <div class="sm mut">Claude Code quiere ejecutar un comando en kenai.</div>
           ${cmd('npm run build --workspace web')}
           <div class="xs" style="color:var(--sun)">Permítelo solo si lo pediste tú.</div>
-          ${dec('Permitir', 'Denegar')}
-        </div></div>`,
-      'La hoja repite la tarjeta sobre lo que estabas mirando. Mismo par de botones, misma posición: aprender una vez sirve en los dos sitios.'),
+          ${dec()}
+        </div>
+        ${navB('Inicio', 1)}</div>`,
+      'La hoja repite la tarjeta sobre lo que estabas mirando. Permitir es <b>verde también aquí</b> (decisión 6): antes la app pintaba esta hoja de blanco y el hero de verde, y ahora el verde dice permitir en todas las pantallas. Mismo par de botones, misma altura: aprender una vez sirve en los dos sitios.'),
 
     fig('6 · La notificación', '«Permitir» aquí no decide: abre la tarjeta',
       `<div class="ph">${sb()}
@@ -387,16 +396,16 @@ export const AB04 = artboard({
             <div class="sh">${koda(20, 'var(--sun)')}<span>Kenai · ahora</span></div>
             <div class="ttl">Claude Code espera tu sí</div>
             <div class="bd">Quiere ejecutar un comando en kenai.</div>
-            <div class="ac"><span>Denegar</span><span>Revisar</span><span class="go">Permitir</span></div>
+            <div class="ac"><span class="no">Denegar</span><span>Revisar</span><span class="go">Permitir</span></div>
           </div>
           <div class="panel flat"><div class="pad xs mut">Permitir abre la tarjeta de la app: la decisión se toma donde el comando se lee entero y el teléfono puede estar desbloqueado.</div></div>
-          <div class="spread" style="padding:0 4px">${icon.chev(18)}<span class="xs mut grow">Esa tarjeta es la lámina 4 o 5.</span></div>
+          <div class="spread" style="padding:0 4px">${icon.chev(18)}<span class="xs mut grow">Esa tarjeta es la que decide (KN-04 S10 y KN-45).</span></div>
         </div>
-        ${navA('Ninguna', 0)}</div>`,
-      'Es la única superficie que queda para avisar (KN-46 quitó la isla): un pedido llega por la notificación normal y la notificación no decide nada. La franja de la sombra la dibuja Android y aquí se aproxima.'),
+        ${navB('Ninguna', 0)}</div>`,
+      'Es la única superficie que queda para avisar (KN-46 quitó la isla): un pedido llega por la notificación normal y la notificación no decide nada. Su «Permitir» es verde y su «Denegar» rojo, como en la app, pero el verde abre la tarjeta: la etiqueta dice «Permitir» porque es la acción que va a ocurrir, no una decisión que se tome aquí.'),
 
     fig('7 · Después de decidir', 'lo que la computadora recibió',
-      `<div class="ph">${sb()}${hd('Inicio', { right: `<span class="ic ghost">${icon.sun(18)}</span>` })}
+      `<div class="ph">${sb()}${hd('Inicio', { menu: true })}
         <div class="body tight">
           <div class="hero">${wash('var(--go)')}
             ${strip('Permitido', 'tu computadora lo recibió', 'var(--go)', '')}
@@ -404,13 +413,13 @@ export const AB04 = artboard({
             <div class="xs mut">15:26 · guardado en Actividad</div>
           </div>
           ${sec('Lo siguiente')}
-          ${panel(`<div class="row">${seal('G', { size: 32, label: 'Gemini CLI' })}<div class="grow"><div style="font:600 15px/22px">Gemini CLI tiene una pregunta</div><div class="xs mut">¿Qué carpeta miro primero?</div></div><span class="chip ink">Responder</span></div>`)}
+          ${panel(`<div class="row">${seal('G', { size: 32, label: 'Gemini CLI' })}<div class="grow"><div style="font:600 15px/22px">Gemini CLI tiene una pregunta</div><div class="xs mut">¿Qué carpeta miro primero?</div></div><span class="chip go">Responder</span></div>`)}
         </div>
-        ${navA('Inicio', 0)}</div>`,
+        ${navB('Inicio', 0)}</div>`,
       'El resultado dice qué recibió la computadora, no qué crees que hiciste. Si el envío falla, el hero se pinta de rojo y ofrece «Volver a intentar».'),
 
     fig('8 · Lo que no se puede permitir', 'comando cortado y envío que no llegó',
-      `<div class="ph">${sb()}${hd('Inicio', { right: `<span class="ic ghost">${icon.sun(18)}</span>` })}
+      `<div class="ph">${sb()}${hd('Inicio', { menu: true })}
         <div class="body tight">
           <div class="hero">${wash('var(--red)')}
             ${strip('Tu decisión no llegó', 'el pedido sigue esperando', 'var(--danger)', '')}
@@ -419,11 +428,11 @@ export const AB04 = artboard({
           </div>
           ${panel(`<div class="pad" style="display:flex;flex-direction:column;gap:8px">
             <div class="spread"><span class="xs mut grow">Este comando llegó cortado al teléfono: no se puede permitir.</span>${chip('Cortado', 'red')}</div>
-            <div class="dec compact"><span class="b no" style="flex:1">${icon.x(15)}Denegar</span></div>
             <div class="xs faint">Todavía puedes denegarlo.</div>
           </div>`)}
         </div>
-        ${navA('Inicio', 1)}</div>`,
-      'Los dos casos en que Permitir desaparece: el comando no se puede mostrar entero, o el permiso se cortó. Denegar siempre queda, porque denegar no concede nada.'),
+        ${actionbar(`<div class="dec"><span class="b no">${icon.x(16)}<span>Denegar</span></span></div>`)}
+        ${navB('Inicio', 1)}</div>`,
+      'Los dos casos en que Permitir desaparece: el comando no se puede mostrar entero, o el permiso se cortó. Denegar siempre queda, porque denegar no concede nada, y sigue en la barra del borde.'),
   ],
 });

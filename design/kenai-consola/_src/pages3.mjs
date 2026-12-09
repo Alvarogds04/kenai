@@ -1,5 +1,7 @@
 // Artboards 09-12: Agents and a session, the rest of Ajustes, connecting, and the widgets plus Koda's circle.
-import { icon, sb, hd, koda, seal, chip, dot, pill, sec, sep, panel, navA, fig, artboard } from './ui.mjs';
+// Direction B is the design: the bar glued to the bottom edge, the drawer in the header for the other places,
+// the decision in the action bar at the edge, and the bubble that can still deny.
+import { icon, sb, hd, koda, seal, chip, dot, pill, sec, sep, panel, dec, navB, fig, artboard } from './ui.mjs';
 
 /* ------------------------------------------------------------------ artboard 09 */
 
@@ -27,12 +29,12 @@ const diffBlock = () => `
 
 export const AB09 = artboard({
   title: 'Agents y una sesión · con el terminal a la vista',
-  kicker: 'KN-48 · dir. A · Agents, el detalle de una sesión, el diff y el terminal (provisional)',
-  trade: 'Hoy la pestaña Agents solo sabe decir que no hay nada: la lista de sesiones es la propuesta KN-23 y se dibuja marcada. El detalle sí existe y se dibuja entero (estado, último mensaje, archivos con sus conteos, el diff y los pasos). El terminal es <b>provisional</b>: es el spike de KN-07 por SSH y no hay nada de eso en la app ni en el protocolo.',
+  kicker: 'KN-48 · dir. B elegida · Agents vive en el cajón: la lista, el detalle, el diff y el terminal (provisional)',
+  trade: 'Hoy la pestaña Agents solo sabe decir que no hay nada: la lista de sesiones es la propuesta KN-23 y se dibuja marcada. El detalle sí existe y se dibuja entero (estado, último mensaje, archivos con sus conteos, el diff y los pasos). El terminal es <b>provisional</b>: es el spike de KN-07 por SSH y no hay nada de eso en la app ni en el protocolo. En la dirección elegida su sitio es el cajón de la cabecera (decisión 1) y la barra del borde sigue ahí con sus cuatro sitios diarios.',
   cols: 2,
   figures: [
     fig('1 · Agents vacío', 'lo que hay de verdad en este momento',
-      `<div class="ph">${sb()}${hd('Agents', {})}
+      `<div class="ph">${sb()}${hd('Agents', { menu: true })}
         <div class="body">
           <div class="stack" style="align-items:center;gap:6px;padding:56px 24px;text-align:center">
             ${koda(96, 'var(--role-faint)')}
@@ -40,11 +42,11 @@ export const AB09 = artboard({
             <div class="sm mut">Tu computadora todavía no manda los detalles de los agentes.</div>
           </div>
         </div>
-        ${navA('Agents', 0)}</div>`,
-      'No se inventa una fila. Es el mismo estado que la app dibuja hoy, con la forma de Consola: Koda y una frase.'),
+        ${navB('Ninguna', 0)}</div>`,
+      'No se inventa una fila. Es el mismo estado que la app dibuja hoy, con la forma de Consola: Koda y una frase. Se llega por el cajón, así que ninguna pestaña del borde queda marcada.'),
 
     fig('2 · Agents con sesiones', 'propuesta · la lista llega con KN-23',
-      `<div class="ph">${sb()}${hd('Agents', { right: chip('propuesta', 'prop') })}
+      `<div class="ph">${sb()}${hd('Agents', { menu: true, right: chip('propuesta', 'prop') })}
         <div class="body tight">
           ${sec('Esperando · 2')}
           ${panel(`
@@ -57,7 +59,7 @@ export const AB09 = artboard({
           ${sec('Otros')}
           ${panel(agentsRow({ mark: seal('N', { size: 34, label: 'Noticias' }), who: 'Noticias', project: 'resumen', pct: 100, state: '4/4', role: 'var(--go)' }))}
         </div>
-        ${navA('Agents', 0)}</div>`,
+        ${navB('Ninguna', 0)}</div>`,
       'Un punto de color dice el estado y su palabra va en el nombre para TalkBack: el color nunca es la única señal. «Esperando» va primero porque es lo único que te frena.'),
 
     fig('3 · Una sesión', 'último mensaje, archivos y el diff en colores',
@@ -73,7 +75,7 @@ export const AB09 = artboard({
           `)}
           ${diffBlock()}
         </div>
-        ${navA('Agents', 0)}</div>`,
+        ${navB('Ninguna', 0)}</div>`,
       'Los archivos son tarjetas con su conteo en verde y rojo, y el diff es el que manda la computadora: contexto, quitadas y añadidas, con la cola «truncado» cuando llegan menos líneas de las que hay.'),
 
     fig('4 · Sin detalle', 'la computadora no los manda',
@@ -83,7 +85,7 @@ export const AB09 = artboard({
           ${panel(`<div class="pad" style="display:flex;flex-direction:column;gap:6px"><div class="sm">Activa «Mostrar los detalles de la sesión en el teléfono» en los Ajustes de tu computadora para ver aquí los pasos y el último mensaje.</div></div>`)}
           <div class="xs faint" style="padding:0 4px">No se dibujan pasos, archivos ni diff de mentira: lo que no llegó no se simula.</div>
         </div>
-        ${navA('Agents', 0)}</div>`,
+        ${navB('Ninguna', 0)}</div>`,
       'El estado vacío de una sesión que sí existe dice dónde se activa. Es la diferencia entre «no hay nada» y «no me lo mandaron».'),
 
     fig('5 · El terminal', 'provisional · spike de KN-07 por SSH',
@@ -102,7 +104,7 @@ export const AB09 = artboard({
           </div>
           ${panel(`<div class="pad xs mut">Escribir exige autorizar este teléfono. El recuadro de la huella es del sistema, no de Kenai.</div>`, 'flat')}
         </div>
-        ${navA('Agents', 0)}</div>`,
+        ${navB('Ninguna', 0)}</div>`,
       'PROVISIONAL: no hay terminal en la app ni frame en el protocolo. Se dibuja para que el spike tenga una forma que confirmar o tirar, con la capa de teclas de Moshi y la escritura cerrada por defecto.'),
   ],
 });
@@ -111,12 +113,12 @@ export const AB09 = artboard({
 
 export const AB10 = artboard({
   title: 'Actividad, diagnóstico, licencias y galería',
-  kicker: 'KN-48 · dir. A · lo que cuelga de Ajustes y no se puede perder',
-  trade: 'Las cuatro pantallas que viven debajo de Ajustes y que hoy existen enteras: Actividad con su detalle, las pruebas de «¿No se conecta?», la página de licencias y la galería de estados de Koda. Se visten con el mismo panel, la misma fila y el mismo lenguaje de decisión; ninguna pierde nada.',
+  kicker: 'KN-48 · dir. B elegida · lo que cuelga de Ajustes y no se puede perder',
+  trade: 'Las cuatro pantallas que viven debajo de Ajustes y que hoy existen enteras: Actividad con su detalle, las pruebas de «¿No se conecta?», la página de licencias y la galería de estados de Koda. Se visten con el mismo panel, la misma fila y el mismo lenguaje de decisión; ninguna pierde nada. Actividad es uno de los cinco sitios del cajón (decisión 1).',
   cols: 3,
   figures: [
     fig('1 · Actividad', 'qué permitiste y qué denegaste',
-      `<div class="ph">${sb()}${hd('Actividad', { back: true })}
+      `<div class="ph">${sb()}${hd('Actividad', { menu: true })}
         <div class="body tight">
           ${sec('Hoy')}
           ${panel(`
@@ -131,16 +133,15 @@ export const AB10 = artboard({
           <div style="margin-top:auto">${pill('Borrar el historial', 'danger wide')}</div>
           <div class="xs faint" style="padding:0 4px">Se guarda solo en este teléfono y nunca se envía a ningún lado.</div>
         </div>
-        ${navA('Ajustes', 0)}</div>`,
-      'La frase nunca lleva el comando ni una ruta. El color del punto dice el resultado y la frase lo repite en palabras: el vencido se pinta gris porque no es una decisión.'),
+        ${navB('Ninguna', 0)}</div>`,
+      'La frase nunca lleva el comando ni una ruta. El color del punto dice el resultado y la frase lo repite en palabras: el vencido se pinta gris porque no es una decisión. Se llega por el cajón, así que la barra queda sin pestaña marcada.'),
 
     fig('2 · Actividad · detalle', 'quién pidió, cuándo y qué elegiste',
       `<div class="ph">${sb()}${hd('Detalle', { back: true })}
         <div class="body tight">
           ${panel(`<div class="pad" style="display:flex;flex-direction:column;gap:6px">
             <div class="xs mut">Qué te pidió</div><div class="sm">Ejecutar un comando en kenai</div>
-            <div class="xs mur" style="height:8px"></div>
-            <div class="spread"><span class="xs mut">Quién</span><span class="sm">Claude Code</span></div>
+            <div class="spread" style="margin-top:4px"><span class="xs mut">Quién</span><span class="sm">Claude Code</span></div>
             <div class="spread"><span class="xs mut">Proyecto</span><span class="sm">web</span></div>
             <div class="spread"><span class="xs mut">Cuándo</span><span class="sm mono">15:12</span></div>
             <div class="spread"><span class="xs mut">Qué elegiste</span><span class="chip go">Permitido</span></div>
@@ -148,7 +149,7 @@ export const AB10 = artboard({
           ${panel(`<div class="pad xs mut">Lo que el teléfono ya no guarda se escribe «desconocido»: no se deja un hueco ni se rellena con una suposición.</div>`, 'flat')}
           <div class="xs faint" style="padding:0 4px">Esta pantalla enseña el pedido, así que no se puede capturar.</div>
         </div>
-        ${navA('Ajustes', 0)}</div>`,
+        ${navB('Ninguna', 0)}</div>`,
       'Todo sale de lo que el teléfono guardó. Cada campo ausente dice «desconocido», y una decisión vencida se ve vencida, nunca como un permiso.'),
 
     fig('3 · ¿No se conecta?', 'cinco pruebas con su palabra y su arreglo',
@@ -160,7 +161,7 @@ export const AB10 = artboard({
           `)}
           <div style="display:flex;gap:8px">${pill('Volver a probar', 'sec', 'style="flex:1"')}${pill('Copiar informe', 'pri', 'style="flex:1"')}</div>
         </div>
-        ${navA('Ajustes', 0)}</div>`,
+        ${navB('Ninguna', 0)}</div>`,
       'La palabra dice lo que el color dice (OK, Problema, Sin probar) y cada prueba que falla explica qué probar. El informe que se copia no lleva secretos.'),
 
     fig('4 · Licencias', 'un proyecto abierto, contado como tal',
@@ -175,7 +176,7 @@ export const AB10 = artboard({
           `)}
           <div class="xs faint" style="padding:0 4px">Sin anuncios y sin analíticas.</div>
         </div>
-        ${navA('Ajustes', 0)}</div>`,
+        ${navB('Ninguna', 0)}</div>`,
       'Cada biblioteca con su identificador SPDX y el texto completo detrás de su fila. La tabla es una lista de paneles de una línea, no un volcado en mono.'),
 
     fig('5 · Galería', 'cada estado y cada cara de Koda',
@@ -187,8 +188,8 @@ export const AB10 = artboard({
           </div>
           <div class="xs faint" style="padding:0 4px">Las dos filas de Abitobots solo existen en una compilación de prueba: es donde hoy se llega a esas pantallas.</div>
         </div>
-        ${navA('Ajustes', 0)}</div>`,
-      'No se pierde: sigue siendo la pantalla de comprobación por ojo, y la puerta por la que hoy se alcanzan los Abitobots. El diseño propone sus sitios, pero no los esconde.'),
+        ${navB('Ninguna', 0)}</div>`,
+      'No se pierde: sigue siendo la pantalla de comprobación por ojo, y la puerta por la que hoy se alcanzan los Abitobots. El diseño les da su sitio (Hoy en el borde, Abitobots en el cajón), pero no los esconde.'),
   ],
 });
 
@@ -204,12 +205,12 @@ const pairPhone = () => `
     ${pill('Pegar el enlace', 'sec wide')}
     <div class="xs faint">Kenai para Android.</div>
   </div>
-  ${navA('Ninguna', 0)}</div>`;
+  ${navB('Ninguna', 0)}</div>`;
 
 export const AB11 = artboard({
   title: 'Conectar · emparejar, escanear y cuando no aparece',
-  kicker: 'KN-48 · dir. A · emparejar, pegar el enlace, QR y sus tres estados, y la computadora que no se encuentra',
-  trade: 'La primera pantalla de un teléfono nuevo y todo lo que la rodea: pegar el enlace, escanear, la confirmación de a quién te estás conectando y qué hacer cuando la computadora no aparece. Nada de esto cambia de sitio con la dirección A o B; solo cambia dónde está la barra.',
+  kicker: 'KN-48 · dir. B elegida · emparejar, pegar el enlace, QR y sus tres estados, y la computadora que no se encuentra',
+  trade: 'La primera pantalla de un teléfono nuevo y todo lo que la rodea: pegar el enlace, escanear, la confirmación de a quién te estás conectando y qué hacer cuando la computadora no aparece. Nada de esto cambia de sitio con la dirección elegida; lo único que cambia es la barra: pegada al borde, sin pestaña marcada mientras no hay computadora.',
   cols: 3,
   figures: [
     fig('1 · Emparejar', 'una sola acción principal',
@@ -245,13 +246,13 @@ export const AB11 = artboard({
           <div style="font:600 16px/22px">¿Emparejar con kenai.local?</div>
           <div class="sm mut">192.168.1.20:47821 en tu red. Empareja solo con una computadora que sea tuya.</div>
           <div class="xs" style="color:var(--sun)">Esto reemplaza la computadora a la que estás conectado ahora.</div>
-          <div class="dec"><span class="b no">Cancelar</span><span class="b yes">Emparejar</span></div>
+          ${dec('Emparejar', 'Cancelar')}
         </div>
-        ${navA('Ninguna', 0)}</div>`,
-      'El enlace se pega en una hoja, no en un campo sobre la pantalla. Antes de emparejar se ve el nombre y la dirección, y se avisa si reemplaza a otra computadora.'),
+        ${navB('Ninguna', 0)}</div>`,
+      'El enlace se pega en una hoja, no en un campo sobre la pantalla. Antes de emparejar se ve el nombre y la dirección, y se avisa si reemplaza a otra computadora. La decisión vive en el pie de la hoja: el mismo sitio, a la misma altura, que en el resto.'),
 
     fig('5 · No se encuentra', 'el diagnóstico empieza aquí',
-      `<div class="ph">${sb()}${hd('Inicio', {})}
+      `<div class="ph">${sb()}${hd('Inicio', { menu: true })}
         <div class="body">
           <div class="stack" style="align-items:center;gap:8px;padding:24px 8px;text-align:center">
             ${koda(96, 'var(--red)')}
@@ -262,19 +263,21 @@ export const AB11 = artboard({
           </div>
           ${panel(`<div class="row"><span class="grow sm">¿No se conecta?</span>${icon.chev(18)}</div>`)}
         </div>
-        ${navA('Inicio', 0)}</div>`,
+        ${navB('Inicio', 0)}</div>`,
       'Los dos caminos de siempre (volver a emparejar, escribir la dirección) y el diagnóstico a un toque. Se dice qué comprobar en la computadora sin mandar a nadie a otro menú.'),
   ],
 });
 
 /* ------------------------------------------------------------------ artboard 12 */
 
+/* The widget rows carry the state as a WORD, not only as a dot (R2-003): the same words the app uses
+   (state_working, abitobots_ring_waiting, state_ready in i18n/app-strings.es.json). */
 const widgetGlance = () => `
 <div style="background:var(--hero);border-radius:26px;padding:14px;display:flex;flex-direction:column;gap:8px;border:1px solid var(--line)">
   <div class="spread">${koda(24, 'var(--live)')}<span class="grow xs mut">3/8</span><span class="badge">2</span></div>
-  ${[['CC', 'Claude Code', 'var(--sun)'], ['G', 'Gemini CLI', 'var(--live)'], ['CX', 'Codex', 'var(--go)']].map(([m, n, c], i) => `
+  ${[['CC', 'Claude Code', 'var(--live)', 'Trabajando'], ['G', 'Gemini CLI', 'var(--sun)', 'Esperando'], ['CX', 'Codex', 'var(--go)', 'Listo']].map(([m, n, c, w], i) => `
     ${i ? '<div class="sep" style="background:rgba(255,255,255,.08)"></div>' : ''}
-    <div class="spread" style="gap:8px">${seal(m, { size: 22, css: 'var(--sec)', label: n })}<span class="grow ell" style="font:600 12px/16px">${n}</span>${dot(c)}</div>`).join('')}
+    <div class="spread" style="gap:8px">${seal(m, { size: 22, css: 'var(--sec)', label: n })}<span class="grow ell" style="font:600 12px/16px">${n}</span><span class="xs" style="color:${c}">${w}</span>${dot(c)}</div>`).join('')}
   <div class="spread"><span class="chip ink" style="min-height:32px">Revisar</span><span class="xs faint">3 hoy · aprox.</span></div>
 </div>`;
 
@@ -289,17 +292,17 @@ const widgetUsage = (big = false) => `
 
 export const AB12 = artboard({
   title: 'Widgets y la burbuja de Koda',
-  kicker: 'KN-48 · dir. A · los tres widgets que hay y el círculo que se queda (KN-46)',
-  trade: 'Los widgets no se tocan de sitio: siguen siendo superficies de Android y aquí solo se visten con el tema de Kenai y con el lenguaje nuevo (contador con globito, estado con palabra además de color, «desconocido» en vez de 0 %). La burbuja de Koda se conserva tal como quedó en KN-46: una sola burbuja con el total, su lista y una tarjeta por pendiente, y allí el ✓ no decide: abre la app.',
+  kicker: 'KN-48 · dir. B elegida · los tres widgets que hay y el círculo que se queda (KN-46)',
+  trade: 'Los widgets no se tocan de sitio: siguen siendo superficies de Android y aquí solo se visten con el tema de Kenai y con el lenguaje nuevo (contador con globito, estado <b>en palabra</b> además de color, «desconocido» en vez de 0 %). La burbuja de Koda se conserva tal como quedó en KN-46: una sola burbuja con el total, su lista y una tarjeta por pendiente, y allí el botón verde no decide: abre la app. Denegar sí se puede desde la burbuja (decisión 8).',
   cols: 3,
   figures: [
-    fig('1 · «Sesiones y actividad»', 'el widget completo, con el globito',
+    fig('1 · «Sesiones y actividad»', 'cada fila con su estado en palabra y su punto',
       `<div class="ph" style="background:linear-gradient(160deg,#20303c,#0b1116 60%);padding:24px;justify-content:flex-start;gap:14px">
         <div class="spread"><span class="xs" style="color:rgba(255,255,255,.6)">9:41</span><span class="xs" style="color:rgba(255,255,255,.45)">miércoles 9</span></div>
         ${widgetGlance()}
         <div class="xs" style="color:rgba(255,255,255,.45);text-align:center">El panel del lanzador es de Android: aquí se aproxima.</div>
       </div>`,
-      'Conserva lo que el widget hace hoy: las filas de agentes con su estado, el contador de espera, «3/8» cuando la computadora lo manda y el botón «Revisar». El estado se dice también con palabra, no solo con el punto.'),
+      'Conserva lo que el widget hace hoy: las filas de agentes con su estado, el contador de espera, «3/8» cuando la computadora lo manda y el botón «Revisar». El estado se dice con palabra («Trabajando», «Esperando», «Listo») y con el punto, no solo con el punto: así lo lee también quien no distingue el color (aviso R2-003).'),
 
     fig('2 · «Uso del plan»', 'porcentaje exacto, o «desconocido»',
       `<div class="ph" style="background:linear-gradient(160deg,#2a2431,#0b1116 60%);padding:24px;justify-content:flex-start;gap:14px">
@@ -325,7 +328,7 @@ export const AB12 = artboard({
       </div>`,
       'El círculo sigue existiendo y sigue necesitando «Mostrar sobre otras apps»; sin el permiso no se dibuja y los pedidos llegan igual por la notificación. La isla que se quitó en KN-46 no vuelve.'),
 
-    fig('4 · La tarjeta del círculo', 'aquí el ✓ no decide: abre la app',
+    fig('4 · La tarjeta del círculo', 'denegar resuelve aquí; permitir abre la app',
       `<div class="ph" style="padding:0">
         <div class="wall">
           <div style="position:absolute;right:10px;top:120px;width:300px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-panel);padding:12px;display:flex;flex-direction:column;gap:8px">
@@ -334,12 +337,12 @@ export const AB12 = artboard({
             <div class="spread" style="gap:8px">${seal('G', { size: 24, label: 'Gemini CLI' })}<span class="grow xs">Pregunta · Gemini CLI</span></div>
             <div class="sep"></div>
             <div class="xs mut">Claude Code quiere ejecutar un comando en kenai.</div>
-            <div class="dec compact"><span class="b no">${icon.x(15)}Denegar</span><span class="b yes">${icon.check(15)}Abrir</span></div>
-            <div class="xs faint">Denegar resuelve aquí. Abrir lleva a la tarjeta de la app, que es la que decide.</div>
+            ${dec('Abrir', 'Denegar')}
+            <div class="xs faint">Denegar resuelve aquí y no concede nada. Abrir lleva a la tarjeta de la app, que es la que decide.</div>
           </div>
           <div class="circle" style="top:76px">${koda(34, 'var(--sun)')}<span class="badge">2</span></div>
         </div>
       </div>`,
-      'La burbuja deniega en el sitio (no concede nada) y para permitir abre la app: el overlay no puede mostrar la huella del sistema ni garantizar que viste el comando entero. Es KN-04 S10 y KN-45, y no se cambia aquí.'),
+      'La burbuja deniega en el sitio (decisión 8: no concede nada, así que el overlay puede hacerlo) y para permitir abre la app: el overlay no puede mostrar la huella del sistema ni garantizar que viste el comando entero. Es KN-04 S10 y KN-45, y no se cambia aquí. Denegar sigue rojo y el botón que abre la app, verde.'),
   ],
 });
