@@ -53,11 +53,19 @@ object ChatHeader {
 data class ChatHeaderPlan(val action: ChatHeaderAction, val actionEnabled: Boolean, val modelPill: Boolean)
 
 /**
- * Whose words the Chat uses when nothing answers (KN-01 AC-2). The engine is named once the phone holds its
- * conversations and can read them; a desktop of 0.1, which never sent a list, keeps the words it always had.
+ * Whose words the Chat uses when nothing answers (KN-01 AC-2, KN-47 S1-S3). «Tu motor no responde» is true only of the
+ * link that carried the engine being down while the phone still holds its conversations to read; with the link up the
+ * cause is whichever of chat off or no model allowed [ChatTab.state] names, whatever the cache holds, and a desktop of
+ * 0.1, which never sent a list, keeps the words it always had. Exhaustive on purpose, like [ChatHeader.plan]: a new state
+ * has to say whose words it uses instead of inheriting the engine's by accident, which is the bug this rule replaces.
  */
 object ChatOffline {
-    fun saysEngineDown(hasConversations: Boolean): Boolean = hasConversations
+    fun saysEngineDown(state: ChatTabState, hasConversations: Boolean): Boolean = when (state) {
+        // The one row where a cached list means the engine we had is not answering. Chat off and no model allowed are the
+        // computer's own settings and are said with the state's words, not with the engine's.
+        ChatTabState.NOT_CONNECTED -> hasConversations
+        ChatTabState.NOT_PAIRED, ChatTabState.CHAT_OFF, ChatTabState.NO_MODELS, ChatTabState.READY -> false
+    }
 }
 
 object ChatTab {

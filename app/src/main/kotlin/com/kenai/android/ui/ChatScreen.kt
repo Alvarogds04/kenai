@@ -269,7 +269,9 @@ fun ChatScreen(model: AppModel, onHome: () -> Unit, onSettings: () -> Unit) {
     }
 
     val tabState = model.chatTabState
-    val engineDown = ChatOffline.saysEngineDown(model.chatHasConversations)
+    // KN-47: the state, not the phone's cache, decides whose words the reason above a cached conversation uses, so a stale
+    // list cannot blame the engine while the link is up.
+    val engineDown = ChatOffline.saysEngineDown(tabState, model.chatHasConversations)
     // The header's shape, decided once for every state of this screen (behaviour-tested in ChatTabTest).
     val headerPlan = ChatHeader.plan(tabState, model.chatHasConversations, messages.isNotEmpty())
     // Nothing to chat with and nothing to read: say why, calmly, with the one thing to do about it. With the engine's
