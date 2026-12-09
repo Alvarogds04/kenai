@@ -40,7 +40,7 @@ class ThemeTest {
         assertTrue("sheets", src("ui/Sheets.kt").contains("AlwaysDark {"))
         assertTrue("hero", src("ui/DesignSystem.kt").contains("AlwaysDark {"))
         assertTrue("scan", src("ui/ScanScreen.kt").contains("AlwaysDark {"))
-        assertTrue("island", src("ui/IslandOverlay.kt").contains("LocalTokens provides Tokens.DARK"))
+        assertTrue("the bubble is drawn always dark too", src("ui/CircleOverlay.kt").contains("LocalTokens provides Tokens.DARK"))
         assertTrue("a red label on a dark pill uses the dark red", src("ui/DesignSystem.kt").contains("onDark -> Tokens.DARK.danger"))
     }
 

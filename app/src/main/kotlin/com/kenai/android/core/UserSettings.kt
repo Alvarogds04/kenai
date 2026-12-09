@@ -100,11 +100,11 @@ object StatusPolicy {
      * (previous == null), so sessions that ended long ago stay quiet.
      *
      * - The switch "when an agent finishes or fails" governs finished / failed / rate limited.
-     * - Quiet hours silence those too (no sound, no pill) but the notice stays in the shade.
+     * - Quiet hours silence those too (no sound) but the notice stays in the shade.
      *   A question is never silenced: like a permission request it needs the user.
-     * - Inside Kenai the screen already shows everything: no notification, no pill. The sound stays.
-     * - The notification is always posted quietly (shade only): the sound is Kenai's own and the pill
-     *   is the on-screen alert, so nothing overlaps or rings twice.
+     * - Inside Kenai the screen already shows everything: no notification, no circle. The sound stays.
+     * - The notification is always posted quietly (shade only): the sound is Kenai's own and Koda's circle
+     *   carries the pendings on screen, so nothing overlaps or rings twice.
      */
     fun announce(previous: BotState?, now: BotState, s: UserSettings, minuteOfDay: Int, appInForeground: Boolean): Announce {
         if (previous == null || previous == now) return Announce.NONE

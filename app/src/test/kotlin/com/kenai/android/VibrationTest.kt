@@ -28,8 +28,18 @@ class VibrationTest {
         assertFalse(VibratePolicy.onArrival(Arrival.APPROVAL, on, ApprovalAlert.HEADS_UP, alreadyBuzzed = false))
     }
 
-    @Test fun anApprovalShownByTheIslandBuzzes() {
-        // The quiet channel does not vibrate, so the phone does it.
+    @Test fun theLoudApprovalsChannelIsWhatBuzzesForARequest() {
+        // The island used to be the surface that showed a request, and this case said that one buzzes; it is gone (KN-46), so a
+        // request always goes out on the loud channel and the buzz is that channel's own: the phone adds nothing on top of it.
+        val n = File("src/main/kotlin/com/kenai/android/app/Notifications.kt").readText()
+        val loud = n.substringAfter("NotificationChannel(CH_APPROVAL,").substringBefore("// No bundled sound")
+        assertTrue(loud.contains("NotificationManager.IMPORTANCE_HIGH"))
+        assertTrue(loud.contains("enableVibration(true)"))
+        assertTrue(loud.contains("vibrationPattern = longArrayOf(0, 500, 150, 500)"))
+        // And that is the channel a request gets: the quiet one is only for an alert nobody asks for any more.
+        assertTrue(n.contains("if (alert == OverlayPolicy.ApprovalAlert.QUIET) CH_APPROVAL_QUIET else CH_APPROVAL"))
+        assertFalse(VibratePolicy.onArrival(Arrival.APPROVAL, on, ApprovalAlert.HEADS_UP, alreadyBuzzed = false))
+        // The quiet value still buzzes from the phone when it is asked for, which is what the island's case tested.
         assertTrue(VibratePolicy.onArrival(Arrival.APPROVAL, on, ApprovalAlert.QUIET, alreadyBuzzed = false))
     }
 

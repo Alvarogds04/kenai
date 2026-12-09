@@ -6,6 +6,7 @@ import com.kenai.android.core.OutcomeKind
 import com.kenai.android.link.ApprovalRequest
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -256,6 +257,30 @@ class DecisionOutcomeTest {
         m.refusedButPending("fpB")
         assertEquals(OutcomeKind.ALLOWED, m.current!!.kind)
         assertEquals("fpA", m.current!!.fingerprint)
+    }
+
+    // KN-45 L4 (verifier D1): what the model asks before a second Allow claims a request the link no longer offers.
+    @Test fun aDecisionIsInFlightUntilTheComputerSettlesIt() {
+        val m = machine()
+        assertFalse("nothing decided yet", m.isInFlight("fpA"))
+        m.decided(a, allow = true, nowMs = 1_000, wallMs = 50_000, expiresAtWallMs = null)
+        assertTrue("sent and not resolved", m.isInFlight("fpA"))
+        assertFalse("another request is not this one", m.isInFlight("fpB"))
+        m.dismiss() // «Cerrar» on the result hides it; the decision is still on its way.
+        assertTrue("a hidden result is still in flight", m.isInFlight("fpA"))
+        m.resolved("fpA", shown = a, nowMs = 1_400, wallMs = 50_400, expiresAtWallMs = null)
+        assertFalse("confirmed by the computer", m.isInFlight("fpA"))
+    }
+
+    @Test fun aFailedSendOrARefusalThatLeavesTheRequestOpenCanBeDecidedAgain() {
+        val failed = machine()
+        failed.decided(a, allow = true, nowMs = 1_000, wallMs = 50_000, expiresAtWallMs = null)
+        failed.sendFailed("fpA")
+        assertFalse("«No se pudo enviar» asks for another try", failed.isInFlight("fpA"))
+        val refused = machine()
+        refused.decided(a, allow = true, nowMs = 1_000, wallMs = 50_000, expiresAtWallMs = null)
+        refused.refusedButPending("fpA")
+        assertFalse("the request is back and answerable", refused.isInFlight("fpA"))
     }
 
     @Test fun eachResultHasItsKodaPoseAndRoleColour() {

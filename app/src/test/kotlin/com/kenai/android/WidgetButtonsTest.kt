@@ -229,7 +229,7 @@ class WidgetButtonsTest {
         // Hidden until something waits, so the calm card is not a card with an empty button.
         assertEquals("gone", button.getAttribute("android:visibility"))
         val src = read(main + "app/GlanceWidget.kt")
-        for (word in listOf("PendingLaunch", "launch.request", "ActionReceiver", "approve", "Allow", "Deny", "decide", "BiometricGate", "putExtra")) {
+        for (word in listOf("PendingLaunch", "launch.request", "ActionReceiver", "approve", "Allow", "Deny", "decide", "AllowGate", "putExtra")) {
             assertFalse("GlanceWidget uses $word", src.contains(word, ignoreCase = word != "Allow" && word != "Deny"))
         }
     }
@@ -238,7 +238,7 @@ class WidgetButtonsTest {
 
     @Test fun everyButtonOpensAScreenOfTheClosedListAndNothingElse() {
         val src = read(main + "app/CharacterBigWidget.kt")
-        for (word in listOf("PendingLaunch", "launch.request", "ActionReceiver", "approve", "Allow", "Deny", "decide", "send", "BiometricGate", "putExtra")) {
+        for (word in listOf("PendingLaunch", "launch.request", "ActionReceiver", "approve", "Allow", "Deny", "decide", "send", "AllowGate", "putExtra")) {
             assertFalse("CharacterBigWidget uses $word", src.contains(word, ignoreCase = word != "send" && word != "Allow" && word != "Deny"))
         }
         // Every screen a button names is on the list.

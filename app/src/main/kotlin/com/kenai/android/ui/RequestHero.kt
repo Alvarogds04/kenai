@@ -65,8 +65,8 @@ import kotlinx.coroutines.delay
  * Inicio's hero while a request waits (kenai-0.1 S9, «1 · Decidí en un toque»; L21 «a»): the dark hero with a sun wash, the
  * strip on top, Koda waiting in the agent's light, who and what ("Quiere ejecutar un comando en kenai"), how long it is still
  * offered, the exact command in full, the risk line, and Denegar / Permitir. Home hides from screenshots while this shows
- * ([com.kenai.android.core.SecureScreens]). Allow goes to the lock prompt ([onAllow]); Deny needs nothing. Taps in the first
- * 600 ms are ignored, as on the sheet. A command the computer cut is said, and Allow is not offered here.
+ * ([com.kenai.android.core.SecureScreens]). Allow needs the phone unlocked and nothing else ([onAllow]); Deny needs nothing. Taps
+ * in the first 600 ms are ignored, as on the sheet. A command the computer cut is said, and Allow is not offered here.
  */
 @Composable
 fun RequestHero(model: AppModel, r: ApprovalRequest, strip: @Composable () -> Unit, onAllow: (ApprovalRequest) -> Unit) {
@@ -174,7 +174,8 @@ fun RequestHero(model: AppModel, r: ApprovalRequest, strip: @Composable () -> Un
                 if (canAllow) {
                     PillButton(
                         stringResource(R.string.action_allow), { onAllow(r) }, Modifier.weight(1f), PillKind.GO, enabled = armed, onDark = true,
-                        icon = { KenaiIcon(IconKind.FINGERPRINT, tint = Color(KodaRole.ON_ROLE), size = 18.dp) },
+                        // KN-45: no fingerprint is asked, so the lock is what this says — the phone unlocked, as on the sheet.
+                        icon = { KenaiIcon(IconKind.LOCK, tint = Color(KodaRole.ON_ROLE), size = 18.dp) },
                     )
                 }
             }

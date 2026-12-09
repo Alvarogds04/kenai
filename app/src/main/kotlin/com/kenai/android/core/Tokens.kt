@@ -2,14 +2,15 @@ package com.kenai.android.core
 
 /**
  * The design tokens as plain numbers, so a test can check contrast and the scale without Compose. There is a dark and a
- * light set; the app follows the system's dark/light mode (Theme.kt). The always-dark surfaces are [IslandSurface].
+ * light set; the app follows the system's dark/light mode (Theme.kt). The always-dark surfaces keep the palette the island
+ * left behind, [IslandSurface] — the palette's name stays with the palette (KN-46 D6).
  *
  * Louis Raillé's Kenai, its state colours and the pill colours are not here and are not changed.
  */
 data class Tokens(
     /** The screen. */
     val bg: Long,
-    /** Island panels and cards. */
+    /** Panels and cards on the always-dark palette, [IslandSurface]. */
     val panel: Long,
     /** Rows inside a panel, chips, the selected tab. */
     val panel2: Long,
@@ -52,7 +53,7 @@ data class Tokens(
     }
 }
 
-/** The black surfaces, dark in both themes: the hero panel on Home, the sheets, the scan screen and the island over other apps. */
+/** The black surfaces, dark in both themes: the hero panel on Home, the sheets, the scan screen and Koda's bubble over other apps. */
 object IslandSurface {
     const val BLACK = 0xFF000000L
     const val PANEL = 0xFF141518L
@@ -139,7 +140,7 @@ object ChatType {
     val ALL = listOf(BODY, CODE)
 }
 
-/** Motion constants shared with the PC (see core/IslandMotion.kt for the springs). */
+/** Motion constants shared with the PC: the span a retracting panel takes, and the fade that replaces it when animations are off. */
 object MotionSpec {
     const val RETRACT_MS = 340
     /** With "remove animations" on, a spring or a slide becomes this fade. */

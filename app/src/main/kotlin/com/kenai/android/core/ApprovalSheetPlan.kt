@@ -8,7 +8,7 @@ import com.kenai.android.link.ApprovalRequest
  * the next request, or from the "Review request" button on Home.
  */
 object ApprovalSheetPlan {
-    /** Taps in the first moments are ignored: the sheet must not catch a tap meant for what was under it. Same as the island's. */
+    /** Taps in the first moments are ignored: the sheet must not catch a tap meant for what was under it. Same as the bubble's ([OverlayPolicy.TAP_GUARD_MS]). */
     const val GUARD_MS = 600L
 
     /** The command box scrolls past this height instead of cutting the text: the whole command that was sent is always readable. */

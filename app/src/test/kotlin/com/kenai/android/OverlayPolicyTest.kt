@@ -3,19 +3,14 @@ package com.kenai.android
 import com.kenai.android.core.OverlayChoice
 import com.kenai.android.core.OverlayPolicy
 import com.kenai.android.core.WishStore
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OverlayPolicyTest {
-    @Test fun onlyShownWhenWantedPermittedAndYouAreElsewhere() {
-        assertTrue(OverlayPolicy.shouldShow(enabled = true, permitted = true, appInForeground = false))
-        assertFalse(OverlayPolicy.shouldShow(enabled = false, permitted = true, appInForeground = false))
-        assertFalse(OverlayPolicy.shouldShow(enabled = true, permitted = false, appInForeground = false))
-        assertFalse(OverlayPolicy.shouldShow(enabled = true, permitted = true, appInForeground = true))
-    }
-
     @Test fun theReasonItStaysAwayIsNamed() {
         assertEquals("switch is off", OverlayPolicy.blocker(false, true, false))
         assertTrue(OverlayPolicy.blocker(true, false, false)!!.contains("not allowed"))
@@ -56,19 +51,34 @@ class OverlayPolicyTest {
         assertFalse(OverlayChoice(disk).active(permitted = true))
     }
 
-    @Test fun withThePillOnScreenTheNotificationIsQuiet() {
-        // Regression: the expanded pill and Android's heads-up notification overlapped at the top.
+    @Test fun theQuietSlotStaysAndOnlyAskingForItReachesIt() {
+        // KN-46 T4: the pill whose card used to quiet the notice is gone, so nothing on screen asks for QUIET any more — the
+        // bubble carries a count, never the request's text. The slot stays anyway (O1, and deleting it would change a channel
+        // the user can see in Android's own settings); what this pins is that passing pillShown = true is the only way to reach
+        // it, and that AppModel never does (NotificationOnlyTest pins that constant).
         assertEquals(OverlayPolicy.ApprovalAlert.QUIET, OverlayPolicy.approvalAlert(pillShown = true))
         assertEquals(OverlayPolicy.ApprovalAlert.HEADS_UP, OverlayPolicy.approvalAlert(pillShown = false))
     }
 
-    @Test fun theHeadsUpComesBackWhenThePillCannotShow() {
+    @Test fun theBlockerNamesEveryReasonTheBubbleStaysAway() {
+        // The bubble's gate on its own: a reason for each way it may not show, and nothing at all when it may.
         for ((enabled, permitted, foreground) in listOf(
             Triple(false, true, false), Triple(true, false, false), Triple(true, true, true),
         )) {
-            val pill = OverlayPolicy.shouldShow(enabled, permitted, foreground)
-            assertEquals(OverlayPolicy.ApprovalAlert.HEADS_UP, OverlayPolicy.approvalAlert(pill))
+            assertNotNull("$enabled/$permitted/$foreground says why", OverlayPolicy.blocker(enabled, permitted, foreground))
         }
+        assertEquals("and nothing when it may show", null, OverlayPolicy.blocker(true, true, false))
+    }
+
+    @Test fun theNoticeIsLoudAndThatIsNotTheBlockersDecision() {
+        // The alert does not read the blocker: AppModel always passes the constant false (KN-46 O1, option a; pinned in
+        // NotificationOnlyTest), so a bubble that stays away cannot silence the notice — and it is not the blocker that makes it
+        // loud either. The two checks are independent, and this says only what is asserted.
+        assertEquals(OverlayPolicy.ApprovalAlert.HEADS_UP, OverlayPolicy.approvalAlert(pillShown = false))
+        val policy = File("src/main/kotlin/com/kenai/android/core/OverlayPolicy.kt").readText()
+        val alert = policy.substringAfter("fun approvalAlert(").substringBefore("\n")
+        assertFalse("the alert reads one flag and never the blocker: $alert", alert.contains("blocker"))
+        assertFalse("nor whether the app is on screen: $alert", alert.contains("foreground"))
     }
 
     @Test fun aTapInTheFirstMomentsIsIgnored() {

@@ -150,10 +150,10 @@
     <string name="msg_rejected">La computadora rechazó este teléfono. Vuelve a emparejar.</string>
     <string name="msg_line_too_long">La computadora mandó algo que este teléfono no puede leer (un mensaje demasiado largo). Actualiza el motor en la computadora.</string>
     <string name="msg_link_error">Error en el enlace</string>
-    <string name="msg_need_lock">Configura un bloqueo de pantalla para aprobar desde el teléfono.</string>
-    <string name="approval_hint">Permitir en el teléfono pide tu huella o el bloqueo de pantalla. Denegar no.</string>
+    <string name="allow_needs_unlock">Desbloquea el teléfono para permitir.</string>
+    <string name="approval_hint">Para permitir, el teléfono tiene que estar desbloqueado. Denegar no.</string>
     <string name="overlay_title">Mostrar Kenai sobre otras apps</string>
-    <string name="overlay_hint">Una isla baja desde arriba de la pantalla mientras un agente trabaja, y después vuelve a subir.</string>
+    <string name="overlay_hint">El círculo de Koda sobre otras apps mientras algo te espera.</string>
     <string name="msg_overlay_permission">Permite “Mostrar sobre otras apps” para Kenai y después vuelve.</string>
     <string name="settings_title">Ajustes</string>
     <string name="settings_sound">Sonidos de Kenai</string>
@@ -161,9 +161,9 @@
     <string name="settings_vibrate">Vibrar</string>
     <string name="settings_vibrate_hint">Una vibración corta cuando llega un pedido o una pregunta, incluso en horas de silencio.</string>
     <string name="notify_done">Cuando un agente termina o falla</string>
-    <string name="notify_done_hint">Un aviso discreto en el panel de notificaciones, y la píldora si está activada. Los pedidos de permiso y las preguntas siempre te avisan.</string>
+    <string name="notify_done_hint">Un aviso discreto en el panel de notificaciones. Los pedidos de permiso y las preguntas siempre te avisan.</string>
     <string name="quiet_hours">Horas de silencio</string>
-    <string name="quiet_hint">Sin sonido ni píldora cuando un agente termina o falla. Los pedidos y las preguntas siguen llegando.</string>
+    <string name="quiet_hint">Sin sonido cuando un agente termina o falla. Los pedidos y las preguntas siguen llegando.</string>
     <string name="quiet_from">Desde</string>
     <string name="quiet_to">Hasta</string>
     <string name="history_title">Actividad</string>
@@ -185,7 +185,6 @@
     <string name="notif_question">Tiene una pregunta</string>
     <string name="notif_ratelimit">Llegó a un límite de uso</string>
     <string name="island_answer_on_pc">Toca para abrir Kenai, o responde en tu computadora</string>
-    <string name="island_answer_here">Toca para responder</string>
     <string name="state_ready">Listo</string>
     <string name="state_working">Trabajando</string>
     <string name="state_thinking">Pensando</string>
@@ -207,7 +206,7 @@
     <string name="agent_kind">Agente</string>
     <string name="link_pair">Emparejar con tu computadora</string>
     <string name="link_approval">Revisar el pedido</string>
-    <string name="overlay_missing">Permite “Mostrar sobre otras apps” para que aparezca la isla.</string>
+    <string name="overlay_missing">Permite “Mostrar sobre otras apps” para que aparezca el círculo de Koda.</string>
     <string name="overlay_allow">Permitir</string>
     <string name="settings_section_computer">Computadora</string>
     <string name="settings_section_sound">Sonido</string>
@@ -368,7 +367,7 @@
     <string name="home_offline_body">¿El teléfono está en el mismo Wi-Fi? ¿La computadora está despierta, con Koda abierto? Los pedidos te llegan apenas vuelva la conexión.</string>
     <string name="home_retry">Volver a probar</string>
     <string name="request_command">Comando exacto</string>
-    <string name="request_hint">Permitir pide tu huella. Denegar no.</string>
+    <string name="request_hint">Para permitir, el teléfono tiene que estar desbloqueado.</string>
     <string name="tab_home_waiting">%1$s, %2$d esperándote</string>
     <string name="confirm_title">Confirma que eres tú</string>
     <string name="confirm_command">Permitir que %1$s ejecute un comando en %2$s</string>

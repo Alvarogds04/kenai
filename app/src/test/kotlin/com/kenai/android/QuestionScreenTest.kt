@@ -72,18 +72,22 @@ class QuestionScreenTest {
         assertTrue(screen.contains("QuestionPresence.GONE"))
     }
 
-    @Test fun sendingGoesThroughTheLockWithItsOwnTitle() {
+    /**
+     * KN-45: «Responder» no longer opens a fingerprint prompt — the unlocked phone is the rule — but sending still goes through
+     * the activity, never from the screen, and a locked phone sends nothing.
+     */
+    @Test fun sendingGoesThroughTheUnlockedPhoneRuleWithNoPrompt() {
         assertFalse("the screen never talks to the link itself", screen.contains("model.answerQuestion"))
         assertTrue(screen.contains("IconKind.LOCK"))
         assertTrue(screen.contains("ApprovalSheetPlan.GUARD_MS"))
         assertTrue(screen.contains("enabled = armed && QuestionFlow.complete"))
         val send = main.substringAfter("private fun sendAnswer").substringBefore("/** Allow:")
-        assertTrue(send.indexOf("BiometricGate.confirm") in 0 until send.indexOf("model.answerQuestion"))
-        assertTrue(send.contains("if (confirming) return"))
-        assertTrue("«Confirma que eres tú»", send.contains("getString(R.string.confirm_title)"))
-        assertTrue("«Responder a <agent> en <computer>»", send.contains("R.string.confirm_answer"))
+        assertTrue(send.indexOf("AllowGate.mayDecide(allow = true, keyguardLocked = keyguardLocked())") in 0 until send.indexOf("model.answerQuestion"))
+        assertFalse("no prompt and no fingerprint", send.contains("BiometricGate"))
+        assertTrue("a locked phone keeps the question open", send.contains("R.string.allow_needs_unlock"))
+        assertFalse("the prompt's title and subtitle are not read any more", send.contains("R.string.confirm_title") || send.contains("R.string.confirm_answer"))
         assertFalse(send.contains("question_confirm_title"))
-        // After the lock: back to Home, which says «Respuesta enviada» (or that it could not be sent).
+        // After the rule: back to Home, which says «Respuesta enviada» (or that it could not be sent).
         assertTrue(send.contains("screen = Screen.HOME"))
         assertTrue(send.contains("R.string.question_sent") && send.contains("R.string.question_not_sent"))
     }

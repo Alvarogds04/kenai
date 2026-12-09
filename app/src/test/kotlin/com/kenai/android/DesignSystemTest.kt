@@ -47,7 +47,8 @@ class DesignSystemTest {
         assertTrue(system.contains("fun reducedMotion()") && system.contains("ANIMATOR_DURATION_SCALE"))
         assertTrue("the switch snaps", controls.contains("if (reduced) snap()"))
         assertTrue("the sheet only fades", src("ui/Sheets.kt").contains("if (reducedMotion()) fadeIn(tween(MotionSpec.REDUCED_MS))"))
-        assertTrue("the island jumps to its size", src("ui/IslandOverlay.kt").contains("if (reduced) { width.jump(w.toDouble())"))
+        val bubble = src("ui/CircleOverlay.kt")
+        assertTrue("the bubble asks the system too, and its pulse stops", bubble.contains("MotionSpec.isReduced(") && bubble.contains("CirclePlan.bubble(items, reduced)"))
     }
 
     @Test fun theBarGrowsWithTheFontInsteadOfCuttingItsLabels() {

@@ -70,7 +70,7 @@ class PendingLaunchTest {
         assertTrue("it is the only way the request reaches the app", m.contains(".app.LaunchActivity"))
     }
 
-    @Test fun ourNotificationsAndTheIslandGoThroughIt() {
+    @Test fun ourNotificationsGoThroughIt() {
         val n = File(main + "app/Notifications.kt").readText()
         assertTrue(n.contains("LaunchActivity::class.java"))
         // The only component that takes the fingerprint extra from the outside is the Deny receiver, which is not exported.
@@ -227,7 +227,7 @@ class PendingLaunchTest {
     // kenai-0.1 S9, T17 (L26): «Revisar el pedido» (notification, widget, tile) from any screen lands on Home with THAT request.
     @Test fun reviewingARequestFromOutsideAlwaysLandsOnHomeWithThatRequest() {
         val src = File(main + "MainActivity.kt").readText()
-        val review = src.substringAfter("if (!launch.allow) {").substringBefore("\n            return\n")
+        val review = src.substringAfter("private fun openRequestCard(").substringBefore("private fun openQuestion(")
         assertTrue("Home from every screen, not a sheet over Settings or Chat", review.contains("screen = Screen.HOME"))
         assertFalse("never only from the camera and a question", review.contains("if (screen == Screen.SCAN || screen == Screen.QUESTION) screen = Screen.HOME"))
         assertTrue("an open question is left", review.contains("questionPill = null"))
@@ -243,7 +243,7 @@ class PendingLaunchTest {
         // opens on Home and says so. Nothing is sent for it, and the allow is not kept for the next request either.
         val src = File(main + "MainActivity.kt").readText()
         val branch = src.substringAfter("val launch = model.launch.take() ?: return").substringBefore("private fun openQuestion(")
-        assertTrue("only a request still here reaches the prompt", branch.contains("request != null -> approve(request)"))
+        assertTrue("only a request still here reaches its card", branch.contains("request != null -> openRequestCard(fp)"))
         val gone = branch.substringAfter("else ->")
         assertTrue("Home, from whatever screen was open", gone.contains("screen = Screen.HOME"))
         assertFalse("nothing is decided for it", gone.contains("decide(") || gone.contains("approve("))

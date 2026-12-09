@@ -23,7 +23,6 @@ import com.kenai.android.core.Decision
 import com.kenai.android.core.DecisionLog
 import com.kenai.android.core.DetailOutcome
 import com.kenai.android.core.KeyValueStore
-import com.kenai.android.core.IslandPlan
 import com.kenai.android.core.OverlayChoice
 import com.kenai.android.core.StatusPolicy
 import com.kenai.android.core.UserSettings
@@ -40,7 +39,6 @@ import com.kenai.android.core.Refusal
 import com.kenai.android.core.Refusals
 import com.kenai.android.core.WishStore
 import com.kenai.android.core.Pills
-import com.kenai.android.ui.IslandOverlay
 import com.kenai.android.link.Protocol
 import com.kenai.android.link.ChatConversation
 import com.kenai.android.link.ChatModel
@@ -557,32 +555,22 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         override fun write(on: Boolean) { prefs.edit().putBoolean("overlay", on).commit() }
     })
 
-    /** The user's wish for the pill over other apps (off until they turn it on). Saved when they tap. */
+    /** The user's wish for Koda's bubble over other apps (off until they turn it on). Saved when they tap. */
     var overlayWished by mutableStateOf(choice.wished); private set
 
     /** The system permission "display over other apps", re-read when the app comes to the front. */
     var overlayPermission by mutableStateOf(false); private set
 
-    /** The app is on screen: it shows everything itself, so the pill stays away. */
+    /** The app is on screen: it shows everything itself, so the bubble stays away. */
     var inForeground = false
         set(value) {
             field = value
             if (value) {
-                overlay.hide()
                 notifier.cancelAllStatus()
             } else {
-                refreshIsland() // the user left the app: an agent at work shows on the island at once
+                refreshIsland() // the user left the app: a pending waiting for them shows in the bubble at once
             }
         }
-
-    private val overlay = IslandOverlay(
-        context, { android.os.SystemClock.elapsedRealtimeNanos() / 1e6 },
-        onAllow = { notifier.openAllow(it) },
-        onDeny = { decide(it, allow = false) },
-        onOpen = { notifier.openApp() },
-        // A question the phone holds opens on itself, through the same non-exported door as «Responder» (KN-04 live finding).
-        onAnswer = { notifier.openQuestion(it) },
-    )
 
     // Koda's circle (KN-12): Deny is the app's own path; Allow and answers only open Kenai, where the screen lock waits.
     private val circle = com.kenai.android.ui.CircleOverlay(
@@ -593,12 +581,13 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         onOpen = { notifier.openApp() },
     )
 
-    fun overlayPermitted() = overlay.permitted()
+    /** The switch's own question, asked of the bubble: it is the only window left that needs the permission (KN-46 D8). */
+    fun overlayPermitted() = circle.permitted()
 
     /** What the switch shows: wished and allowed by the system. */
     val overlayOn: Boolean get() = overlayWished && overlayPermission
 
-    fun refreshOverlayPermission() { overlayPermission = overlay.permitted() }
+    fun refreshOverlayPermission() { overlayPermission = circle.permitted() }
 
     /** The user tapped the switch: remember the choice right now (see [OverlayChoice]). */
     fun useOverlay(on: Boolean) {
@@ -610,16 +599,12 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
 
     private fun islandAllowed(): Boolean {
         val connected = mode != Mode.PAIRED || linkState == LinkState.CONNECTED
-        val why = OverlayPolicy.blocker(choice.wished, overlay.permitted(), inForeground)
+        val why = OverlayPolicy.blocker(choice.wished, circle.permitted(), inForeground)
             ?: if (!connected) "not connected to a computer" else null
-        if (why != null) Log.d("KenaiOverlay", "no island: $why")
+        if (why != null) Log.d("KenaiOverlay", "no bubble: $why")
         return why == null
     }
 
-    /**
-     * What the island shows right now (an agent at work, a question, a request), from the current
-     * sessions and requests. When it may not show at all it is removed completely.
-     */
     /** What the notification, the widget and the tile say right now. */
     fun glance(): com.kenai.android.core.Glance = com.kenai.android.core.GlanceBuilder.build(
         mode != Mode.NONE || isPaired, linkState, desktopName, sessions, approvals.size, this::agentName,
@@ -642,10 +627,10 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         GlanceTile.requestUpdate(context)
     }
 
+    /** What Koda's bubble shows right now, from the current pending requests and questions; with nothing to show it goes away. */
     private fun refreshIsland() {
         pushGlance()
         if (!islandAllowed()) {
-            overlay.hide()
             circle.hide()
             return
         }
@@ -654,12 +639,11 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
             approvals,
             questions,
         )
-        overlay.setActive(IslandPlan.active(sessions, approvals, allowed = true, this::agentName, questions = questions.map { it.pillId }.toSet()))
     }
 
     /**
-     * Allow was tapped on a notification before the link was back (the app had been closed): the
-     * desktop offers the request again as soon as it reconnects, and the biometric prompt opens then.
+     * A door was used on a notification before the link was back (the app had been closed): the desktop offers the request again as
+     * soon as it reconnects, and THAT REQUEST'S CARD opens then — the door never decides (KN-45 R1-001).
      */
     var wantAllow by mutableStateOf<String?>(null)
 
@@ -972,6 +956,10 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     /** True if the decision was sent (or applied to the demo). Allow is gated by the biometric prompt in the UI. */
     fun decide(fingerprint: String, allow: Boolean): Boolean {
         val request = approvals.firstOrNull { it.fingerprint == fingerprint }
+        // A second Allow for a decision still in flight is no decision at all (KN-45 L4, verifier D1): the card stays up until the computer
+        // confirms and the link no longer offers that request, so sending again would read as «nothing was sent» for an Allow that WAS sent.
+        // Nothing is sent, changed or shown; a failed send or an open refusal is not in flight, so Allow and «Volver a intentar» still go through.
+        if (allow && outcomes.isInFlight(fingerprint)) return false
         if (allow && request != null && !com.kenai.android.core.ApprovalSheetPlan.canAllowHere(request)) {
             // Whatever asked (a stale notification, a test): a command that was cut is never allowed from here. It stays pending.
             message = context.getString(R.string.approval_on_computer)
@@ -1016,7 +1004,6 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
         questions.forEach { expiry.remove(it.fingerprint)?.let { r -> main.removeCallbacks(r) } }
         questions = emptyList()
         sessions = withQuestions()
-        overlay.hide()
         circle.hide()
         expiry.values.forEach { main.removeCallbacks(it) }
         expiry.clear()
@@ -1148,7 +1135,7 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     }
 
     /**
-     * Takes [withQuestions] as the session list and announces what changed (sound, notice, island, counter). Both the computer's
+     * Takes [withQuestions] as the session list and announces what changed (sound, notice, bubble, counter). Both the computer's
      * `sessions` frame and a `question` frame come through here, so a question with no row of its own still reaches Home and the shade.
      */
     private fun announceSessions() {
@@ -1166,7 +1153,6 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
             if (a.sound && sound != null) sounds.play(sound)
             // A question's notice is this status notice (state «question»), so this one gate covers it too.
             if (a.notify && mayPost()) notifier.showStatus(s.pillId, name, s.state, s.statusText)
-            IslandPlan.flash(prev, s, settings, minute, islandAllowed(), this::agentName)?.let { overlay.flash(it) }
             // A question also arrives as this change (always, even without the `answers` capability): one buzz with onQuestion.
             if (VibratePolicy.questionArrived(prev, s.state)) buzzOnArrival(Arrival.QUESTION, s.pillId, null)
             // The agent moved on: the notice about the last state is stale.
@@ -1184,11 +1170,12 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
             showOutcome()
             // The same clock as the expiry below: offered again after a reconnection, it counts from now, as the removal does.
             arrivals = arrivals + (request.fingerprint to android.os.SystemClock.elapsedRealtime())
-            // One announcement only: the island if it can show, else the heads-up notification.
+            // One announcement only: the heads-up notification. Nothing draws a request card any more, so it is never quiet
+            // (KN-46 O1's reading of S3; the constant this passes is pinned by T3).
             refreshIsland()
-            val alert = OverlayPolicy.approvalAlert(overlay.isShowingRequest())
+            val alert = OverlayPolicy.approvalAlert(pillShown = false)
             if (mayPost()) notifier.showApproval(request, agentName(request.pillId), alert)
-            // The heads-up already vibrates; the island (quiet channel) does not, so the phone buzzes then.
+            // A heads-up already buzzes through its own channel, so the phone adds no second buzz.
             buzzOnArrival(Arrival.APPROVAL, request.pillId, request.fingerprint, alert)
             // Offered for 120 s from now, by this phone's clock (the notification times out then too).
             expiry.remove(request.fingerprint)?.let { main.removeCallbacks(it) }
@@ -1255,7 +1242,8 @@ class AppModel(private val context: Context) : LinkListener, ChatBackend.Listene
     fun questionFor(pillId: String): QuestionRequest? = questions.firstOrNull { it.pillId == pillId }
 
     /**
-     * Sends the picks; the lock check has already happened in the UI (BiometricGate). True if it was sent. What was
+     * Sends the picks; the UI has already applied the unlocked-phone rule (`core/AllowGate`, KN-45 S3: no fingerprint, no PIN — the
+     * phone unlocked is the whole gate). True if it was sent. What was
      * picked is not logged, not stored and not put in the history.
      *
      * The card stays until the computer settles the question — its own `approvalResolved`, or a refusal that says it is gone

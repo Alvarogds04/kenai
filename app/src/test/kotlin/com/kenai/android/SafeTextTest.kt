@@ -96,14 +96,13 @@ class SafeTextTest {
         val n = java.io.File(main + "app/Notifications.kt").readText()
         assertFalse(n.replace("SafeText.requestLabel(r.tool, r.command)", "").contains("r.command"))
         assertFalse(n.contains("setSubText(statusText"))
-        for (f in listOf("ui/HomePanel.kt", "ui/SessionScreen.kt", "ui/IslandOverlay.kt", "core/IslandPlan.kt", "core/Glance.kt", "ui/UsagePanel.kt")) {
+        for (f in listOf("ui/HomePanel.kt", "ui/SessionScreen.kt", "ui/CircleOverlay.kt", "core/Glance.kt", "ui/UsagePanel.kt")) {
             assertFalse("$f prints a command", java.io.File(main + f).readText().contains(".command"))
         }
-        // The only screen that prints it sits behind "Show exact command" (a deliberate tap).
+        // The only screen that prints it draws it always, on the Allow card (KN-45 R1-001); no toggle to tap first.
         val sheets = java.io.File(main + "ui/Sheets.kt").readText()
-        val reveal = sheets.substringAfter("if (showCommand) {")
-        assertTrue(reveal.contains("r.command"))
-        assertFalse(sheets.substringBefore("if (showCommand) {").contains("r.command"))
+        assertTrue(sheets.contains("r.command"))
+        assertFalse("no show exact command toggle", sheets.contains("showCommand"))
         // And the phone's own history keeps a label, not the command.
         assertTrue(java.io.File(main + "app/AppModel.kt").readText().contains("SafeText.requestLabel(request.tool, request.command)"))
     }
