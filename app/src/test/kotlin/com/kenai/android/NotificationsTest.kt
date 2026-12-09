@@ -95,7 +95,7 @@ class NotificationsTest {
         )
         assertTrue(approval.contains("R.string.action_deny"))
         assertTrue(approval.contains("R.string.action_review"))
-        // «Permitir» in the shade is the pill's and the tile's door: the app on this request's own prompt, never a decision.
+        // «Permitir» in the shade is only a door: the app on this request's own prompt, never a decision.
         assertTrue(approval.contains("R.string.action_allow"))
         assertTrue(approval.contains("open(r.fingerprint, true, id + 1)"))
         // Review opens the app on that request, the same way as a tap on the notification: never with allow = true.
@@ -113,7 +113,7 @@ class NotificationsTest {
 
     @Test fun aRequestThatArrivedCutNeverOffersAllow() {
         // A command the computer cut cannot be shown whole, so it is never allowed from the phone. The shade asks the same question
-        // as the sheet, the model and the island: one rule (ApprovalSheetPlan.canAllowHere), read by the notification's plan too.
+        // as the sheet, the model, Koda's bubble and the shade: one rule (ApprovalSheetPlan.canAllowHere), read by the notification's plan too.
         val cut = ApprovalRequest("agent_claude", "fp-1", "Bash", "x".repeat(500), 0L, truncated = true)
         assertEquals(
             "Deny and its review stay: the request is still the user's to refuse or to read",
@@ -174,10 +174,10 @@ class NotificationsTest {
         assertEquals("Responder", strings("src/main/res/values-es/strings.xml")["home_answer"])
     }
 
-    @Test fun theIslandOpensAQuestionThroughRespondersOwnDoorAndAnswersNothing() {
-        // Live finding: the island's question card opened a bare MainActivity, and its own line sent the user to the computer. It now
+    @Test fun theBubbleOpensAQuestionThroughRespondersOwnDoorAndAnswersNothing() {
+        // Live finding: Koda's question card opened a bare MainActivity, and its own line sent the user to the computer. It now
         // sends the very PendingIntent of «Responder»: the non-exported entry point, the pill id as its only extra, no decision.
-        assertTrue("a public door for the island", Regex("""fun openQuestion\(pillId: String\) \{""").containsMatchIn(n))
+        assertTrue("a public door for the bubble", Regex("""fun openQuestion\(pillId: String\) \{""").containsMatchIn(n))
         // Its whole body: it sends that question's own intent and nothing else — no decision, no answer.
         val sending = n.lines().map { it.trim() }.filter { it.contains("statusId(pillId)).send()") }
         assertEquals(

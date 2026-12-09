@@ -70,7 +70,7 @@ class PendingLaunchTest {
         assertTrue("it is the only way the request reaches the app", m.contains(".app.LaunchActivity"))
     }
 
-    @Test fun ourNotificationsAndTheIslandGoThroughIt() {
+    @Test fun ourNotificationsGoThroughIt() {
         val n = File(main + "app/Notifications.kt").readText()
         assertTrue(n.contains("LaunchActivity::class.java"))
         // The only component that takes the fingerprint extra from the outside is the Deny receiver, which is not exported.

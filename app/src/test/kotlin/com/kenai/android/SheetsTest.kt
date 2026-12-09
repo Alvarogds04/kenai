@@ -29,7 +29,7 @@ class SheetsTest {
         // Allow is drawn only under the check, and the notice is not behind a tap.
         assertTrue(sheets.substringAfter("val canAllow").substringBefore("PillKind.PRIMARY").contains("if (canAllow)"))
         assertFalse(sheets.substringAfter("approval_too_long").substringBefore("canAllow").contains("showCommand"))
-        // The same rule at every door: the sheet's callback, the model, the island and the shade (KN-04 T4). The notification's
+        // The same rule at every door: the sheet's callback, the model, Koda's bubble and the shade (KN-04 T4). The notification's
         // «Permitir» opens the app's own prompt and decides nothing in the shade, so a cut request is never allowed from there either.
         assertTrue(main.contains("ApprovalSheetPlan.canAllowHere(r)"))
         assertTrue(src("app/AppModel.kt").substringAfter("fun decide(fingerprint").substringBefore("link?.decide").contains("canAllowHere(request)"))

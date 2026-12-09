@@ -634,9 +634,12 @@ An approval request: the agent is about to run a command and the user must allow
 {"type":"approval","pillId":"agent_codex","fingerprint":"…64 hex…","tool":"Bash","command":"for f in $(git ls-files); do …","createdAt":1710000000000,"truncated":true}
 ```
 
-The desktop must also put the agent's session into the `approval` **state** in `sessions`, so the bubble and Home
-agree with the sheet. Sending the same approval again on the same connection is safe (the phone keeps the first
-arrival time); after a reconnect, pending approvals must be re-offered (§5).
+The desktop must also put the agent's session into the `approval` **state** in `sessions`, so Home and the widgets
+agree with the sheet. What feeds the phone's bubble is not `sessions`: it is built from the pending `approval` and
+`question` frames the phone holds (`PendingPlan.build(approvals, questions, …)` in the model), so each request reaches
+it as the frame itself; `sessions` is what fills Home's rows, the ongoing notice and the widgets. Sending the same
+approval again on the same connection is safe (the phone keeps the first arrival time); after a reconnect, pending
+approvals must be re-offered (§5).
 
 ---
 

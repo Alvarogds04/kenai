@@ -165,7 +165,8 @@ val BarClearance = 96.dp
 
 /**
  * Settings, a tab. Grouped, each group one panel: your computer (with Disconnect at the bottom, away
- * from the everyday switches), the island, sound, notices, more, and About (the notice crediting Coucou for Android).
+ * from the everyday switches), the display switches (the one that turns Koda's circle on), the chat's text
+ * size, sound, notices, more, and About (the notice crediting Coucou for Android).
  */
 @Composable
 fun SettingsScreen(model: AppModel, onHistory: () -> Unit, onGallery: () -> Unit, onOverlay: (Boolean) -> Unit, onDiagnostics: () -> Unit, onLicences: () -> Unit, onFinanzas: () -> Unit) {
