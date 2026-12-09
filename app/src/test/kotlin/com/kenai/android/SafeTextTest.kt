@@ -96,7 +96,7 @@ class SafeTextTest {
         val n = java.io.File(main + "app/Notifications.kt").readText()
         assertFalse(n.replace("SafeText.requestLabel(r.tool, r.command)", "").contains("r.command"))
         assertFalse(n.contains("setSubText(statusText"))
-        for (f in listOf("ui/HomePanel.kt", "ui/SessionScreen.kt", "ui/IslandOverlay.kt", "core/IslandPlan.kt", "core/Glance.kt", "ui/UsagePanel.kt")) {
+        for (f in listOf("ui/HomePanel.kt", "ui/SessionScreen.kt", "ui/IslandOverlay.kt", "core/Glance.kt", "ui/UsagePanel.kt")) {
             assertFalse("$f prints a command", java.io.File(main + f).readText().contains(".command"))
         }
         // The only screen that prints it draws it always, on the Allow card (KN-45 R1-001); no toggle to tap first.

@@ -1,6 +1,7 @@
 package com.kenai.android
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,8 +9,9 @@ import org.junit.Test
 /**
  * KN-46 T1 (S2, and the first half of S1): the island pill leaves the model, and every door that turns
  * Koda's bubble on — the manifest declaration, the permission door, the switch in Ajustes, and the read the
- * gate hangs off — has to survive it. Source guards, like `IslandOverlayTest`: the overlay windows only run
- * on a phone, so a JVM test can only read the files that build them.
+ * gate hangs off — has to survive it. T2 (S1) completes it: the pill's drawing and its logic leave the app,
+ * and what the bubble reads out of the same files stays. Source guards, like `IslandOverlayTest`: the overlay
+ * windows only run on a phone, so a JVM test can only read the files that build them.
  */
 class IslandRemovalTest {
     private val root = "src/main/kotlin/com/kenai/android/"
@@ -77,6 +79,48 @@ class IslandRemovalTest {
         assertTrue("and taken away when it may not show", refresh.contains("circle.hide()"))
         assertTrue("behind the shared gate", refresh.contains("!islandAllowed()"))
         assertTrue("so all pendings, questions included, can be drawn", refresh.contains("questions,"))
+    }
+
+    // ── S1, second half (T2): nothing draws the pill any more. ──────────────────────────────────────────
+
+    @Test fun nothingDrawsTheIslandPillAnyMore() {
+        // The one thing a JVM test can see is that the class that built the pill's window is not there to build it.
+        val drawing = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }
+            .filter { Regex("""\bclass IslandOverlay\b""").containsMatchIn(it.readText()) }.map { it.name }.toList()
+        assertEquals("no source draws the island over other apps", emptyList<String>(), drawing)
+        assertFalse("not even the file that keeps Koda's bubble", read(root + "ui/IslandOverlay.kt").contains("class IslandOverlay("))
+    }
+
+    @Test fun theFourFilesThatOnlyThePillReadAreGone() {
+        for (file in listOf("core/IslandPlan.kt", "core/IslandTimeline.kt", "core/IslandGeometry.kt", "core/IslandMotion.kt")) {
+            assertFalse("$file had no reader left outside the pill", File(root + file).exists())
+        }
+    }
+
+    @Test fun thePolicyLosesOnlyTheOneLineThePillAsked() {
+        val policy = read(root + "core/OverlayPolicy.kt")
+        assertFalse("shouldShow's only caller was IslandPlan.allowed", policy.contains("fun shouldShow"))
+    }
+
+    @Test fun theNoticeIsNeverQuietedByWhatNoLongerShowsTheRequest() {
+        // The pill was the card on screen that let the request be quiet (O1); the bubble carries a count, never the request.
+        assertTrue("the notice goes out loud", model.contains("approvalAlert(pillShown = false)"))
+        assertFalse("and nothing else on screen silences it", model.contains("pillShown = true"))
+    }
+
+    // ── PRESERVE: what the bubble and the notices read out of the files the pill took with it (D2). ──────
+
+    @Test fun theBubbleAndTheNoticesKeepEverythingThePillOnlyLookedLike() {
+        val policy = read(root + "core/OverlayPolicy.kt")
+        for (kept in listOf(
+            "enum class ApprovalAlert", "fun approvalAlert(", "fun blocker(",
+            "const val TAP_GUARD_MS", "fun tapAccepted(", "class OverlayChoice(", "interface WishStore",
+        )) assertTrue("$kept stays: the switch, the notices or the bubble still read it", policy.contains(kept))
+        val overlay = read(root + "ui/IslandOverlay.kt")
+        assertTrue("Koda's bubble is the one window left", overlay.contains("class CircleOverlay("))
+        assertTrue("its plan", read(root + "core/CirclePlan.kt").contains("object CirclePlan"))
+        assertTrue("and the pendings it draws", read(root + "core/PendingPlan.kt").contains("object PendingPlan"))
+        assertTrue("the bubble still reads the system permission itself", overlay.contains("fun permitted(): Boolean = Settings.canDrawOverlays(context)"))
     }
 
     @Test fun theSwitchItsPreferenceAndItsGateSurviveTheRemoval() {

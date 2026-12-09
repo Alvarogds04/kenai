@@ -37,7 +37,7 @@ class SheetsTest {
         assertTrue("Allow is the app's prompt, never a decision in the shade", notifications.contains("open(r.fingerprint, true, id + 1)"))
         assertTrue("and the shade asks the same question as the sheet", notifications.contains("NotificationPlan.approvalActions(r)"))
         assertTrue("the only decision in the notifications is Deny", notifications.contains("model.decide(fp, allow = false)") && !notifications.contains("allow = true"))
-        assertTrue(src("ui/IslandOverlay.kt").contains("if (s.canAllow)"))
+        assertTrue("and the bubble's own deny is a plan choice, not a new door", src("app/AppModel.kt").contains("onDeny = { decide(it, allow = false) }"))
     }
 
     @Test fun theCommandIsNeverCutByALineLimit() {

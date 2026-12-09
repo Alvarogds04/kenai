@@ -5,17 +5,11 @@ import com.kenai.android.core.OverlayPolicy
 import com.kenai.android.core.WishStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OverlayPolicyTest {
-    @Test fun onlyShownWhenWantedPermittedAndYouAreElsewhere() {
-        assertTrue(OverlayPolicy.shouldShow(enabled = true, permitted = true, appInForeground = false))
-        assertFalse(OverlayPolicy.shouldShow(enabled = false, permitted = true, appInForeground = false))
-        assertFalse(OverlayPolicy.shouldShow(enabled = true, permitted = false, appInForeground = false))
-        assertFalse(OverlayPolicy.shouldShow(enabled = true, permitted = true, appInForeground = true))
-    }
-
     @Test fun theReasonItStaysAwayIsNamed() {
         assertEquals("switch is off", OverlayPolicy.blocker(false, true, false))
         assertTrue(OverlayPolicy.blocker(true, false, false)!!.contains("not allowed"))
@@ -62,13 +56,16 @@ class OverlayPolicyTest {
         assertEquals(OverlayPolicy.ApprovalAlert.HEADS_UP, OverlayPolicy.approvalAlert(pillShown = false))
     }
 
-    @Test fun theHeadsUpComesBackWhenThePillCannotShow() {
+    @Test fun theHeadsUpComesBackWhenTheBubbleCannotShow() {
+        // The pill was the card on screen that could quiet the notice; with it gone nothing on screen draws the request,
+        // so every reason the bubble stays away leaves the notification loud (KN-46 O1, option a).
         for ((enabled, permitted, foreground) in listOf(
             Triple(false, true, false), Triple(true, false, false), Triple(true, true, true),
         )) {
-            val pill = OverlayPolicy.shouldShow(enabled, permitted, foreground)
-            assertEquals(OverlayPolicy.ApprovalAlert.HEADS_UP, OverlayPolicy.approvalAlert(pill))
+            assertNotNull("a bubble that cannot show says why", OverlayPolicy.blocker(enabled, permitted, foreground))
+            assertEquals(OverlayPolicy.ApprovalAlert.HEADS_UP, OverlayPolicy.approvalAlert(pillShown = false))
         }
+        assertEquals(null, OverlayPolicy.blocker(true, true, false))
     }
 
     @Test fun aTapInTheFirstMomentsIsIgnored() {
