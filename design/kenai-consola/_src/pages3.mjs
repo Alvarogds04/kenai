@@ -1,7 +1,7 @@
 // Artboards 09-12: Agents and a session, the rest of Ajustes, connecting, and the widgets plus Koda's circle.
 // Direction B is the design: the bar glued to the bottom edge, the drawer in the header for the other places,
 // the decision in the action bar at the edge, and the bubble that can still deny.
-import { icon, sb, hd, koda, seal, chip, dot, pill, sec, sep, panel, dec, navB, fig, artboard } from './ui.mjs';
+import { icon, sb, hd, koda, seal, chip, dot, pill, sec, sep, panel, dec, navB, fig, artboard, marcadaMark, tgt } from './ui.mjs';
 
 /* ------------------------------------------------------------------ artboard 09 */
 
@@ -333,16 +333,17 @@ export const AB12 = artboard({
         <div class="wall">
           <div style="position:absolute;right:10px;top:120px;width:300px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-panel);padding:12px;display:flex;flex-direction:column;gap:8px">
             <div class="spread"><span class="sm grow">Pendientes</span><span class="chip sun">2</span></div>
-            <div class="spread" style="gap:8px">${seal('CC', { size: 24, label: 'Claude Code' })}<span class="grow xs">Permiso · Claude Code</span><span class="clock">1:12</span></div>
-            <div class="spread" style="gap:8px">${seal('G', { size: 24, label: 'Gemini CLI' })}<span class="grow xs">Pregunta · Gemini CLI</span></div>
+            <div class="spread pend on" style="gap:6px;padding:4px 6px;border-radius:10px">${seal('CC', { size: 24, label: 'Claude Code' })}<span class="grow xs ell">Permiso · Claude Code</span>${marcadaMark()}<span class="clock">1:12</span></div>
+            <div class="spread pend" style="gap:8px;padding:4px 6px;border-radius:10px">${seal('G', { size: 24, label: 'Gemini CLI' })}<span class="grow xs ell">Pregunta · Gemini CLI</span></div>
             <div class="sep"></div>
             <div class="xs mut">Claude Code quiere ejecutar un comando en kenai.</div>
+            ${tgt('Permiso · Claude Code')}
             ${dec('Abrir', 'Denegar')}
             <div class="xs faint">Denegar resuelve aquí y no concede nada. Abrir lleva a la tarjeta de la app, que es la que decide.</div>
           </div>
           <div class="circle" style="top:76px">${koda(34, 'var(--sun)')}<span class="badge">2</span></div>
         </div>
       </div>`,
-      'La burbuja deniega en el sitio (decisión 8: no concede nada, así que el overlay puede hacerlo) y para permitir abre la app: el overlay no puede mostrar la huella del sistema ni garantizar que viste el comando entero. Es KN-04 S10 y KN-45, y no se cambia aquí. Denegar sigue rojo y el botón que abre la app, verde.'),
+      'La burbuja deniega en el sitio (decisión 8: no concede nada, así que el overlay puede hacerlo) y para permitir abre la app: el overlay no puede mostrar la huella del sistema ni garantizar que viste el comando entero. Es KN-04 S10 y KN-45, y no se cambia aquí. Denegar sigue rojo y el botón que abre la app, verde. Con dos pedidos, la lista lleva <b>uno marcado</b> (anillo y marca, no solo color) y la tarjeta <b>dice su título</b> antes de los botones; se marca tocándolo en la lista (D15).'),
   ],
 });

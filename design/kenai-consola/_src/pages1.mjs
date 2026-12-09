@@ -2,7 +2,7 @@
 // Direction B is THE design (human, 9 Dec): the bar glued to the bottom edge with Inicio · Hoy · Chat · Ajustes,
 // the drawer in the header, the «+» inside the chat field with the model inside its menu, and the deciding
 // buttons in the action bar at the edge, always at the same height.
-import { icon, sb, hd, koda, seal, wash, chip, dot, pill, sec, sep, panel, cmd, dec, actionbar, navA, navB, drawer, composer, empty, fig, artboard } from './ui.mjs';
+import { icon, sb, hd, koda, seal, wash, chip, dot, pill, sec, sep, panel, cmd, dec, actionbar, marcada, tgt, navA, navB, drawer, composer, empty, fig, artboard } from './ui.mjs';
 
 /* ------------------------------------------------------------------ shared pieces */
 
@@ -52,12 +52,13 @@ const heroCalm = () => `
 
 /* One list, not two: «Pendientes · n» and «También te espera» showed the same things by two criteria and are
    now a single list with a single counter (human, decision 2). The badge of the bar carries the same number. */
-const pendingPanel = () => `
+/* One list where exactly one card can be the marked one, and the mark is not colour alone (D15). */
+const pendingPanel = ({ marked = null } = {}) => `
 ${sec('Pendientes · 2')}
 ${panel(`
-  <div class="row">${seal('CC', { size: 32, label: 'Claude Code' })}<div class="grow"><div style="font:600 15px/22px">Permiso · Claude Code</div><div class="xs mut">Quiere ejecutar un comando</div></div>${chip('1:12', 'sun')}</div>
+  <div class="row pend${marked === 0 ? ' on' : ''}">${seal('CC', { size: 32, label: 'Claude Code' })}<div class="grow"><div class="spread" style="gap:6px"><span class="grow ell" style="font:600 15px/22px">Permiso · Claude Code</span>${marked === 0 ? marcada() : ''}</div><div class="xs mut">Quiere ejecutar un comando</div></div>${chip('1:12', 'sun')}</div>
   ${sep()}
-  <div class="row">${seal('G', { size: 32, label: 'Gemini CLI' })}<div class="grow"><div style="font:600 15px/22px">Pregunta · Gemini CLI</div><div class="xs mut">¿Qué carpeta miro primero?</div></div>${icon.chev(18)}</div>
+  <div class="row pend${marked === 1 ? ' on' : ''}">${seal('G', { size: 32, label: 'Gemini CLI' })}<div class="grow"><div class="spread" style="gap:6px"><span class="grow ell" style="font:600 15px/22px">Pregunta · Gemini CLI</span>${marked === 1 ? marcada() : ''}</div><div class="xs mut">¿Qué carpeta miro primero?</div></div>${icon.chev(18)}</div>
 `)}`;
 
 const runningPanel = () => `
@@ -183,10 +184,10 @@ export const AB02 = artboard({
   figures: [
     fig('1 · Permiso en el hero', 'decidir sin salir de Inicio',
       `<div class="ph">${sb()}${hd('Inicio', { menu: true })}
-        <div class="body">${heroRequest()}${pendingPanel()}${runningPanel()}</div>
-        ${actionbar(dec())}
+        <div class="body">${heroRequest()}${pendingPanel({ marked: 0 })}${runningPanel()}</div>
+        ${actionbar(dec(), 'Permiso · Claude Code')}
         ${navB('Inicio', 2)}</div>`,
-      'El comando exacto, entero y sin truncar, y la decisión en la barra del borde: Permitir verde, Denegar rojo, a la misma altura que en Hoy, en el chat y en la hoja. Permitir pide el teléfono desbloqueado; Denegar no. Un comando que la computadora cortó no ofrece Permitir.'),
+      'El comando exacto, entero y sin truncar, y la decisión en la barra del borde: Permitir verde, Denegar rojo, a la misma altura que en Hoy, en el chat y en la hoja. Permitir pide el teléfono desbloqueado; Denegar no. Un comando que la computadora cortó no ofrece Permitir. Con dos pedidos esperando, la barra <b>dice el título del marcado</b> antes de decidir, y se marca <b>tocando la tarjeta</b>: no hay un selector aparte (D15). La otra tarjeta marcada, con el título de la barra cambiado, está en 03 (7).'),
 
     fig('2 · Espera y trabajo', 'la franja dice qué pasa; la lista, qué toca',
       `<div class="ph">${sb()}${hd('Inicio', { menu: true })}
@@ -237,32 +238,37 @@ export const AB02 = artboard({
 
 /* ------------------------------------------------------------------ artboard 03 */
 
-const hoyRow = ({ mark, who, title, chipT = '', chipK = '', body = '', block = false }) => `
-<div class="panel ${block ? 'flat' : ''}" style="${block ? 'border-color:color-mix(in srgb,var(--sun) 55%,transparent)' : ''}">
+const hoyRow = ({ mark, who, title, chipT = '', chipK = '', body = '', block = false, pending = false, on = false }) => `
+<div class="panel ${pending ? 'pend' : ''}${on ? ' on' : ''}${block ? ' flat' : ''}" style="${block ? 'border-color:color-mix(in srgb,var(--sun) 55%,transparent)' : ''}">
   <div class="pad" style="display:flex;flex-direction:column;gap:8px">
-    <div class="spread">${mark}<span class="grow" style="font:600 15px/22px">${who}</span>${chipT ? chip(chipT, chipK) : ''}</div>
+    <div class="spread">${mark}<span class="grow" style="font:600 15px/22px">${who}</span>${chipT ? chip(chipT, chipK) : ''}${on ? marcada() : ''}</div>
     <div class="sm mut">${title}</div>${body}
   </div>
 </div>`;
 
+/* The two pending requests of Hoy, and which one the edge bar decides: tapping a card is the only way to
+   mark it, and the bar announces the marked card's own title before deciding (D15). */
+const hoyPending = (marked) => `
+  ${hoyRow({ mark: seal('F', { size: 28, role: 'sun', label: 'Finanzas' }), who: 'Finanzas', title: 'Quiere leer api.coingecko.com', chipT: 'Red', chipK: 'sun',
+    body: `<div class="spread" style="gap:6px">${chip('Leer', '')}${chip('Host · api.coingecko.com', '')}</div>`, block: true, pending: true, on: marked === 0 })}
+  ${hoyRow({ mark: seal('N', { size: 28, label: 'Noticias' }), who: 'Noticias', title: 'Propone cambiar el resumen de las 8', chipT: 'Esperando', chipK: 'sun', pending: true, on: marked === 1 })}`;
+
 export const AB03 = artboard({
   title: 'Hoy · lo que pide tu sí, en una lista',
   kicker: 'KN-48 · dir. B elegida · Hoy es pestaña del borde: el estante de los Abitobots con sus estados, el bloqueo y el vacío sin motor',
-  trade: 'Hoy es la pantalla que existe hoy como estante de Abitobots (<span class="mono">AbitobotsHoyScreen</span>), alcanzable desde Galería en una compilación de prueba. En la dirección elegida es una pestaña del borde, y la decisión se toma en la barra de acción: una tarjeta por pedido, el permiso con su palabra y su host, aprobar verde / rechazar rojo siempre a la misma altura. Lo que la computadora no puede dibujar se dice, nunca se rellena, y sin motor que sirva a Hoy se dice con una frase en tú.',
+  trade: 'Hoy es la pantalla que existe hoy como estante de Abitobots (<span class="mono">AbitobotsHoyScreen</span>), alcanzable desde Galería en una compilación de prueba. En la dirección elegida es una pestaña del borde, y la decisión se toma en la barra de acción: una tarjeta por pedido, el permiso con su palabra y su host, aprobar verde / rechazar rojo siempre a la misma altura. Con dos pedidos esperando, <b>una tarjeta está marcada</b> (anillo y palabra, no solo color), la barra <b>dice su título</b> antes de decidir y se marca <b>tocando la tarjeta</b>; la figura 7 enseña el otro estado, con la otra tarjeta marcada y el título de la barra cambiado. Lo que la computadora no puede dibujar se dice, nunca se rellena, y sin motor que sirva a Hoy se dice con una frase en tú.',
   cols: 3,
   figures: [
     fig('1 · Hoy con pedidos', 'una tarjeta por pedido; la decisión, en la barra del borde',
       `<div class="ph">${sb()}${hd('Hoy', { menu: true, right: chip('Pendientes · 2', 'sun') })}
         <div class="body tight">
-          ${hoyRow({ mark: seal('F', { size: 28, role: 'sun', label: 'Finanzas' }), who: 'Finanzas', title: 'Quiere leer api.coingecko.com', chipT: 'Red', chipK: 'sun',
-            body: `<div class="spread" style="gap:6px">${chip('Leer', '')}${chip('Host · api.coingecko.com', '')}</div>`, block: true })}
-          ${hoyRow({ mark: seal('N', { size: 28, label: 'Noticias' }), who: 'Noticias', title: 'Propone cambiar el resumen de las 8', chipT: 'Esperando', chipK: 'sun' })}
+          ${hoyPending(0)}
           ${hoyRow({ mark: seal('F', { size: 28, role: 'go', label: 'Finanzas' }), who: 'Finanzas', title: 'Terminó el resumen del mes', chipT: 'Listo', chipK: 'go' })}
           ${hoyRow({ mark: seal('K', { size: 28, role: 'red', label: 'Koda' }), who: 'Koda', title: 'No pudo llegar a la carpeta del proyecto', chipT: 'Error', chipK: 'red' })}
         </div>
-        ${actionbar(dec('Aprobar', 'Rechazar'))}
+        ${actionbar(dec('Aprobar', 'Rechazar'), 'Quiere leer api.coingecko.com')}
         ${navB('Hoy', 2)}</div>`,
-      'Una tarjeta por pedido y una sola decisión a la vez, en la barra del borde: la tarjeta marcada es la que la barra decide. El permiso lleva su palabra y, cuando la trae, su host, tomados del <span class="mono">grant</span> y nunca del texto libre. El globito de Inicio y el contador de la cabecera dicen el mismo número.'),
+      'Una tarjeta por pedido y una sola decisión a la vez, en la barra del borde: la tarjeta marcada es la que la barra decide. Con dos pedidos esperando hay exactamente una marcada, con anillo y con la palabra «Marcada»: no solo color. La barra <b>dice el título del marcado</b> antes de decidir, y se marca <b>tocando la tarjeta</b>: no hay un selector aparte (D15). El permiso lleva su palabra y, cuando la trae, su host, tomados del <span class="mono">grant</span> y nunca del texto libre. El globito de Inicio y el contador de la cabecera dicen el mismo número.'),
 
     fig('2 · Lo que no se aprueba desde el teléfono', 'ejecutar se queda en la computadora',
       `<div class="ph">${sb()}${hd('Hoy', { menu: true, right: chip('Pendientes · 1', 'sun') })}
@@ -297,9 +303,9 @@ export const AB03 = artboard({
       `<div class="ph">${sb()}${hd('Hoy', { menu: true, right: chip('Pendientes · 2', 'sun') })}
         <div class="body tight">
           ${panel(`<div class="row">${icon.shield(20)}<span class="grow xs mut">Hay pedidos que esta versión no puede mostrar.</span></div>`, 'flat')}
-          ${hoyRow({ mark: seal('N', { size: 28, label: 'Noticias' }), who: 'Noticias', title: 'Propone cambiar el resumen de las 8', chipT: 'Esperando', chipK: 'sun', block: true })}
+          ${hoyRow({ mark: seal('N', { size: 28, label: 'Noticias' }), who: 'Noticias', title: 'Propone cambiar el resumen de las 8', chipT: 'Esperando', chipK: 'sun', block: true, pending: true, on: true })}
         </div>
-        ${actionbar(dec('Aprobar', 'Rechazar'))}
+        ${actionbar(dec('Aprobar', 'Rechazar'), 'Propone cambiar el resumen de las 8')}
         ${navB('Hoy', 2)}</div>`,
       'Se salta la fila, nunca el marco: un pedido cuyo tipo o permiso no conocemos no se dibuja, y se avisa que faltan. El resto sí se ve y sí se decide.'),
 
@@ -314,6 +320,16 @@ export const AB03 = artboard({
         </div>
         ${navB('Hoy', 0)}</div>`,
       'Cargar no es un vacío: se ven los huecos donde va a llegar cada fila. Si la conexión se corta, la lista queda con su edad y un reintento que solo vuelve a pedirla.'),
+
+    fig('7 · La otra marcada', 'tocar la tarjeta muda la marca; la barra muda su título',
+      `<div class="ph">${sb()}${hd('Hoy', { menu: true, right: chip('Pendientes · 2', 'sun') })}
+        <div class="body tight">
+          ${hoyPending(1)}
+          <div class="panel"><div class="pad xs mut">Se tocó la segunda tarjeta: el anillo y la palabra se mudaron, y la barra ya dice su título.</div></div>
+        </div>
+        ${actionbar(dec('Aprobar', 'Rechazar'), 'Propone cambiar el resumen de las 8')}
+        ${navB('Hoy', 2)}</div>`,
+      'El segundo estado, el mismo Hoy: la tarjeta marcada es ahora la de Noticias y la barra del borde anuncia <b>su</b> título, el de la tarjeta, sin inventar texto. Tocar la tarjeta es la única forma de marcarla: no hay un selector, ni un botón de «seleccionar», ni una marca que se ponga sola. Aprobar o rechazar decide sobre la marcada, una sola vez.'),
   ],
 });
 
@@ -377,17 +393,18 @@ export const AB04 = artboard({
 
     fig('5 · Permiso · la hoja', 'la misma decisión, sin salir de donde estabas',
       `<div class="ph">${sb()}${hd('Inicio', {})}
-        <div class="body" style="opacity:.4">${pendingPanel()}</div>
+        <div class="body" style="opacity:.4">${pendingPanel({ marked: 0 })}</div>
         <div style="position:absolute;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);border-radius:var(--r-sheet) var(--r-sheet) 0 0;padding:16px 16px 22px;display:flex;flex-direction:column;gap:10px">
           <div style="width:36px;height:4px;border-radius:2px;background:var(--sec);margin:0 auto 2px"></div>
           <div class="spread">${seal('CC', { size: 32, label: 'Claude Code' })}<span class="grow" style="font:600 16px/22px">Necesita tu aprobación</span><span class="chip sun">1:12</span></div>
           <div class="sm mut">Claude Code quiere ejecutar un comando en kenai.</div>
           ${cmd('npm run build --workspace web')}
           <div class="xs" style="color:var(--sun)">Permítelo solo si lo pediste tú.</div>
+          ${tgt('Permiso · Claude Code')}
           ${dec()}
         </div>
         ${navB('Inicio', 1)}</div>`,
-      'La hoja repite la tarjeta sobre lo que estabas mirando. Permitir es <b>verde también aquí</b> (decisión 6): antes la app pintaba esta hoja de blanco y el hero de verde, y ahora el verde dice permitir en todas las pantallas. Mismo par de botones, misma altura: aprender una vez sirve en los dos sitios.'),
+      'La hoja repite la tarjeta sobre lo que estabas mirando. Permitir es <b>verde también aquí</b> (decisión 6): antes la app pintaba esta hoja de blanco y el hero de verde, y ahora el verde dice permitir en todas las pantallas. Mismo par de botones, misma altura: aprender una vez sirve en los dos sitios. Y la hoja decide sobre la tarjeta marcada, así que dice su título igual que la barra del borde (D15).'),
 
     fig('6 · La notificación', '«Permitir» aquí no decide: abre la tarjeta',
       `<div class="ph">${sb()}

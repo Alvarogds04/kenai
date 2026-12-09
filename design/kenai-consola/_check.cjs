@@ -2,7 +2,9 @@
 // Run from the worktree root: node design/kenai-consola/_check.cjs [--shots]
 //   1. static: doctype, one html/body/style, balanced tags, no external resource of any kind;
 //   2. browser (playwright + chromium): no console error, no network request that is not the file itself,
-//      the artboard fits the manifest viewport, and no phone's content escapes its own frame.
+//      the artboard fits the manifest viewport, and no phone's content escapes its own frame;
+//   3. D15: in any phone that shows two or more pending cards together with a decision, exactly one card is
+//      marked and the bar names it with its own title — the mark is never colour alone.
 const { chromium } = require(`${process.env.HOME}/.local/lib/node_modules/playwright`);
 const fs = require("node:fs");
 const path = require("node:path");
@@ -67,7 +69,7 @@ function staticCheck(file) {
     await page.goto(`file://${path.join(DIR, a.file)}`);
     await page.waitForTimeout(150);
     const r = await page.evaluate(() => {
-      const out = { doc: [document.documentElement.scrollWidth, document.documentElement.scrollHeight], phones: [] };
+      const out = { doc: [document.documentElement.scrollWidth, document.documentElement.scrollHeight], phones: [], pending: [] };
       for (const ph of document.querySelectorAll(".ph")) {
         const box = ph.getBoundingClientRect();
         const bad = [];
@@ -86,10 +88,29 @@ function staticCheck(file) {
         };
         walk(ph);
         out.phones.push({ bad });
+        // D15: two or more pending cards and a decision means exactly one marked card, and the decision
+        // must say which one it is about with that card's own title.
+        const pends = Array.from(ph.querySelectorAll(".pend"));
+        if (ph.querySelector(".dec") && pends.length > 1) {
+          const on = pends.filter((el) => el.classList.contains("on"));
+          const line = ph.querySelector(".tgt");
+          if (on.length !== 1) out.pending.push(`${pends.length} pending cards and a decision, but ${on.length} marked`);
+          if (!line) out.pending.push(`${pends.length} pending cards and a decision, but no target line naming the marked one`);
+          else {
+            const text = line.textContent;
+            const title = text.replace(/^\s*Marcada\s*/, "").replace(/^\s*·\s*/, "").trim();
+            if (!/Marcada/.test(text)) out.pending.push("the target line does not say which card is marked");
+            if (!title) out.pending.push("the target line is empty");
+            else if (on.length === 1 && !on[0].textContent.replace(/\s+/g, " ").includes(title)) {
+              out.pending.push(`the target line names «${title}», which is not the marked card's title`);
+            }
+          }
+        }
       }
       return out;
     });
     const notes = [];
+    if (r.pending.length) notes.push(...r.pending);
     if (errors.length) notes.push(...errors);
     if (remote.length) notes.push(`remote request: ${remote.join(", ")}`);
     if (r.doc[0] > a.width + 1 || r.doc[1] > a.height + 1) notes.push(`artboard is ${r.doc[0]}x${r.doc[1]}, manifest says ${a.width}x${a.height}`);
@@ -117,5 +138,5 @@ function staticCheck(file) {
     for (const p of problems) console.log(`  - ${p}`);
     process.exit(1);
   }
-  console.log(`\nOK: ${report.length} artboards, no external resource, no console error, every phone fits its frame.`);
+  console.log(`\nOK: ${report.length} artboards, no external resource, no console error, every phone fits its frame, every marked pending card is named by its decision.`);
 })();

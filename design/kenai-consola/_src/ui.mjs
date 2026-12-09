@@ -185,6 +185,13 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .drawer .it .badge{margin-left:auto;box-shadow:none}
 /* the action bar, direction B: the decision always in the thumb's reach */
 .actionbar{margin:0 12px 8px;padding:8px;border-radius:var(--r-island);background:var(--panel);border:1px solid var(--line);flex:none}
+/* A pending request is one card, and the edge bar decides exactly one: the marked one. With two or more
+   pending, the mark is never colour alone: an outline plus the word «Marcada» on the card itself. */
+.pend.on{box-shadow:inset 0 0 0 2px var(--ink)}
+.row.pend.on{border-radius:14px}
+/* The bar names its target before deciding: the title of the marked card, truncated, never invented. */
+.tgt{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 4px 8px;color:var(--dim);font:600 12px/16px var(--font)}
+.tgt .v{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* ---------- the circle over other apps ---------- */
 .wall{position:absolute;inset:0;background:linear-gradient(160deg,#1a1f2b,#0b0d12 60%,#141a16);display:flex;flex-direction:column}
 .circle{position:absolute;right:10px;top:290px;width:60px;height:60px;border-radius:50%;background:var(--hero);
@@ -291,7 +298,16 @@ export const dec = (yes = 'Permitir', no = 'Denegar', k = '') => `
   <span class="b yes">${icon.check(16)}<span>${yes}</span></span>
 </div>`;
 
-export const actionbar = (inner) => `<div class="actionbar">${inner}</div>`;
+/** The word that says which pending card is marked. New copy, marked «propuesta» in the ODD. */
+export const marcada = () => chip(`${icon.check(12)}Marcada`, 'ink');
+
+/** The same marker where there is no room for the word: the check on screen, «Marcada» for TalkBack. */
+export const marcadaMark = () => `<span class="chip ink" role="img" aria-label="Marcada">${icon.check(13)}</span>`;
+
+/** The target line the edge bar and the approval sheet carry: the title of the marked request, truncated. */
+export const tgt = (title) => `<div class="tgt">${icon.check(13)}<span>Marcada</span><span class="v">· ${title}</span></div>`;
+
+export const actionbar = (inner, target = '') => `<div class="actionbar">${target ? tgt(target) : ''}${inner}</div>`;
 
 /** Direction A: the bar Kenai has today (Inicio · Agents · Chat · Ajustes), restyled flat. */
 export const navA = (active = 'Inicio', waiting = 0) => {

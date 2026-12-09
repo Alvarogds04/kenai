@@ -22,8 +22,8 @@ menú («Modelo ›») y la decisión en la barra de acción del borde. La lámi
 | # | Archivo | Qué muestra |
 | --- | --- | --- |
 | 01 | `01-las-dos-direcciones.html` | **El registro de la decisión:** A, en gris y rotulada «descartada»; B, «elegida (9-dic)» |
-| 02 | `02-inicio.html` | Inicio: permiso, espera, calma, sin conexión y el cajón de la cabecera |
-| 03 | `03-hoy.html` | Hoy, pestaña del borde: la lista de lo que espera, el bloqueo, vacío, sin motor, no dibujable, cargando |
+| 02 | `02-inicio.html` | Inicio: permiso (con la barra del borde diciendo qué decide), espera, calma, sin conexión y el cajón de la cabecera |
+| 03 | `03-hoy.html` | Hoy, pestaña del borde: la lista de lo que espera con la tarjeta marcada y la barra diciendo su título —en los dos estados—, el bloqueo, vacío, sin motor, no dibujable, cargando |
 | 04 | `04-preguntas-y-permisos.html` | Pregunta (una, varias, sin respuestas), permiso (hero y hoja), notificación, resultado y lo que no se puede permitir |
 | 05 | `05-chat.html` | Chat: vacío, conversación, menú del «+» con «Modelo ›», adjuntar condicional, conversaciones, turno fallido, sin conexión |
 | 06 | `06-abitobots.html` | Abitobots (se entra por el cajón): raíl de discos, lista, bot, tarjeta del permiso, vacío sin motor |
@@ -81,7 +81,7 @@ conservan **sin redibujar** y se dice por qué.
 | 4 | Inicio · hero sin conexión, «Volver a probar» y «¿No se conecta?» (`OfflineHero`) | 02 (4) |
 | 5 | Inicio · hero de espera con el agente en curso (`HeroCard`) | 02 (2) · 01 (B1) |
 | 6 | Franja de estado con el contador y el chevron (`StatusStrip`) | 02 (todas) · 04 (7) |
-| 7 | «Pendientes · n», la lista de todo lo que espera (`PendingList`) | 02 (1,2,5) · 03 — **una sola lista**, con lo que antes era «También te espera» (decisión 2) |
+| 7 | «Pendientes · n», la lista de todo lo que espera (`PendingList`) | 02 (1,2,5) · 03 (1, 7) — **una sola lista**, con lo que antes era «También te espera» (decisión 2); la tarjeta marcada y la barra que dice su título, en dos estados (D14) |
 | 8 | «También te espera» (`AlsoWaiting`) | 02 (1,2) — **fusionada dentro de «Pendientes»**: una lista, un contador, un globito (decisión 2) |
 | 9 | «En curso · n» (`AgentSection`) | 02 (1,2) |
 | 10 | «Otros agentes» (`AgentSection`) | 02 (2) — mismo componente que la fila 9 |
@@ -199,8 +199,8 @@ KN-20. **Es el diseño: todas las demás láminas la siguen.**
   chat, la lista de Agents, el terminal y el dictado aparecen con su chip `propuesta` o `provisional`. No se
   dibuja ningún motor, ningún cobro, ninguna compra ni ningún ajuste nuevo.
 - **D7 · Se conserva la voz de Kenai.** Encabezados en caja de frase (no mayúsculas de Consola), «Ajustes»
-  (no «Settings»), y todos los textos salen de `i18n/app-strings.es.json`. Las tres etiquetas nuevas
-  —«Archivo o captura», «A quién le hablas», «Dictar»— van marcadas `propuesta` en la propia lámina.
+  (no «Settings»), y todos los textos salen de `i18n/app-strings.es.json`. Las etiquetas nuevas —«Archivo o
+  captura», «A quién le hablas», «Dictar» y «Marcada»— van marcadas `propuesta` en la propia lámina.
 - **D8 · El contador de la barra sigue en Inicio.** Es el único sitio donde hoy se cuenta la espera
   (`BottomBar`), y el globito nuevo es el mismo dato con la forma de Consola. En la dirección B el número es el
   mismo en la barra, en la cabecera de Hoy, en el cajón y en la burbuja: un dato, un globito.
@@ -221,6 +221,15 @@ KN-20. **Es el diseño: todas las demás láminas la siguen.**
   `height`): no hay un campo de «dirección elegida» y no se inventa. Por eso la decisión vive en el `brief`, en
   el título y el `tradeoff` de la lámina 01, en su leyenda («A · descartada el 9-dic» / «B · elegida el 9-dic»)
   y en el `## Log` de este documento.
+- **D14 · Con dos pedidos pendientes, la tarjeta marcada es la que la barra decide y la barra dice su título.**
+  Con dos o más pendientes a la vista hay **exactamente una tarjeta marcada**, y la marca no es color solo:
+  anillo de 2 px y la palabra «Marcada» en la tarjeta (en la burbuja, que es estrecha, la marca es el anillo y el
+  visto; la palabra va en la línea de la barra). La barra de decisión del borde —y el pie de la hoja de aprobación,
+  y la tarjeta de la burbuja— llevan una **línea de objetivo** con el título de la tarjeta marcada, recortado con
+  puntos suspensivos si no cabe y nunca inventado: es el mismo texto que la tarjeta ya trae. Se marca **tocando
+  la tarjeta**: no hay selector, ni botón de seleccionar, ni marca automática. Con un solo pedido a la vista no hay
+  nada que marcar (no hay duda que resolver). Cierra el aviso de revisión R2-001 de `_src/pages1.mjs`, aprobado por
+  el humano el 9-dic (L7): se ve en 02 (1), 03 (1 y 7), 04 (5) y 12 (4).
 
 ## Decisiones del humano 9-dic (vinculantes)
 
@@ -247,29 +256,42 @@ Textual, tal como lo relayó El Controlador (seq 126):
 | 8 | La burbuja sigue pudiendo denegar | 12 (4): Denegar resuelve en la tarjeta del círculo; Abrir lleva a la app |
 | + | Los tres avisos: selector de modelo duplicado (R2-001), widgets retirados incompletos (R2-002), estado solo en color en los widgets (R2-003) | 05 (3) · 08 (3), los seis retirados con su frase real · 12 (1), el estado en palabra además del punto |
 
+Y una decisión más, del mismo 9-dic, que no venía en la lista de las ocho (El Controlador, seq 139):
+
+> «el humano ACEPTÓ KN-48 completo: el diseño final y la propuesta para dos pedidos (tocar la tarjeta del pedido
+> la marca y la barra de decisión muestra su título antes de decidir)».
+
+Es la **D14** de arriba y cierra el último punto abierto del diseño (el aviso de revisión R2-001 de `_src/pages1.mjs`):
+con dos pedidos, tocar la tarjeta la marca y la barra del borde dice su título antes de decidir. Con ella, el diseño
+de la 0.2.3 queda cerrado; lo que sigue es implementación, en su propia historia (0.2.4).
+
 ### Lo que sigue abierto
 
 - **El canvas con las doce láminas juntas:** lo abre el coordinador; aquí no se ha abierto.
 - **Cómo se ve en un teléfono real** con el ajuste de letra del usuario al 200 %. Es un diseño, no una medición:
   el contraste de los pares usados está dentro de los valores que `DesignSystemTest` ya vigila en la app y este
   diseño no añade un color de texto nuevo.
-- **La copia nueva** de los dos estados vacíos («Conecta un motor que tenga Hoy» y «… que tenga Abitobots») y el
-  rótulo «Modelo ›»: van marcados `propuesta` en la lámina; necesitan el visto bueno del humano antes de entrar
-  en `i18n/`.
+- **La copia nueva** de los dos estados vacíos («Conecta un motor que tenga Hoy» y «… que tenga Abitobots»), el
+  rótulo «Modelo ›» y la palabra «Marcada»: van marcados `propuesta` en la lámina; necesitan el visto bueno del
+  humano antes de entrar en `i18n/`. Ninguna otra cadena es nueva: la línea de objetivo de la barra reusa el
+  título que la tarjeta ya trae.
 
 ## Validación
 
 `node design/kenai-consola/_check.cjs` comprueba, para las doce láminas: doctype, un solo `html`/`body`,
 etiquetas equilibradas, **ningún recurso externo** (ni `http`, ni `@import`, ni `url()`, ni `<link>`,
 ni `<script>`, ni `src=`), ningún error de consola, ninguna petición de red que no sea el propio archivo,
-que la lámina cabe en el tamaño que declara `design.json` y que **ninguna figura se sale del marco del
-teléfono**. Resultado observado: `OK: 12 artboards, no external resource, no console error, every phone
-fits its frame.` El detalle está en el informe de la tarea.
+que la lámina cabe en el tamaño que declara `design.json`, que **ninguna figura se sale del marco del
+teléfono** y, con dos o más tarjetas pendientes y una decisión en la misma pantalla, que **exactamente una
+tarjeta esté marcada** y que la línea de objetivo **nombre su título** (D14: la marca nunca es color solo).
+Resultado observado: `OK: 12 artboards, no external resource, no console error, every phone fits its frame,
+every marked pending card is named by its decision.` El detalle está en el informe de la tarea.
 
-El orden es siempre el mismo: `node design/kenai-consola/_gen.mjs` escribe las doce láminas y `design.json`,
-`node design/kenai-consola/_check.cjs --sizes` mide cada lámina y resincroniza los tamaños del manifiesto
+El orden es siempre el mismo: `node design/kenai-consola/_gen.mjs` escribe las doce láminas y `design.json`
+—conservando el tamaño ya medido de cada lámina que ya existía, así que regenerar no deja el manifiesto atrás—,
+`node design/kenai-consola/_check.cjs --sizes` vuelve a medir y resincroniza los tamaños cuando cambia el trazado
 —sale con código 1 mientras los tamaños del manifiesto no sean los medidos: es su trabajo, no un fallo—, y
-`node design/kenai-consola/_check.cjs` vuelve a pasar en limpio y sale 0.
+`node design/kenai-consola/_check.cjs` pasa en limpio y sale 0.
 
 **Las doce láminas no llevan revisión nativa.** RDD es obligatorio en este proyecto, pero el revisor no puede
 abrir el candidato: excede su presupuesto de contexto. Su evidencia es el validador de arriba y la

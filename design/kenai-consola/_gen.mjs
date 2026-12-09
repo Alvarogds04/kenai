@@ -1,6 +1,6 @@
 // Writes design/kenai-consola/*.html and design.json from _src/. Every artboard is one self-contained file.
 // Run from the worktree root: node design/kenai-consola/_gen.mjs
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { AB01, AB02, AB03, AB04 } from './_src/pages1.mjs';
@@ -12,8 +12,8 @@ const DIR = dirname(fileURLToPath(import.meta.url));
 // file, title, tradeoff, page, columns, rows
 const SHEETS = [
   ['01-las-dos-direcciones.html', 'Las dos direcciones, y la que se eligió', 'A · la barra de cuatro pestañas de hoy, con el «+» en la fila del compositor y las decisiones pegadas a lo que deciden: DESCARTADA por el humano el 9-dic. B · barra pegada al borde con cajón para los demás sitios, el «+» dentro del campo con el modelo en su menú «Modelo ›» y la decisión en la barra de acción al borde: ELEGIDA el 9-dic y seguida por todas las demás láminas. Todo lo demás es común: tema oscuro real de Kenai, una columna, aprobar verde / denegar rojo, preguntas en lista, contadores con globito.', AB01, 3, 2],
-  ['02-inicio.html', 'Inicio', 'Nada de lo que Inicio hace hoy se pierde: hero con su estado, franja, una sola lista de pendientes, En curso, Recientes, uso del plan y servicios. Lo que frena va primero, con la decisión en la barra de acción del borde y el cajón de la cabecera.', AB02, 4, 2],
-  ['03-hoy.html', 'Hoy', 'Hoy es pestaña del borde: el estante de los Abitobots con una tarjeta por pedido y la decisión en la barra de acción. Lo que no se puede aprobar desde el teléfono se dice; lo que la versión no sabe dibujar, también; y sin motor que lo sirva, «Conecta un motor que tenga Hoy». Estados: lista, bloqueo, vacío, sin motor, no dibujable, cargando y sin conexión.', AB03, 3, 2],
+  ['02-inicio.html', 'Inicio', 'Nada de lo que Inicio hace hoy se pierde: hero con su estado, franja, una sola lista de pendientes, En curso, Recientes, uso del plan y servicios. Lo que frena va primero, con la decisión en la barra de acción del borde y el cajón de la cabecera. Con dos pedidos esperando, la tarjeta marcada es la que la barra decide, y la barra dice el título del marcado antes de los botones.', AB02, 4, 2],
+  ['03-hoy.html', 'Hoy', 'Hoy es pestaña del borde: el estante de los Abitobots con una tarjeta por pedido y la decisión en la barra de acción. Con dos pedidos esperando, exactamente una tarjeta está marcada —anillo y palabra «Marcada», no solo color—, la barra dice el título de la marcada antes de decidir y se marca tocando la tarjeta; la figura 7 repite la pantalla con la otra tarjeta marcada y el título de la barra cambiado. Lo que no se puede aprobar desde el teléfono se dice; lo que la versión no sabe dibujar, también; y sin motor que lo sirva, «Conecta un motor que tenga Hoy». Estados: lista, bloqueo, vacío, sin motor, no dibujable, cargando y sin conexión.', AB03, 3, 3],
   ['04-preguntas-y-permisos.html', 'Preguntas y permisos', 'Preguntas en lista con la marca del CLI y el reloj; permisos con el comando entero y Permitir verde / Denegar rojo en la barra de acción, también en la hoja; «Permitir» en la notificación abre la tarjeta y no decide (KN-45); el resultado de decidir y lo que no se puede permitir.', AB04, 4, 2],
   ['05-chat.html', 'Chat', 'Lo que el chat ya hace, más el «+» de Consola dentro del campo: a quién le hablas, «Modelo ›» y voz. El modelo no está en la cabecera ni en el compositor; «Adjuntar» solo se dibuja en el estado en que el motor lo soporta (capacidad). Vacío, conversación, menú, adjuntar condicional, conversaciones, turno fallido y sin conexión.', AB05, 3, 3],
   ['06-abitobots.html', 'Abitobots', 'Variante B con el tema real: raíl de discos con el estado en el anillo, lista de bots, la cabecera del bot (la capa 1 no manda mensajes), la tarjeta del permiso con la decisión en el borde y el estado vacío sin motor («Conecta un motor que tenga Abitobots»).', AB06, 3, 2],
@@ -30,14 +30,25 @@ if (pages.some((p) => typeof p !== 'string' || !p.startsWith('<!doctype html>'))
 
 for (const [file, , , html] of SHEETS) writeFileSync(join(DIR, file), html);
 
-// The manifest: width/height are the viewport each artboard is meant to be read at.
-const artboards = SHEETS.map(([file, title, tradeoff, , cols, rows]) => ({
-  file,
-  title,
-  tradeoff,
-  width: 360 * cols + 24 * (cols - 1) + 48,
-  height: 190 + (800 + 30 + rows * 0) * rows + 26 * (rows - 1) + rows * 70,
-}));
+// The manifest: width/height are the viewport each artboard is meant to be read at. An artboard that already
+// exists keeps the size `_check.cjs --sizes` measured, so `_gen.mjs` alone never leaves the manifest behind the
+// sheet; the formula is the first estimate of a new sheet, and a changed layout is re-measured with `--sizes`.
+let sized = new Map();
+try {
+  sized = new Map((JSON.parse(readFileSync(join(DIR, 'design.json'), 'utf8')).artboards || []).map((a) => [a.file, a]));
+} catch {
+  sized = new Map();
+}
+const artboards = SHEETS.map(([file, title, tradeoff, , cols, rows]) => {
+  const known = sized.get(file);
+  return {
+    file,
+    title,
+    tradeoff,
+    width: known ? known.width : 360 * cols + 24 * (cols - 1) + 48,
+    height: known ? known.height : 190 + (800 + 30 + rows * 0) * rows + 26 * (rows - 1) + rows * 70,
+  };
+});
 
 const manifest = {
   title: 'Kenai Consola · todas las pantallas de Kenai con el lenguaje de la isla Consola (KN-48)',

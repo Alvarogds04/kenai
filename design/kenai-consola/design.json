@@ -13,23 +13,23 @@
     {
       "file": "02-inicio.html",
       "title": "Inicio",
-      "tradeoff": "Nada de lo que Inicio hace hoy se pierde: hero con su estado, franja, una sola lista de pendientes, En curso, Recientes, uso del plan y servicios. Lo que frena va primero, con la decisión en la barra de acción del borde y el cajón de la cabecera.",
+      "tradeoff": "Nada de lo que Inicio hace hoy se pierde: hero con su estado, franja, una sola lista de pendientes, En curso, Recientes, uso del plan y servicios. Lo que frena va primero, con la decisión en la barra de acción del borde y el cajón de la cabecera. Con dos pedidos esperando, la tarjeta marcada es la que la barra decide, y la barra dice el título del marcado antes de los botones.",
       "width": 1560,
-      "height": 2173
+      "height": 2225
     },
     {
       "file": "03-hoy.html",
       "title": "Hoy",
-      "tradeoff": "Hoy es pestaña del borde: el estante de los Abitobots con una tarjeta por pedido y la decisión en la barra de acción. Lo que no se puede aprobar desde el teléfono se dice; lo que la versión no sabe dibujar, también; y sin motor que lo sirva, «Conecta un motor que tenga Hoy». Estados: lista, bloqueo, vacío, sin motor, no dibujable, cargando y sin conexión.",
+      "tradeoff": "Hoy es pestaña del borde: el estante de los Abitobots con una tarjeta por pedido y la decisión en la barra de acción. Con dos pedidos esperando, exactamente una tarjeta está marcada —anillo y palabra «Marcada», no solo color—, la barra dice el título de la marcada antes de decidir y se marca tocando la tarjeta; la figura 7 repite la pantalla con la otra tarjeta marcada y el título de la barra cambiado. Lo que no se puede aprobar desde el teléfono se dice; lo que la versión no sabe dibujar, también; y sin motor que lo sirva, «Conecta un motor que tenga Hoy». Estados: lista, bloqueo, vacío, sin motor, no dibujable, cargando y sin conexión.",
       "width": 1176,
-      "height": 2120
+      "height": 3189
     },
     {
       "file": "04-preguntas-y-permisos.html",
       "title": "Preguntas y permisos",
       "tradeoff": "Preguntas en lista con la marca del CLI y el reloj; permisos con el comando entero y Permitir verde / Denegar rojo en la barra de acción, también en la hoja; «Permitir» en la notificación abre la tarjeta y no decide (KN-45); el resultado de decidir y lo que no se puede permitir.",
       "width": 1560,
-      "height": 2117
+      "height": 2134
     },
     {
       "file": "05-chat.html",
@@ -85,7 +85,7 @@
       "title": "Widgets y la burbuja de Koda",
       "tradeoff": "Los tres widgets con el tema de Kenai —cada fila con su estado en palabra y en color— y la burbuja de Koda que se conserva: una sola, con el total, su lista y una tarjeta donde denegar resuelve y permitir abre la app.",
       "width": 1176,
-      "height": 2134
+      "height": 2186
     }
   ]
 }
