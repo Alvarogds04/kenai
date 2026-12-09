@@ -147,28 +147,13 @@ class IslandOverlayTest {
         assertTrue(wiring.contains("onAnswer = { notifier.openQuestion(it) }"))
         assertTrue(wiring.contains("onOpen = { notifier.openApp() }"))
         assertFalse("the circle never allows by itself", wiring.contains("allow = true"))
-        val call = model.substringAfter("circle.setPending(").substringBefore("overlay.setActive")
+        val call = model.substringAfter("circle.setPending(").substringBefore("var wantAllow")
         assertTrue("the cards read the whole question, not only its id", call.contains("questions,"))
         assertTrue(
             "without the permission nothing is drawn, but the notices still go out",
-            model.substringAfter("private fun refreshIsland(").substringBefore("overlay.setActive").let {
+            model.substringAfter("private fun refreshIsland(").substringBefore("circle.setPending(").let {
                 it.indexOf("pushGlance()") in 0 until it.indexOf("islandAllowed()")
             },
-        )
-    }
-
-    @Test fun theModelWiresTheQuestionTapToTheNotificationsOwnQuestionRoute() {
-        val model = File("src/main/kotlin/com/kenai/android/app/AppModel.kt").readText()
-        val wiring = model.substringAfter("private val overlay = IslandOverlay(").substringBefore("fun overlayPermitted")
-        assertTrue(wiring.contains("onAllow = { notifier.openAllow(it) }"))
-        assertTrue(wiring.contains("onDeny = { decide(it, allow = false) }"))
-        assertTrue(wiring.contains("onOpen = { notifier.openApp() }"))
-        assertTrue("the question opens that question, through the notification's own door", wiring.contains("onAnswer = { notifier.openQuestion(it) }"))
-        assertFalse("no allow is ever wired from the island", wiring.contains("allow = true"))
-        assertTrue(
-            "what the island draws knows which questions the phone holds",
-            model.substringAfter("private fun refreshIsland(").substringBefore("var wantAllow")
-                .contains("questions = questions.map { it.pillId }.toSet()"),
         )
     }
 }
