@@ -1,8 +1,8 @@
 package com.kenai.android.core
 
 /**
- * What may be shown about a command or a step on a surface that can be seen without a deliberate tap (Home, the
- * island, notifications, cards, the lock screen): a short label and at most the program's name. Never an argument, a
+ * What may be shown about a command or a step on a surface that can be seen without a deliberate tap (Home, Koda's
+ * bubble, notifications, cards, the lock screen): a short label and at most the program's name. Never an argument, a
  * flag, an environment variable, a path, a URL or anything that could hold a secret. The full command exists only on
  * the approval sheet behind "Show exact command" and in the lock prompt that follows a deliberate tap on Allow.
  */

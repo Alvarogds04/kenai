@@ -4,7 +4,7 @@ package com.kenai.android.core
  * What the agent is doing, in words a person reads. The desktop sends the last step as the agent
  * reported it, often a raw tool name ("ask_question", "Bash", "Read"). Known tools get a plain
  * sentence; an unknown one is only cleaned (no underscores, first letter capital); free text such
- * as "Running npm test" is left alone. Used by the Home card and the island, so both say the same.
+ * as "Running npm test" is left alone. Used by the Home card, the session screen and the notices, so they say the same.
  */
 object ToolLabels {
     /** Tool names (reduced by [key]) by what they do; the words for each kind are in [Words]. */

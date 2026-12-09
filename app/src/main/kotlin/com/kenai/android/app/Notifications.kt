@@ -271,7 +271,7 @@ class Notifications(private val context: Context) {
 
     /** Opens the app on the biometric prompt for this request (the same as tapping Allow in the notification). */
     fun openAllow(fp: String) {
-        Log.d("KenaiLaunch", "open the app on Allow (tap on the pill)")
+        Log.d("KenaiLaunch", "open the app on Allow (the shade's «Permitir» or the bubble's Allow)")
         runCatching { open(fp, true, idFor(fp) + 1).send() }
     }
 
@@ -298,7 +298,7 @@ class Notifications(private val context: Context) {
     }
 
     fun openApp() {
-        Log.d("KenaiLaunch", "open the app (tap on the pill)")
+        Log.d("KenaiLaunch", "open the app (a notice, or the bubble's «View in Kenai»)")
         runCatching { open(null, false, 0).send() }
     }
 

@@ -470,7 +470,7 @@ private object English : Words {
     override val channelUpdates = "Updates"
     override val channelUpdatesAbout = "An agent finished, failed or has a question"
     override val channelApprovalsQuiet = "Approvals (quiet)"
-    override val channelApprovalsQuietAbout = "A waiting request, kept in the shade while the pill shows it"
+    override val channelApprovalsQuietAbout = "A waiting request, kept quiet in the shade"
     override val channelApprovals = "Approvals"
     override val channelApprovalsAbout = "An agent is waiting for your permission"
 }
@@ -697,7 +697,7 @@ private object Spanish : Words {
     override val channelUpdates = "Novedades"
     override val channelUpdatesAbout = "Un agente terminó, falló o tiene una pregunta"
     override val channelApprovalsQuiet = "Aprobaciones (silenciosas)"
-    override val channelApprovalsQuietAbout = "Un pedido en espera, guardado en el panel mientras la píldora lo muestra"
+    override val channelApprovalsQuietAbout = "Un pedido en espera, guardado en silencio en el panel"
     override val channelApprovals = "Aprobaciones"
     override val channelApprovalsAbout = "Un agente espera tu permiso"
 }

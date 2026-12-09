@@ -8,7 +8,7 @@ import org.junit.Test
 
 /** Guards for how Koda's bubble over other apps is drawn (the window cannot be rendered in a JVM test, so these read the source). */
 class IslandOverlayTest {
-    private val src = File("src/main/kotlin/com/kenai/android/ui/IslandOverlay.kt").readText()
+    private val src = File("src/main/kotlin/com/kenai/android/ui/CircleOverlay.kt").readText()
 
     // ── KN-28: Koda's circle.
 
@@ -77,7 +77,7 @@ class IslandOverlayTest {
     @Test fun theCirclePlanAndTheOverlayNeverTouchTheDecisionPath() {
         for (path in listOf(
             "src/main/kotlin/com/kenai/android/core/CirclePlan.kt",
-            "src/main/kotlin/com/kenai/android/ui/IslandOverlay.kt",
+            "src/main/kotlin/com/kenai/android/ui/CircleOverlay.kt",
         )) {
             val text = File(path).readText()
             assertFalse("$path decides nothing", text.contains("decide("))

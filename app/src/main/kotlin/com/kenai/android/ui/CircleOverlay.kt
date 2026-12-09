@@ -86,7 +86,7 @@ import com.kenai.android.character.CharacterView
  * (KN-45 S3).
  *
  * Defaults the human chose: the list follows the order the requests arrive, and the bubble is draggable but never remembers
- * where it was left: it comes back to its place while nothing waits. Same window plumbing and rules the pill had: it
+ * where it was left: it comes back to its place while nothing waits. Same window plumbing and rules as any overlay here: it
  * needs the "display over other apps" permission and draws nothing at all without it, early taps are ignored, and nothing
  * that goes wrong with the window reaches the caller.
  */
@@ -138,7 +138,7 @@ class CircleOverlay(
 
     private inline fun safely(block: () -> Unit) {
         try { block() } catch (e: Exception) {
-            Log.w(TAG, "island failed: ${e.javaClass.simpleName}")
+            Log.w(TAG, "the bubble failed: ${e.javaClass.simpleName}")
             runCatching { removeView() }
         }
     }
@@ -461,7 +461,7 @@ class CircleOverlay(
     }
 
     private companion object {
-        const val TAG = "KenaiIsland"
+        const val TAG = "KenaiBubble"
         /** The bubble's side and the margin it keeps from the edge, as it is today. */
         const val BUBBLE_DP = 52
         const val EDGE_DP = 8

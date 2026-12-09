@@ -153,7 +153,7 @@
     <string name="allow_needs_unlock">Unlock the phone to allow.</string>
     <string name="approval_hint">To allow, the phone has to be unlocked. Deny does not.</string>
     <string name="overlay_title">Show Kenai over other apps</string>
-    <string name="overlay_hint">An island drops from the top of the screen while an agent works, then goes back up.</string>
+    <string name="overlay_hint">Koda\'s circle over other apps while something waits for you.</string>
     <string name="msg_overlay_permission">Allow “display over other apps” for Kenai, then come back.</string>
     <string name="settings_title">Settings</string>
     <string name="settings_sound">Kenai\'s sounds</string>
@@ -161,9 +161,9 @@
     <string name="settings_vibrate">Vibrate</string>
     <string name="settings_vibrate_hint">A short buzz when a request or a question arrives, even in quiet hours.</string>
     <string name="notify_done">When an agent finishes or fails</string>
-    <string name="notify_done_hint">A quiet notice in the notification shade, and the pill if it is on. Permission requests and questions always notify you.</string>
+    <string name="notify_done_hint">A quiet notice in the notification shade. Permission requests and questions always notify you.</string>
     <string name="quiet_hours">Quiet hours</string>
-    <string name="quiet_hint">No sound and no pill for finished or failed agents. Requests and questions still come through.</string>
+    <string name="quiet_hint">No sound for finished or failed agents. Requests and questions still come through.</string>
     <string name="quiet_from">From</string>
     <string name="quiet_to">To</string>
     <string name="history_title">Activity</string>
@@ -185,7 +185,6 @@
     <string name="notif_question">Has a question</string>
     <string name="notif_ratelimit">Hit a usage limit</string>
     <string name="island_answer_on_pc">Tap to open Kenai, or answer on your computer</string>
-    <string name="island_answer_here">Tap to answer</string>
     <string name="state_ready">Ready</string>
     <string name="state_working">Working</string>
     <string name="state_thinking">Thinking</string>
@@ -207,7 +206,7 @@
     <string name="agent_kind">Agent</string>
     <string name="link_pair">Pair with your computer</string>
     <string name="link_approval">Review request</string>
-    <string name="overlay_missing">Allow “display over other apps” so the island can show.</string>
+    <string name="overlay_missing">Allow “display over other apps” so Koda\'s circle can show.</string>
     <string name="overlay_allow">Allow</string>
     <string name="settings_section_computer">Computer</string>
     <string name="settings_section_sound">Sound</string>

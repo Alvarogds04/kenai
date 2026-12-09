@@ -51,8 +51,11 @@ class OverlayPolicyTest {
         assertFalse(OverlayChoice(disk).active(permitted = true))
     }
 
-    @Test fun withThePillOnScreenTheNotificationIsQuiet() {
-        // Regression: the expanded pill and Android's heads-up notification overlapped at the top.
+    @Test fun theQuietSlotStaysAndOnlyAskingForItReachesIt() {
+        // KN-46 T4: the pill whose card used to quiet the notice is gone, so nothing on screen asks for QUIET any more — the
+        // bubble carries a count, never the request's text. The slot stays anyway (O1, and deleting it would change a channel
+        // the user can see in Android's own settings); what this pins is that passing pillShown = true is the only way to reach
+        // it, and that AppModel never does (NotificationOnlyTest pins that constant).
         assertEquals(OverlayPolicy.ApprovalAlert.QUIET, OverlayPolicy.approvalAlert(pillShown = true))
         assertEquals(OverlayPolicy.ApprovalAlert.HEADS_UP, OverlayPolicy.approvalAlert(pillShown = false))
     }

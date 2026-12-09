@@ -7,7 +7,7 @@ import com.kenai.android.MainActivity
 import com.kenai.android.core.LaunchScreen
 
 /**
- * Where our own notification actions, the island's Allow, the widget rows and buttons and the quick-settings tile land. It is not exported, so no other app can start it;
+ * Where our own notification actions, Koda's bubble Allow, the widget rows and buttons and the quick-settings tile land. It is not exported, so no other app can start it;
  * it passes the request to the app inside the process ([PendingLaunch]) and opens MainActivity with a plain intent.
  */
 class LaunchActivity : Activity() {

@@ -241,7 +241,7 @@ The phone opens a connection like this (`LinkClient.loop` + `read`):
    switched on. The phone compares `v` with `1` (a mismatch is a final `version` error) and stores the offered caps
    *before* telling its UI, so anything reacting to the welcome can already use them.
 4. The desktop sends **`sessions`** immediately after `welcome` — the first line after the welcome is the whole
-   current session list. The phone shows the island from it.
+   current session list. The phone fills Home's session list from it.
 5. If both sides offered `chat`, the phone asks for the model list at once: `{"type":"chatModels"}`, answered by
    `chatModels`, and right after it for the conversation list: `{"type":"chatConversations"}`. That is why the Chat
    screen already has its list when it opens. A desktop that has no conversations never answers the second one, and
@@ -259,7 +259,7 @@ Ordering rules the desktop must keep:
   after a `welcome`: the phone ignores what it was not offered, and an unexpected line before the welcome is
   simply not what the protocol promises.
 - **`sessions` first.** A phone that just reconnected has no rows; sending sessions right after the welcome is what
-  fills the island.
+  fills Home's session list.
 - **`approvalResolved` answers `decision` and `answer`.** That is the only confirmation the phone accepts (§8.3,
   §9.3). A desktop that decides by itself (the agent's command timed out, a terminal said yes) sends
   `approvalResolved` alone.
@@ -561,7 +561,7 @@ Rules:
 
 ### Desktop → phone: `sessions`
 
-The whole session list the island shows, sent after the welcome and whenever its content changed.
+The whole session list the phone shows on Home, sent after the welcome and whenever its content changed.
 
 | Field | Type | Required | Rules |
 | --- | --- | --- | --- |
@@ -634,7 +634,7 @@ An approval request: the agent is about to run a command and the user must allow
 {"type":"approval","pillId":"agent_codex","fingerprint":"…64 hex…","tool":"Bash","command":"for f in $(git ls-files); do …","createdAt":1710000000000,"truncated":true}
 ```
 
-The desktop must also put the agent's session into the `approval` **state** in `sessions`, so the island and Home
+The desktop must also put the agent's session into the `approval` **state** in `sessions`, so the bubble and Home
 agree with the sheet. Sending the same approval again on the same connection is safe (the phone keeps the first
 arrival time); after a reconnect, pending approvals must be re-offered (§5).
 
@@ -1007,7 +1007,7 @@ failed — never because another request's answer was settled.
 
 ### 7.1 What the phone draws
 
-One row of the island = one agent pill = one `sessions` entry. `pillId` is the identity across messages:
+One row of Home's session list = one agent pill = one `sessions` entry. `pillId` is the identity across messages:
 `approval`, `approvalResolved`, `question` and `getDiff` all refer to it.
 
 - `stepIndex`/`stepCount` drive the progress ring; `stepCount == 0` means no ring.
@@ -1410,7 +1410,7 @@ A desktop implementing this document must pass, at minimum, the four checks a ph
 
 1. **Pairing**: the QR/link parses; the connection is accepted over TLS with the pinned certificate; a wrong
    token is refused with `auth`.
-2. **Sessions**: the island shows the agents; a session's progress and details appear when offered.
+2. **Sessions**: Home shows the agents; a session's progress and details appear when offered.
 3. **Approvals**: the sheet appears with the agent, the tool, the command and a 2:00 countdown; Allow and Deny
    both reach the desktop and `approvalResolved` closes the sheet; a request decided on the desktop disappears
    from the phone.
