@@ -1,0 +1,91 @@
+{
+  "title": "Kenai Consola · todas las pantallas de Kenai con el lenguaje de la isla Consola (KN-48)",
+  "brief": "Diseño (no implementación) de TODAS las pantallas de Kenai —Inicio, Hoy, preguntas y permisos, chat, Abitobots, Finanzas, Ajustes y conectar— más Agents, sesión, Actividad, diagnóstico, escaneo, galería, licencias, widgets y la burbuja de Koda, con el lenguaje visual de design/isla-consola de Koda adaptado a un teléfono: una columna, pulgar, tema oscuro real de Kenai (core/Tokens.kt), aprobar verde / denegar rojo pegados a lo que deciden, preguntas en lista con la marca del CLI, chat con «+», contadores con globito y adjuntos en tarjeta. Inventario completo en README.md. Dos direcciones (A y B) solo para dos dudas: la navegación y dónde viven el «+» y los botones que deciden.",
+  "feature": "odd/tasks/kn-48-diseno-consola.md",
+  "artboards": [
+    {
+      "file": "01-las-dos-direcciones.html",
+      "title": "Las dos direcciones",
+      "tradeoff": "A · la barra de cuatro pestañas de hoy, con el «+» en la fila del compositor y las decisiones pegadas a lo que deciden. B · barra pegada al borde con cajón para los demás sitios, el «+» dentro del campo con el modelo en su menú y una barra de decisión al borde. Todo lo demás es común: tema oscuro real de Kenai, una columna, aprobar verde / denegar rojo, preguntas en lista, contadores con globito.",
+      "width": 1176,
+      "height": 2085
+    },
+    {
+      "file": "02-inicio.html",
+      "title": "Inicio",
+      "tradeoff": "Nada de lo que Inicio hace hoy se pierde: hero con su estado, franja, Pendientes, En curso, Recientes, uso del plan y servicios. Lo que frena va primero, con la decisión pegada al comando.",
+      "width": 1560,
+      "height": 1103
+    },
+    {
+      "file": "03-hoy.html",
+      "title": "Hoy",
+      "tradeoff": "El estante de los Abitobots con una tarjeta por pedido y su decisión. Lo que no se puede aprobar desde el teléfono se dice; lo que la versión no sabe dibujar, también. Estados: lista, bloqueo, vacío, no dibujable, cargando y sin conexión.",
+      "width": 1176,
+      "height": 2032
+    },
+    {
+      "file": "04-preguntas-y-permisos.html",
+      "title": "Preguntas y permisos",
+      "tradeoff": "Preguntas en lista con la marca del CLI y el reloj; permisos con el comando entero y aprobar verde / denegar rojo debajo; «Permitir» en la notificación abre la tarjeta y no decide (KN-45); el resultado de decidir y lo que no se puede permitir.",
+      "width": 1560,
+      "height": 2029
+    },
+    {
+      "file": "05-chat.html",
+      "title": "Chat",
+      "tradeoff": "Lo que el chat ya hace, más el «+» de Consola: adjuntos, a quién le hablas y qué modelo. Vacío, conversación con adjunto en tarjeta, menú del «+», conversaciones, turno fallido y sin conexión.",
+      "width": 1176,
+      "height": 2084
+    },
+    {
+      "file": "06-abitobots.html",
+      "title": "Abitobots",
+      "tradeoff": "Variante B con el tema real: raíl de discos con el estado en el anillo, lista de bots, la cabecera del bot (la capa 1 no manda mensajes) y la tarjeta del permiso.",
+      "width": 1176,
+      "height": 1120
+    },
+    {
+      "file": "07-finanzas.html",
+      "title": "Finanzas",
+      "tradeoff": "Conectar con las tres credenciales y las cinco páginas de solo lectura, con los estados: cargando, sin clave, mes inválido, ocupado, sin filas y respuesta que no cuadra. Ninguna cifra se recalcula y lo que no llega se escribe «desconocido».",
+      "width": 1176,
+      "height": 2016
+    },
+    {
+      "file": "08-ajustes.html",
+      "title": "Ajustes",
+      "tradeoff": "Los siete grupos de hoy en tres pantallas: computadora y pantalla, sonido y avisos, widgets y acerca de. No se pierde ningún interruptor ni el interruptor de la burbuja.",
+      "width": 1176,
+      "height": 1119
+    },
+    {
+      "file": "09-agents-y-sesion.html",
+      "title": "Agents y una sesión",
+      "tradeoff": "La pestaña vacía que existe hoy, la lista de sesiones como propuesta KN-23, el detalle con archivos y diff, el detalle que la computadora no manda y el terminal provisional del spike de KN-07.",
+      "width": 792,
+      "height": 2942
+    },
+    {
+      "file": "10-actividad-y-el-resto.html",
+      "title": "Actividad y lo que cuelga de Ajustes",
+      "tradeoff": "Actividad con su detalle, las cinco pruebas de «¿No se conecta?», licencias y galería. Nada de lo que hoy vive debajo de Ajustes se pierde.",
+      "width": 1176,
+      "height": 2016
+    },
+    {
+      "file": "11-conectar.html",
+      "title": "Conectar",
+      "tradeoff": "Emparejar, escanear con sus tres cortes, pegar el enlace con la confirmación de a quién te conectas y la computadora que no aparece.",
+      "width": 1176,
+      "height": 2016
+    },
+    {
+      "file": "12-widgets-y-circulo.html",
+      "title": "Widgets y la burbuja de Koda",
+      "tradeoff": "Los tres widgets con el tema de Kenai y la burbuja de Koda que se conserva: una sola, con el total, su lista y una tarjeta donde denegar resuelve y permitir abre la app.",
+      "width": 1176,
+      "height": 2048
+    }
+  ]
+}
