@@ -7,6 +7,7 @@ import com.kenai.android.core.ChatOffline
 import com.kenai.android.core.ChatTab
 import com.kenai.android.core.ChatTabState
 import com.kenai.android.core.Screen
+import com.kenai.android.ui.chatStateTitle
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -106,7 +107,7 @@ class ChatHeaderPlanTest {
     }
 
     @Test fun theOfflineStateAndTheChatOffStateShowTheSameHeaderOverTheCachedCopy() {
-        assertTrue(ChatOffline.saysEngineDown(hasConversations = true))
+        assertTrue(ChatOffline.saysEngineDown(ChatTabState.NOT_CONNECTED, hasConversations = true))
         assertEquals(
             plan(ChatTabState.NOT_CONNECTED, conversations = true, messages = true),
             plan(ChatTabState.CHAT_OFF, conversations = true, messages = true),
@@ -125,7 +126,7 @@ class ChatHeaderPlanTest {
     @Test fun aDesktopOf01ThatIsOfflineKeepsItsClearOverTheMessagesItHolds() {
         // A 0.1 desktop never sends a list, so with the link down the phone says «not connected» and never «engine down»
         // (ChatOffline): the header of that state is the 0.1 Clear over what the phone holds, and the pill stays.
-        assertFalse(ChatOffline.saysEngineDown(hasConversations = false))
+        assertFalse(ChatOffline.saysEngineDown(ChatTabState.NOT_CONNECTED, hasConversations = false))
         val p = plan(ChatTabState.NOT_CONNECTED, messages = true)
         assertEquals(ChatHeaderAction.CLEAR, p.action)
         assertTrue(p.actionEnabled)
@@ -143,6 +144,43 @@ class ChatHeaderPlanTest {
         // is drawn over the chat and keeps the chat's header. Hiding the pill per state is what this pins against.
         assertEquals(ChatTabState.entries.size, ChatTabState.entries.map { plan(it) }.size)
         assertTrue("one header for all five states", ChatTabState.entries.all { plan(it).modelPill })
+    }
+}
+
+/**
+ * KN-47 S1/S2: the sentence drawn over a cached conversation names the cause the LINK gives it, never the phone's own
+ * file. The cache is exactly what outlives a lost link (`AppModel.chatLinkLost`) and what a restart restores
+ * (`ChatConversations.restored`), so it cannot decide whether the engine is blamed for what is another thing.
+ */
+class ChatOfflineTest {
+    @Test fun theLinkDownOverTheCachedListNamesTheEngine() {
+        // Row 3, and the one state where the sentence is true: the link that carried the engine is gone and the phone
+        // still holds its conversations to read. S2 keeps it, so this passes before the fix and after it.
+        assertTrue(ChatOffline.saysEngineDown(ChatTabState.NOT_CONNECTED, hasConversations = true))
+    }
+
+    @Test fun theLinkUpWithTheChatOffNamesTheComputerInsteadOfTheEngine() {
+        // Row 1: the computer does not offer chat and the phone still holds a list to read. The engine is answering.
+        assertFalse(ChatOffline.saysEngineDown(ChatTabState.CHAT_OFF, hasConversations = true))
+    }
+
+    @Test fun theLinkUpWithNoModelAllowedNamesTheModelInsteadOfTheEngine() {
+        // Row 2, the 9 Dec failure: connected, chat offered by the desktop, an empty model list, a cached conversation.
+        assertFalse(ChatOffline.saysEngineDown(ChatTabState.NO_MODELS, hasConversations = true))
+    }
+
+    @Test fun theCacheAloneNeverDecidesWhoseWordsTheBannerUses() {
+        // The other two states of the tab over the same phone file: neither of them names an engine either.
+        assertFalse(ChatOffline.saysEngineDown(ChatTabState.NOT_PAIRED, hasConversations = true))
+        assertFalse(ChatOffline.saysEngineDown(ChatTabState.READY, hasConversations = true))
+    }
+
+    @Test fun aPhoneWithNothingCachedNeverNamesTheEngineWhateverTheLink() {
+        // S2's other half and decision (d): with no list the engine's sentence would not be true, so no state uses it —
+        // a desktop of 0.1 with the link down keeps the words it always had, before the fix and after it.
+        for (state in ChatTabState.entries) {
+            assertFalse("$state with nothing cached", ChatOffline.saysEngineDown(state, hasConversations = false))
+        }
     }
 }
 
@@ -252,14 +290,38 @@ class ChatTabSourceTest {
     }
 
     @Test fun withTheEngineOffTheCachedChatIsReadAndTheWordsNameTheEngine() {
-        // KN-01 AC-2: once the phone holds the engine's conversations it says «Tu motor no responde», and the copy of the
-        // chat is read rather than hidden behind the empty state; a desktop of 0.1 keeps the words it had.
-        assertTrue(ChatOffline.saysEngineDown(hasConversations = true))
-        assertFalse("a desktop with no list is not called an engine", ChatOffline.saysEngineDown(hasConversations = false))
+        // KN-01 AC-2 and KN-47 S1/S2: once the phone holds the engine's conversations the copy of the chat is read rather
+        // than hidden behind the empty state, and the reason drawn above it is the state's own words whenever the link is
+        // up. «Tu motor no responde» is the sentence of the one row where the link is down, which is what this pins: the
+        // cache alone never picks it (the 9 Dec failure), and the banner asks that rule with the state in hand.
+        assertTrue(
+            "the link down over the cached list is the engine's sentence",
+            ChatOffline.saysEngineDown(ChatTabState.NOT_CONNECTED, hasConversations = true),
+        )
+        assertFalse(
+            "the same cache with the link up is not",
+            ChatOffline.saysEngineDown(ChatTabState.NO_MODELS, hasConversations = true),
+        )
+        assertFalse(
+            "a desktop with no list is not called an engine",
+            ChatOffline.saysEngineDown(ChatTabState.NOT_CONNECTED, hasConversations = false),
+        )
         val ui = src("ui/ChatScreen.kt")
-        assertTrue(ui.contains("ChatOffline.saysEngineDown(model.chatHasConversations)"))
-        assertTrue(ui.contains("R.string.chat_engine_down_title"))
-        assertTrue(ui.contains("R.string.chat_engine_down_body"))
+        assertTrue("the banner asks it with the state and the cache", ui.contains("ChatOffline.saysEngineDown(tabState, model.chatHasConversations)"))
+        assertTrue("and otherwise draws the state's own words", ui.contains("else chatStateTitle(tabState)") && ui.contains("else chatStateBody(tabState)"))
+        // S1's two rows are answered by the catalogue pair the empty state already draws, by name, so the banner cannot be
+        // pointed at a sentence of its own for either cause.
+        val named = R.string::class.java.declaredFields.associate { it.getInt(null) to it.name }
+        assertEquals("chat open on the computer but not offered", "chat_off_title", named[chatStateTitle(ChatTabState.CHAT_OFF)])
+        assertEquals("offered with no model allowed", "chat_nomodel_title", named[chatStateTitle(ChatTabState.NO_MODELS)])
+        // The engine's words stay reachable, but only as the `engineDown` half of that one choice, never as a branch of
+        // their own on some other cause.
+        val titleLine = ui.lines().filter { it.contains("R.string.chat_engine_down_title") }
+        val bodyLine = ui.lines().filter { it.contains("R.string.chat_engine_down_body") }
+        assertEquals("exactly one place chooses the engine's title: $titleLine", 1, titleLine.size)
+        assertEquals("exactly one place chooses the engine's body: $bodyLine", 1, bodyLine.size)
+        assertTrue(titleLine.single(), titleLine.single().contains("if (engineDown)"))
+        assertTrue(bodyLine.single(), bodyLine.single().contains("if (engineDown)"))
         assertTrue("the cached list still opens with the engine off", ui.contains("!model.chatHasConversations"))
         assertTrue("creating waits for the engine", ui.contains("enabled = model.chatAvailable, onDark = true"))
         // Deleting is a frame the engine has to take, so the drawer asks the rule with the engine's availability and whether a
