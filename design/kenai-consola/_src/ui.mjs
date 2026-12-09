@@ -101,7 +101,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .disc[data-ring=sun]{--ring:var(--sun)} .disc[data-ring=go]{--ring:var(--go)}
 .disc[data-ring=live]{--ring:var(--live)} .disc[data-ring=red]{--ring:var(--red)}
 .disc.mark{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);font-size:12px}
-/* ---------- decisions: green allows, red denies, glued under what they decide ---------- */
+/* ---------- decisions: green allows, red denies, always at the same height at the edge ---------- */
 .dec{display:flex;gap:8px}
 .dec .b{flex:1;min-height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:7px;
   font:600 15px/22px var(--font);white-space:nowrap}
@@ -155,8 +155,6 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .plus.off{background:var(--sec);color:var(--dim)}
 .send{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--go);color:var(--on-role);flex:none}
 .send.off{background:var(--sec);color:var(--dim)}
-.model{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:0 10px;border-radius:999px;background:var(--sec);
-  font:600 12px/16px var(--font);color:var(--ink);white-space:nowrap}
 .pop{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:1px}
 .pop .hd2{display:flex;align-items:center;gap:6px;padding:6px 10px 4px;font:700 10.5px/14px var(--font);
   letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
@@ -200,6 +198,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .notif .ac span{flex:1;text-align:center;font:600 13px/18px var(--font);color:var(--ink);padding:8px 0;
   border-radius:999px;box-shadow:inset 0 0 0 1px var(--line)}
 .notif .ac span.go{background:var(--go);color:var(--on-role);box-shadow:none}
+.notif .ac span.no{color:var(--danger);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--danger) 45%,transparent)}
 /* ---------- misc ---------- */
 .sw{width:44px;height:26px;border-radius:999px;background:var(--go);position:relative;flex:none}
 .sw::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:var(--on-role)}
@@ -253,9 +252,9 @@ export const icon = {
 
 export const sb = (time = '9:41') => `<div class="sb"><span>${time}</span><span class="sbi">▮▮▮ ᯤ ▰</span></div>`;
 
-/** The screen header: back, title, optional trailing HTML. */
-export const hd = (title, { back = false, right = '', big = false } = {}) =>
-  `<div class="hd">${back ? `<span class="ic">${icon.back()}</span>` : ''}<span class="t${big ? ' big' : ''}">${title}</span>${right}</div>`;
+/** The screen header: back, title, optional trailing HTML, and the drawer's door (direction B). */
+export const hd = (title, { back = false, menu = false, right = '', big = false } = {}) =>
+  `<div class="hd">${back ? `<span class="ic">${icon.back()}</span>` : ''}<span class="t${big ? ' big' : ''}">${title}</span>${right}${menu ? `<span class="ic ghost" role="button" aria-label="Abrir el cajón de los sitios">${icon.menu(18)}</span>` : ''}</div>`;
 
 /** Koda, drawn as the app draws it: a small blocky cat face in the state's colour. */
 export const koda = (size = 44, role = 'var(--sun)') => `
@@ -307,7 +306,7 @@ ${tabs.map(([n, ic]) => `<span class="tab ${n === active ? 'on' : ''}" role="tab
 </div>`;
 };
 
-/** Direction B: a dock glued to the bottom edge plus the drawer's door in the header. */
+/** Direction B, the design: a dock glued to the bottom edge with the four daily places, and a drawer. */
 export const navB = (active = 'Inicio', waiting = 0) => {
   const tabs = [
     ['Inicio', icon.home(21)],
@@ -316,22 +315,45 @@ export const navB = (active = 'Inicio', waiting = 0) => {
     ['Ajustes', icon.sliders(21)],
   ];
   return `<div class="navB" role="tablist" aria-label="Navegación">
-${tabs.map(([n, ic]) => `<span class="tab ${n === active ? 'on' : ''}" role="tab">${ic}${n}${n === 'Inicio' && waiting ? badge(waiting) : ''}</span>`).join('\n')}
+${tabs.map(([n, ic]) => `<span class="tab ${n === active ? 'on' : ''}" role="tab" ${n === active ? 'aria-selected="true"' : ''}>${ic}${n}${n === 'Inicio' && waiting ? badge(waiting) : ''}</span>`).join('\n')}
 </div>`;
 };
 
-export const drawer = () => `
+/** The drawer the header opens: exactly the places the human named (Hoy, Abitobots, Finanzas, Agents, Actividad). */
+export const drawer = ({ active = '', waiting = 0 } = {}) => {
+  const items = [
+    ['Hoy', icon.sun(20), icon.sun(20)],
+    ['Abitobots', icon.bot(20), icon.bot(20)],
+    ['Finanzas', icon.wallet(20), icon.wallet(20)],
+    ['Agents', icon.agents(20), icon.agents(20)],
+    ['Actividad', icon.list(20), icon.list(20)],
+  ];
+  return `
 <div class="drawer"><div class="sheet" role="dialog" aria-label="Dónde ir">
-  <div class="sh">Kenai</div>
-  <div class="it">${icon.home(20)}Inicio</div>
-  <div class="it on">${icon.sun(20)}Hoy${badge('3')}</div>
-  <div class="it">${icon.bot(20)}Abitobots</div>
-  <div class="it">${icon.chat(20)}Chat</div>
-  <div class="it">${icon.wallet(20)}Finanzas</div>
-  <div class="it">${icon.agents(20)}Agents</div>
-  <div class="it">${icon.list(20)}Actividad</div>
-  <div class="it">${icon.sliders(20)}Ajustes</div>
+  <div class="sh">Dónde ir</div>
+${items.map(([n, , ic]) => `  <div class="it ${n === active ? 'on' : ''}">${ic}${n}${n === 'Hoy' && waiting ? badge(waiting) : ''}</div>`).join('\n')}
+  <div class="sh">Quedan abajo</div>
+  <div class="xs faint" style="padding:0 10px;line-height:1.5">Inicio · Hoy · Chat · Ajustes</div>
 </div></div>`;
+};
+
+/** The composer, direction B: the «+» inside the field as its leading icon, no model anywhere near it. */
+export const composer = ({ text = 'Pregúntame lo que quieras…', send = true, plus = true } = {}) => `
+<div class="compose">
+  <div class="bar" style="gap:10px">
+    <span class="plus${plus ? '' : ' off'}" style="width:40px;height:40px;flex:none" role="button" aria-label="Más">${icon.plus(18)}</span>
+    <span class="grow" style="color:var(--dim);padding:0 2px">${text}</span>
+    <span class="send${send ? '' : ' off'}" style="width:40px;height:40px" role="button" aria-label="Enviar">${icon.send(18)}</span>
+  </div>
+</div>`;
+
+/** The empty state of a place no engine serves yet: Koda, one sentence, nothing invented. */
+export const empty = (role, title, body) => `
+<div class="stack" style="align-items:center;gap:6px;padding:40px 24px;text-align:center">
+  ${koda(104, role)}
+  <div class="hl">${title}</div>
+  <div class="sm mut">${body}</div>
+</div>`;
 
 /** A figure: one phone with its caption and a footnote. */
 export const fig = (title, tag, body, note = '') =>
