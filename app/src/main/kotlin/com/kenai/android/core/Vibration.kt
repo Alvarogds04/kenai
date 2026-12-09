@@ -11,8 +11,9 @@ enum class Arrival { APPROVAL, QUESTION }
  * - The "Vibrate" switch governs it; it is on by default.
  * - Quiet hours never stop it: requests and questions always notify, like their notices.
  * - No double buzz: a request announced by the heads-up notification already vibrates through its channel,
- *   so the phone adds nothing. A request shown by the island (quiet channel) and a question have no buzz of
- *   their own, so the phone gives one.
+ *   so the phone adds nothing. A request asked for the quiet channel (written for the pill, which drew the
+ *   request as a card; nothing draws it any more, so no path in the app asks for it) and a question have no
+ *   buzz of their own, so the phone gives one.
  * - One buzz per request or question: [BuzzMemory] tells what was already felt.
  */
 object VibratePolicy {

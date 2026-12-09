@@ -483,8 +483,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * The pill over other apps needs a one-time system permission. The choice is saved first: even if
-     * Android recreates the app while the user is in Settings, it is remembered, and the pill works as
+     * Koda's bubble over other apps needs a one-time system permission. The choice is saved first: even if
+     * Android recreates the app while the user is in Settings, it is remembered, and the bubble works as
      * soon as the permission is there.
      */
     private fun setOverlay(on: Boolean) {
@@ -535,7 +535,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         when {
-            // «Permitir» in the shade, the island or the widget is a DOOR, never a decision (KN-45 R1-001): it lands on that request's own
+            // «Permitir» in the shade, the bubble or the widget is a DOOR, never a decision (KN-45 R1-001): it lands on that request's own
             // card, where the exact command and Allow are drawn — one tap more, the price of dropping the fingerprint without approving blind.
             request != null -> openRequestCard(fp)
             // The app was closed: the desktop offers the request again once the link is back, and its card opens then — never a decision.

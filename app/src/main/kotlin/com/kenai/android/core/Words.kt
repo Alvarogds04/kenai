@@ -6,7 +6,7 @@ import java.util.Locale
 
 /**
  * The words the app builds in Kotlin rather than reading from resources: the glance (ongoing notification, widgets, tile), the
- * widget lines, Home's sentences, the tool labels of the island and the notifications, the link's health, the "Can't connect?" checks
+ * widget lines, Home's sentences, the tool labels of the notifications, the link's health, the "Can't connect?" checks
  * and their copied report, the notification channels and the demo's texts (kenai-0.1 S6). Two tables, [EN] and [ES] (neutral Spanish, as the design artboards); [current] picks Spanish when
  * the phone is in Spanish and English for every other language (kenai-0.1 S2.6, L5 option 2a). No per-app picker. Pure, so every
  * phrase is a unit test; agent and product names (Claude Code, Codex, Koda, Kenai) are never translated. The Spanish follows res/values-es: the «emparejar» family

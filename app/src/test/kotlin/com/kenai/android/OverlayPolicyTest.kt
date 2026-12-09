@@ -3,6 +3,7 @@ package com.kenai.android
 import com.kenai.android.core.OverlayChoice
 import com.kenai.android.core.OverlayPolicy
 import com.kenai.android.core.WishStore
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -56,16 +57,25 @@ class OverlayPolicyTest {
         assertEquals(OverlayPolicy.ApprovalAlert.HEADS_UP, OverlayPolicy.approvalAlert(pillShown = false))
     }
 
-    @Test fun theHeadsUpComesBackWhenTheBubbleCannotShow() {
-        // The pill was the card on screen that could quiet the notice; with it gone nothing on screen draws the request,
-        // so every reason the bubble stays away leaves the notification loud (KN-46 O1, option a).
+    @Test fun theBlockerNamesEveryReasonTheBubbleStaysAway() {
+        // The bubble's gate on its own: a reason for each way it may not show, and nothing at all when it may.
         for ((enabled, permitted, foreground) in listOf(
             Triple(false, true, false), Triple(true, false, false), Triple(true, true, true),
         )) {
-            assertNotNull("a bubble that cannot show says why", OverlayPolicy.blocker(enabled, permitted, foreground))
-            assertEquals(OverlayPolicy.ApprovalAlert.HEADS_UP, OverlayPolicy.approvalAlert(pillShown = false))
+            assertNotNull("$enabled/$permitted/$foreground says why", OverlayPolicy.blocker(enabled, permitted, foreground))
         }
-        assertEquals(null, OverlayPolicy.blocker(true, true, false))
+        assertEquals("and nothing when it may show", null, OverlayPolicy.blocker(true, true, false))
+    }
+
+    @Test fun theNoticeIsLoudAndThatIsNotTheBlockersDecision() {
+        // The alert does not read the blocker: AppModel always passes the constant false (KN-46 O1, option a; pinned in
+        // NotificationOnlyTest), so a bubble that stays away cannot silence the notice — and it is not the blocker that makes it
+        // loud either. The two checks are independent, and this says only what is asserted.
+        assertEquals(OverlayPolicy.ApprovalAlert.HEADS_UP, OverlayPolicy.approvalAlert(pillShown = false))
+        val policy = File("src/main/kotlin/com/kenai/android/core/OverlayPolicy.kt").readText()
+        val alert = policy.substringAfter("fun approvalAlert(").substringBefore("\n")
+        assertFalse("the alert reads one flag and never the blocker: $alert", alert.contains("blocker"))
+        assertFalse("nor whether the app is on screen: $alert", alert.contains("foreground"))
     }
 
     @Test fun aTapInTheFirstMomentsIsIgnored() {

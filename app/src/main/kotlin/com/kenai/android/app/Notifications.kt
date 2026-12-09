@@ -29,9 +29,10 @@ import com.kenai.android.character.BotState
  *
  * What a notification may do is decided by [NotificationPlan] and nowhere else. A request offers Deny — the one button that decides
  * anything, and it only refuses — «Review request», which opens the app on it, and Allow, which does not allow: it opens the app on
- * that request's biometric / screen-lock prompt, the same door as the pill's (kenai-0.2 S4: Allow always asks, and an intent never
- * carries an allow). A question offers «Responder», which opens the app on that question, where the answer goes behind the same
- * prompt. The command is never in a notification, no option label is ever a button, and Kenai launches nothing (KN-04 T4, S9/S10).
+ * that request's biometric / screen-lock prompt, the same door as the app's own card (kenai-0.2 S4: Allow always asks, and an intent
+ * never carries an allow; KN-46 S3: «Permitir» opens that card and never decides in the shade). A question offers «Responder», which
+ * opens the app on that question, where the answer goes behind the same prompt. The command is never in a notification, no option
+ * label is ever a button, and Kenai launches nothing (KN-04 T4, S9/S10).
  *
  * Each kind carries its own group key ([GROUP_APPROVALS], [GROUP_LINK], [GROUP_STATUS]) and none of them posts a summary:
  * Android only autogroups the notifications of an app that have no group of their own (kenai-0.1 T20), so an approval next
@@ -58,8 +59,9 @@ class Notifications(private val context: Context) {
                 setShowBadge(false)
             },
         )
-        // The same request while the pill is on screen: in the shade only, no heads-up and no sound,
-        // so the pill and the notification never overlap at the top of the screen.
+        // A request said quietly: in the shade only, no heads-up and no sound. The channel was written for the pill, which drew the
+        // request as a card; nothing draws it any more, so every request is announced loud (KN-46 O1, option a) and no code path asks
+        // for this one. It stays created so it keeps its place — and the user's own settings — in Android's channel list.
         nm.createNotificationChannel(
             NotificationChannel(CH_APPROVAL_QUIET, w.channelApprovalsQuiet, NotificationManager.IMPORTANCE_LOW).apply {
                 description = w.channelApprovalsQuietAbout
@@ -219,7 +221,7 @@ class Notifications(private val context: Context) {
 
     fun cancelApproval(fp: String) = nm.cancel(idFor(fp))
 
-    /** An agent finished, failed, hit a limit or asks something. Quiet: Kenai's own sound and the pill are the alerts. */
+    /** An agent finished, failed, hit a limit or asks something. Quiet: Kenai's own sound is the alert. */
     fun showStatus(pillId: String, agentName: String, state: BotState, statusText: String) {
         val what = context.getString(
             when (state) {
@@ -287,8 +289,9 @@ class Notifications(private val context: Context) {
         )
 
     /**
-     * A question's card on the island: the same door as «Responder» on its notice, so a tap opens that question instead of a bare
-     * app. It only opens it — the answer stays behind the app's screen lock, and the intent carries nothing but the pill id.
+     * A question opened from the app itself (Koda's bubble's answer door, the widget, the tile): the same door as «Responder» on its
+     * notice, so a tap opens that question instead of a bare app. It only opens it — the answer stays behind the app's screen lock,
+     * and the intent carries nothing but the pill id.
      */
     fun openQuestion(pillId: String) {
         runCatching { openQuestion(pillId, statusId(pillId)).send() }
