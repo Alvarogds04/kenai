@@ -10,11 +10,11 @@ Release: 0.2.3. Story: `~/Apps/koda/vault/📋 Backlog/Historias/KN-36.md` (appr
 - S6: «Dado que cada aviso se cierra, entonces la suite queda verde, ninguna prueba se desactiva y los avisos que se decidan no hacer quedan explicados uno a uno.»
 
 ## Tasks
-- T1 (S1) seal render test — one writer, one unit with T2-T5 (all small, no visible change), commit `pending`
-- T2 (S2) licences advisories — `pending`
-- T3 (S3) history advisories (if the ordinal fix would change the stored format or visible order, STOP and ask) — `pending`
-- T4 (S4) chat advisories — `pending`
-- T5 (S5) stale comments — `pending`
+- T1 (S1) seal render test — one writer, one unit with T2-T5 (all small, no visible change), **DONE** in `828cb13`, plus `b10dfd6` for the review fix (R3-001, the side comes from the measured canvas); the on-device pixels stay UNVERIFIED (KN-21 T6)
+- T2 (S2) licences advisories — **DONE** in `828cb13`; the tap and the sheet's paint stay EXPLAINED (they need the Compose rule, no dependency added)
+- T3 (S3) history advisories (if the ordinal fix would change the stored format or visible order, STOP and ask) — **DONE** in `828cb13`: the list keeps its place; the same-millisecond ordinal is left explained as option (c)
+- T4 (S4) chat advisories — **DONE** in `828cb13`; the drawn text size stays EXPLAINED (it needs the Compose rule)
+- T5 (S5) stale comments — **DONE** in `828cb13`
 
 ## Log
 - L1 (human, 3 Dec, through Koda-Coord): «que terminen todo y que solo queden pruebas que se harán luego». The human approved KN-36 on 3 Dec when asked: «Aprobada».
@@ -80,9 +80,13 @@ Release: 0.2.3. Story: `~/Apps/koda/vault/📋 Backlog/Historias/KN-36.md` (appr
   - Tamaño: 172 líneas añadidas y 33 quitadas en archivos existentes, más 132 en los dos nuevos (`core/SealFrame.kt` 52,
     `SealPaintTest.kt` 80) = **304 añadidas / 33 quitadas**. El peso está en las pruebas (189) y en el frame (52), no en el código de
     la app (63, de ellas 22 en `Licences.kt` y el resto comentarios y el cableado del asiento).
-  - **Pregunta abierta para el humano (S3, el ordinal)**: el aviso no se puede cerrar sin elegir entre tres cosas, porque con un solo
-    entero guardado no caben la inmunidad al anteponer y la detección de la fila caída. Opciones: (a) que `DecisionLog.add` coloque
+  - **Pregunta (S3, el ordinal) — la unidad cierra el aviso como (c); el humano no ha respondido**: el aviso no se podía cerrar sin
+    elegir entre tres cosas, porque con un solo entero guardado no caben la inmunidad al anteponer y la detección de la fila caída.
+    Esta unidad cierra el aviso con (c), dejándolo explicado y sin tocar el ordinal; el humano **no ha respondido ni vetado** esa
+    elección en este documento, así que sigue abierta a su veto. Opciones: (a) que `DecisionLog.add` coloque
     una decisión del **mismo milisegundo debajo** de sus iguales (el formato del registro no cambia; el orden de dos filas del mismo
     milisegundo sí, y las dos se dibujan en la misma hora); (b) guardar en el estado de la actividad una **huella del contenido** de la
     fila (el valor guardado cambia de forma y un estado viejo se leería mal hasta que se descarte); (c) dejarlo explicado como está,
     que es lo que hace esta unidad, porque dos decisiones en el mismo milisegundo son una ventana que ningún toque alcanza.
+- L3 (KN-36, 9 Dec): ODD reconciled with git after the merge (`b5246d1`); the on-device pixels of the agent seal remain UNVERIFIED
+  (KN-21 T6).
