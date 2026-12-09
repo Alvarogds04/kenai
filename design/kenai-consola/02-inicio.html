@@ -185,6 +185,13 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .drawer .it .badge{margin-left:auto;box-shadow:none}
 /* the action bar, direction B: the decision always in the thumb's reach */
 .actionbar{margin:0 12px 8px;padding:8px;border-radius:var(--r-island);background:var(--panel);border:1px solid var(--line);flex:none}
+/* A pending request is one card, and the edge bar decides exactly one: the marked one. With two or more
+   pending, the mark is never colour alone: an outline plus the word «Marcada» on the card itself. */
+.pend.on{box-shadow:inset 0 0 0 2px var(--ink)}
+.row.pend.on{border-radius:14px}
+/* The bar names its target before deciding: the title of the marked card, truncated, never invented. */
+.tgt{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 4px 8px;color:var(--dim);font:600 12px/16px var(--font)}
+.tgt .v{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* ---------- the circle over other apps ---------- */
 .wall{position:absolute;inset:0;background:linear-gradient(160deg,#1a1f2b,#0b0d12 60%,#141a16);display:flex;flex-direction:column}
 .circle{position:absolute;right:10px;top:290px;width:60px;height:60px;border-radius:50%;background:var(--hero);
@@ -253,13 +260,13 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 </div>
 <div class="sec">Pendientes · 2</div>
 <div class="panel ">
-  <div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><div class="grow"><div style="font:600 15px/22px">Permiso · Claude Code</div><div class="xs mut">Quiere ejecutar un comando</div></div><span class="chip sun">1:12</span></div>
+  <div class="row pend on"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><div class="grow"><div class="spread" style="gap:6px"><span class="grow ell" style="font:600 15px/22px">Permiso · Claude Code</span><span class="chip ink"><svg aria-hidden="true" focusable="false" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg>Marcada</span></div><div class="xs mut">Quiere ejecutar un comando</div></div><span class="chip sun">1:12</span></div>
   <div class="sep"></div>
-  <div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><div class="grow"><div style="font:600 15px/22px">Pregunta · Gemini CLI</div><div class="xs mut">¿Qué carpeta miro primero?</div></div><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></div>
+  <div class="row pend"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><div class="grow"><div class="spread" style="gap:6px"><span class="grow ell" style="font:600 15px/22px">Pregunta · Gemini CLI</span></div><div class="xs mut">¿Qué carpeta miro primero?</div></div><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></div>
 </div>
 <div class="sec">En curso · 1</div>
 <div class="panel "><div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><div class="grow"><div style="font:600 15px/22px">Gemini CLI</div><div class="xs mut">kenai · buscando en el repo</div></div><span class="dot " style="--c:var(--live)" aria-hidden="true"></span></div></div></div>
-        <div class="actionbar">
+        <div class="actionbar"><div class="tgt"><svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg><span>Marcada</span><span class="v">· Permiso · Claude Code</span></div>
 <div class="dec " role="group" aria-label="Decisión">
   <span class="b no"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg><span>Denegar</span></span>
   <span class="b yes"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg><span>Permitir</span></span>
@@ -269,7 +276,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 <span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Hoy</span>
 <span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8.6c0 2.6-2.4 4.6-5.4 4.6-.7 0-1.4-.1-2-.3L2.6 14l.9-2.6C2.6 10.7 2 9.4 2 8.2 2 5.6 4.6 3.6 8 3.6s5.4 2 5.4 5z"/></svg>Chat</span>
 <span class="tab " role="tab" ><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6"/><circle cx="10.5" cy="11.5" r="1.6"/></svg>Ajustes</span>
-</div></div><p class="fn">El comando exacto, entero y sin truncar, y la decisión en la barra del borde: Permitir verde, Denegar rojo, a la misma altura que en Hoy, en el chat y en la hoja. Permitir pide el teléfono desbloqueado; Denegar no. Un comando que la computadora cortó no ofrece Permitir.</p></figure>
+</div></div><p class="fn">El comando exacto, entero y sin truncar, y la decisión en la barra del borde: Permitir verde, Denegar rojo, a la misma altura que en Hoy, en el chat y en la hoja. Permitir pide el teléfono desbloqueado; Denegar no. Un comando que la computadora cortó no ofrece Permitir. Con dos pedidos esperando, la barra <b>dice el título del marcado</b> antes de decidir, y se marca <b>tocando la tarjeta</b>: no hay un selector aparte (D15). La otra tarjeta marcada, con el título de la barra cambiado, está en 03 (7).</p></figure>
 <figure><figcaption><span class="ftl">2 · Espera y trabajo</span><span class="tag">la franja dice qué pasa; la lista, qué toca</span></figcaption><div class="ph"><div class="sb"><span>9:41</span><span class="sbi">▮▮▮ ᯤ ▰</span></div><div class="hd"><span class="t">Inicio</span><span class="ic ghost" role="button" aria-label="Abrir el cajón de los sitios"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.4h10.8M2.6 8h10.8M2.6 11.6h10.8"/></svg></span></div>
         <div class="body tight">
 <div class="hero"><span class="wash" style="--c:var(--live)" aria-hidden="true"></span>
@@ -296,9 +303,9 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 </div>
 <div class="sec">Pendientes · 2</div>
 <div class="panel ">
-  <div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><div class="grow"><div style="font:600 15px/22px">Permiso · Claude Code</div><div class="xs mut">Quiere ejecutar un comando</div></div><span class="chip sun">1:12</span></div>
+  <div class="row pend"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><div class="grow"><div class="spread" style="gap:6px"><span class="grow ell" style="font:600 15px/22px">Permiso · Claude Code</span></div><div class="xs mut">Quiere ejecutar un comando</div></div><span class="chip sun">1:12</span></div>
   <div class="sep"></div>
-  <div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><div class="grow"><div style="font:600 15px/22px">Pregunta · Gemini CLI</div><div class="xs mut">¿Qué carpeta miro primero?</div></div><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></div>
+  <div class="row pend"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><div class="grow"><div class="spread" style="gap:6px"><span class="grow ell" style="font:600 15px/22px">Pregunta · Gemini CLI</span></div><div class="xs mut">¿Qué carpeta miro primero?</div></div><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></div>
 </div>
 <div class="sec">Recientes</div>
 <div class="panel ">
@@ -405,9 +412,9 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 </div>
 <div class="sec">Pendientes · 2</div>
 <div class="panel ">
-  <div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><div class="grow"><div style="font:600 15px/22px">Permiso · Claude Code</div><div class="xs mut">Quiere ejecutar un comando</div></div><span class="chip sun">1:12</span></div>
+  <div class="row pend"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><div class="grow"><div class="spread" style="gap:6px"><span class="grow ell" style="font:600 15px/22px">Permiso · Claude Code</span></div><div class="xs mut">Quiere ejecutar un comando</div></div><span class="chip sun">1:12</span></div>
   <div class="sep"></div>
-  <div class="row"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><div class="grow"><div style="font:600 15px/22px">Pregunta · Gemini CLI</div><div class="xs mut">¿Qué carpeta miro primero?</div></div><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></div>
+  <div class="row pend"><span class="disc mark" style="--s:32px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><div class="grow"><div class="spread" style="gap:6px"><span class="grow ell" style="font:600 15px/22px">Pregunta · Gemini CLI</span></div><div class="xs mut">¿Qué carpeta miro primero?</div></div><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></div>
 </div></div>
         <div class="navB" role="tablist" aria-label="Navegación">
 <span class="tab on" role="tab" aria-selected="true"><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.4L8 2.8l5.4 4.6V13a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8z"/><path d="M6.4 13.8V9.6h3.2v4.2"/></svg>Inicio<span class="badge ">2</span></span>

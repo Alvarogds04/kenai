@@ -185,6 +185,13 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
 .drawer .it .badge{margin-left:auto;box-shadow:none}
 /* the action bar, direction B: the decision always in the thumb's reach */
 .actionbar{margin:0 12px 8px;padding:8px;border-radius:var(--r-island);background:var(--panel);border:1px solid var(--line);flex:none}
+/* A pending request is one card, and the edge bar decides exactly one: the marked one. With two or more
+   pending, the mark is never colour alone: an outline plus the word «Marcada» on the card itself. */
+.pend.on{box-shadow:inset 0 0 0 2px var(--ink)}
+.row.pend.on{border-radius:14px}
+/* The bar names its target before deciding: the title of the marked card, truncated, never invented. */
+.tgt{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 4px 8px;color:var(--dim);font:600 12px/16px var(--font)}
+.tgt .v{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* ---------- the circle over other apps ---------- */
 .wall{position:absolute;inset:0;background:linear-gradient(160deg,#1a1f2b,#0b0d12 60%,#141a16);display:flex;flex-direction:column}
 .circle{position:absolute;right:10px;top:290px;width:60px;height:60px;border-radius:50%;background:var(--hero);
@@ -298,10 +305,11 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
         <div class="wall">
           <div style="position:absolute;right:10px;top:120px;width:300px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-panel);padding:12px;display:flex;flex-direction:column;gap:8px">
             <div class="spread"><span class="sm grow">Pendientes</span><span class="chip sun">2</span></div>
-            <div class="spread" style="gap:8px"><span class="disc mark" style="--s:24px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><span class="grow xs">Permiso · Claude Code</span><span class="clock">1:12</span></div>
-            <div class="spread" style="gap:8px"><span class="disc mark" style="--s:24px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><span class="grow xs">Pregunta · Gemini CLI</span></div>
+            <div class="spread pend on" style="gap:6px;padding:4px 6px;border-radius:10px"><span class="disc mark" style="--s:24px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Claude Code">CC</span><span class="grow xs ell">Permiso · Claude Code</span><span class="chip ink" role="img" aria-label="Marcada"><svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg></span><span class="clock">1:12</span></div>
+            <div class="spread pend" style="gap:8px;padding:4px 6px;border-radius:10px"><span class="disc mark" style="--s:24px;--c:var(--panel2);color:var(--ink)"  role="img" aria-label="Gemini CLI">G</span><span class="grow xs ell">Pregunta · Gemini CLI</span></div>
             <div class="sep"></div>
             <div class="xs mut">Claude Code quiere ejecutar un comando en kenai.</div>
+            <div class="tgt"><svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.4l3.2 3.2L13 4.6"/></svg><span>Marcada</span><span class="v">· Permiso · Claude Code</span></div>
             
 <div class="dec " role="group" aria-label="Decisión">
   <span class="b no"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg><span>Denegar</span></span>
@@ -317,7 +325,7 @@ figcaption{display:flex;gap:8px;align-items:baseline;margin:0 0 8px}
   <path fill="rgba(255,255,255,.55)" d="M5 7h2v1H5Z"/>
 </svg><span class="badge">2</span></div>
         </div>
-      </div><p class="fn">La burbuja deniega en el sitio (decisión 8: no concede nada, así que el overlay puede hacerlo) y para permitir abre la app: el overlay no puede mostrar la huella del sistema ni garantizar que viste el comando entero. Es KN-04 S10 y KN-45, y no se cambia aquí. Denegar sigue rojo y el botón que abre la app, verde.</p></figure>
+      </div><p class="fn">La burbuja deniega en el sitio (decisión 8: no concede nada, así que el overlay puede hacerlo) y para permitir abre la app: el overlay no puede mostrar la huella del sistema ni garantizar que viste el comando entero. Es KN-04 S10 y KN-45, y no se cambia aquí. Denegar sigue rojo y el botón que abre la app, verde. Con dos pedidos, la lista lleva <b>uno marcado</b> (anillo y marca, no solo color) y la tarjeta <b>dice su título</b> antes de los botones; se marca tocándolo en la lista (D15).</p></figure>
 </main>
 </body>
 </html>
