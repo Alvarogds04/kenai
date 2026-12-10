@@ -24,11 +24,38 @@ class PillsTest {
         }.toList()
     }
 
-    @Test fun catalogMatchesDesktopExceptAppleMusic() {
-        val expected = reference().filter { it.id != "integration_music" }
+    /**
+     * Pills Kenai shows on purpose although pills.ts does not list them (they are not drift):
+     *
+     * - `agent_pi`: Kenai shows the Pi agent with its own name and colour, added by Kenai commit 824705b to mirror
+     *   Koda. Koda's pills.ts does not list it and handles `agent_pi` separately — see Koda
+     *   apps/desktop-tauri/src/phone_link/tests.rs. The exception is El Controlador's technical decision.
+     */
+    private val kenaiOnly = setOf("agent_pi")
+
+    /**
+     * Pills pills.ts lists although Kenai has no use for them: Apple Music has no Android equivalent (support "no"
+     * on the desktop ports).
+     */
+    private val desktopOnly = setOf("integration_music")
+
+    @Test fun catalogMatchesDesktopExceptKenaiOnlyPills() {
+        val desktop = reference()
+        // The exception lists stay honest: a pill that disappears from either side fails here instead of being
+        // filtered away for ever.
+        for (id in kenaiOnly) {
+            assertTrue("$id is a Kenai-only pill but Pills.catalog has none: drop the exception", Pills.byId(id) != null)
+            assertTrue("$id is a Kenai-only pill but pills.ts now lists it: drop the exception", desktop.none { it.id == id })
+        }
+        for (id in desktopOnly) {
+            assertTrue("$id is a desktop-only pill but Pills.catalog has it: drop the exception", Pills.byId(id) == null)
+            assertTrue("$id is a desktop-only pill but pills.ts no longer lists it: drop the exception", desktop.any { it.id == id })
+        }
+        val expected = desktop.filter { it.id !in desktopOnly }
+        val actual = Pills.catalog.filter { it.id !in kenaiOnly }
         assertTrue("parsed too few pills from pills.ts", expected.size >= 20)
-        assertEquals(expected.map { it.id }, Pills.catalog.map { it.id })
-        for ((ref, mine) in expected.zip(Pills.catalog)) {
+        assertEquals(expected.map { it.id }, actual.map { it.id })
+        for ((ref, mine) in expected.zip(actual)) {
             assertEquals(ref.name, mine.name)
             assertEquals(ref.color.uppercase(), mine.colorHex.uppercase())
             assertEquals(ref.category, mine.category.name.lowercase())
